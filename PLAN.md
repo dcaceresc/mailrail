@@ -1,6 +1,6 @@
 # Mailrail implementation plan
 
-Build a keyboard-first terminal client for Linux, macOS, and Windows. **Mail** should cover the everyday Thunderbird workflow across work Gmail, personal Outlook, and Proton Mail. **Chat** should let the signed-in Google Workspace user read and reply in existing Google Chat conversations. The executable opens Google Workspace setup by default (`go run .`) with no runtime fixtures. A build provisioned with the application's Desktop OAuth configuration can authorize or reuse a Gmail session and request real inbox IDs and message metadata without asking the user for a JSON path. No live account has been verified.
+Build a keyboard-first terminal client. Linux and Windows are first-class targets for the whole application; macOS remains a planned target. **Mail** should cover the everyday Thunderbird workflow across work Gmail, personal Outlook, and Proton Mail. **Chat** should let the signed-in Google Workspace user read and reply in existing Google Chat conversations. The executable opens Google Workspace setup by default (`go run .`) with no runtime fixtures. A build provisioned with the application's Desktop OAuth configuration can authorize or reuse a Gmail session and request real inbox IDs and message metadata without asking the user for a JSON path. No live account has been verified.
 
 ## Feature checklist
 
@@ -27,7 +27,8 @@ Build a keyboard-first terminal client for Linux, macOS, and Windows. **Mail** s
 
 ### Distribution and performance
 
-- [ ] Verify the terminal UI and credential-store integration on Linux, macOS, and Windows. Publish binaries only for tested targets.
+- [ ] Verify the core terminal workflow and credential-store integration on both Linux and Windows, including operation without terminal graphics. Validate macOS separately. Publish binaries only for tested targets.
+- [ ] For optional inline graphics, validate a compatible terminal on each of Linux and Windows. Record the terminal and version; a passing test on one platform does not validate the other.
 - [ ] Document app compatibility separately from provider compatibility, especially Proton Bridge's OS and architecture requirements.
 - [ ] Compare startup, idle memory, and navigation with Thunderbird using equivalent accounts and workloads. Include Proton Bridge in totals where applicable and show its contribution separately.
 

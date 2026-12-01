@@ -2,6 +2,10 @@
 
 Mailrail is a read-only terminal client for Gmail. It does not read Thunderbird data or send email. Google Chat, Outlook, and Proton Mail are not available.
 
+## Platform support
+
+Linux and Windows are first-class targets for Mailrail, not just for the renderer experiments. The core terminal workflow must work on both without requiring graphics support. Optional inline graphics depend on the terminal's capabilities; the reader remains usable in text mode without them. See the [implementation plan](PLAN.md) for platform validation and the macOS target.
+
 ## Google Workspace prerequisites
 
 1. In a Cloud project approved by your organization, enable the Gmail API and [configure Google Auth Platform](https://developers.google.com/workspace/guides/configure-oauth-consent). Use the **Internal** audience if only your Workspace organization's users need access. Check that your administrator allows the OAuth client and Gmail read-only scope.
