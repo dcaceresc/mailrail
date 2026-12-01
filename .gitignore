@@ -1,6 +1,7 @@
 /dist/
 /mailrail
 /mailrail.exe
+/profile/
 client_secret*.json
 desktop-client.json
 .env
