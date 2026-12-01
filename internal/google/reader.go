@@ -46,6 +46,7 @@ type InboxMessage struct {
 
 // MessageMetadata contains only selected headers. It does not load message bodies.
 type MessageMetadata struct {
+	ID      string
 	Subject string
 	From    string
 	Date    string
