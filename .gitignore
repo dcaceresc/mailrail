@@ -1,0 +1,9 @@
+/dist/
+/mailrail
+/mailrail.exe
+client_secret*.json
+desktop-client.json
+.env
+
+# Optional release provisioning input; never commit OAuth client JSON.
+/internal/tui/oauth/desktop-client.json
