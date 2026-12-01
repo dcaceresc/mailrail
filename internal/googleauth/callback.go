@@ -25,7 +25,7 @@ type callbackResult struct {
 	err  error
 }
 
-func (s Service) authorize(ctx context.Context, cfg *oauth2.Config, prompt func(string) error) (string, string, error) {
+func (s Service) authorize(ctx context.Context, cfg *oauth2.Config, prompt func(string) error, providerPrompt string) (string, string, error) {
 	var random [32]byte
 	if _, err := rand.Read(random[:]); err != nil {
 		return "", "", errors.New("could not generate Google OAuth state")
@@ -64,7 +64,7 @@ func (s Service) authorize(ctx context.Context, cfg *oauth2.Config, prompt func(
 	}()
 
 	authorizationURL := cfg.AuthCodeURL(state, oauth2.S256ChallengeOption(verifier),
-		oauth2.AccessTypeOffline, oauth2.SetAuthURLParam("prompt", "consent"))
+		oauth2.AccessTypeOffline, oauth2.SetAuthURLParam("prompt", providerPrompt))
 	open := s.open
 	if open == nil {
 		open = openBrowser

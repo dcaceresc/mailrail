@@ -61,21 +61,21 @@ func (s Service) Login(ctx context.Context, path string, prompt func(string) err
 	if err != nil {
 		return err
 	}
-	return session.login(ctx, prompt)
+	return session.login(ctx, prompt, "consent")
 }
 
 // Login saves the session only after Gmail accepts it.
 func (d DesktopSession) Login(ctx context.Context, prompt func(string) error) error {
 	ctx, cancel := context.WithTimeout(ctx, 3*time.Minute)
 	defer cancel()
-	return d.login(ctx, prompt)
+	return d.login(ctx, prompt, "consent select_account")
 }
 
-func (d DesktopSession) login(ctx context.Context, prompt func(string) error) error {
+func (d DesktopSession) login(ctx context.Context, prompt func(string) error, providerPrompt string) error {
 	s := d.service
 	// The callback writes a per-attempt RedirectURL. Do not mutate shared config.
 	cfg := *d.config
-	code, verifier, err := s.authorize(ctx, &cfg, prompt)
+	code, verifier, err := s.authorize(ctx, &cfg, prompt, providerPrompt)
 	if err != nil {
 		return err
 	}
@@ -90,10 +90,14 @@ func (d DesktopSession) login(ctx context.Context, prompt func(string) error) er
 	if _, err := s.reader(token).ListInbox(ctx, ""); err != nil {
 		return fmt.Errorf("could not validate Gmail inbox access: %w", err)
 	}
+	address, _, err := s.reader(token).InboxProfile(ctx)
+	if err != nil {
+		return fmt.Errorf("could not validate Gmail inbox access: %w", err)
+	}
 	if ctx.Err() != nil {
 		return errors.New("Google authorization was canceled or timed out")
 	}
-	return s.save(&cfg, token)
+	return s.saveAccount(&cfg, address, token)
 }
 
 // Inbox returns the first Inbox page count without writing to the keyring.
@@ -128,6 +132,32 @@ func (d DesktopSession) inboxPage(ctx context.Context) ([]google.InboxMessage, e
 	return page.Items, nil
 }
 
+// InboxHeaders lee los encabezados de la primera página con una sola sesión.
+// Una entrada nula indica que no fue posible obtener esos encabezados.
+func (d DesktopSession) InboxHeaders(ctx context.Context) ([]*google.MessageMetadata, error) {
+	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
+	defer cancel()
+	reader, err := d.savedReader(ctx)
+	if err != nil {
+		return nil, err
+	}
+	page, err := reader.ListInbox(ctx, "")
+	if err != nil {
+		return nil, err
+	}
+	headers := make([]*google.MessageMetadata, len(page.Items))
+	for i, item := range page.Items {
+		if ctx.Err() != nil {
+			break
+		}
+		if metadata, err := reader.MessageMetadata(ctx, item.ID); err == nil {
+			metadata.ID = item.ID
+			headers[i] = &metadata
+		}
+	}
+	return headers, nil
+}
+
 // MessageMetadata reads one message's headers using a saved session.
 func (d DesktopSession) MessageMetadata(ctx context.Context, id string) (google.MessageMetadata, error) {
 	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
@@ -139,22 +169,33 @@ func (d DesktopSession) MessageMetadata(ctx context.Context, id string) (google.
 	return reader.MessageMetadata(ctx, id)
 }
 
+// MessageBody lee el texto de un mensaje sin cambiar su estado en Gmail.
+func (d DesktopSession) MessageBody(ctx context.Context, id string) (string, error) {
+	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
+	defer cancel()
+	reader, err := d.savedReader(ctx)
+	if err != nil {
+		return "", err
+	}
+	return reader.MessageBody(ctx, id)
+}
+
 // savedReader may refresh in memory but never writes to the keyring.
 func (d DesktopSession) savedReader(ctx context.Context) (*google.Reader, error) {
-	s, cfg := d.service, d.config
-	stored, err := s.Store.Get(profileKey(cfg))
-	if errors.Is(err, credentials.ErrNotFound) {
-		return nil, errors.New("no saved Google sign-in")
-	}
-	if err != nil {
-		return nil, errors.New("could not read Google sign-in from the system keyring")
-	}
+	return d.readerFor(ctx, "")
+}
 
-	var previous oauth2.Token
-	if json.Unmarshal([]byte(stored), &previous) != nil || previous.RefreshToken == "" || previous.Expiry.IsZero() {
+// readerFor usa la cuenta indicada; vacío significa la cuenta seleccionada.
+func (d DesktopSession) readerFor(ctx context.Context, address string) (*google.Reader, error) {
+	s, cfg := d.service, d.config
+	previous, err := s.tokenFor(cfg, address)
+	if err != nil {
+		return nil, err
+	}
+	if previous.RefreshToken == "" || previous.Expiry.IsZero() {
 		return nil, errors.New("saved Google sign-in is invalid; run google login again")
 	}
-	token, err := cfg.TokenSource(s.tokenContext(ctx), &previous).Token()
+	token, err := cfg.TokenSource(s.tokenContext(ctx), previous).Token()
 	if err != nil || !usableToken(token) {
 		return nil, errors.New("could not refresh Google sign-in; run google login again")
 	}
@@ -168,22 +209,72 @@ func (s Service) reader(token *oauth2.Token) *google.Reader {
 	})
 }
 
+// adoptLegacy mueve la sesión única anterior a la lista de cuentas usando la
+// identidad que Google confirma para ese token.
+func (d DesktopSession) adoptLegacy(ctx context.Context) {
+	s, cfg := d.service, d.config
+	stored, err := s.Store.Get(profileKey(cfg))
+	if err != nil {
+		return
+	}
+	var previous oauth2.Token
+	if json.Unmarshal([]byte(stored), &previous) != nil || previous.RefreshToken == "" {
+		return
+	}
+	token, err := cfg.TokenSource(s.tokenContext(ctx), &previous).Token()
+	if err != nil || !usableToken(token) {
+		return
+	}
+	address, _, err := s.reader(token).InboxProfile(ctx)
+	if err != nil {
+		return
+	}
+	address = strings.ToLower(strings.TrimSpace(address))
+	book, err := readBook(s.Store, cfg)
+	if err != nil || address == "" {
+		return
+	}
+	if _, exists := book.Sessions[address]; !exists {
+		data, err := json.Marshal(token)
+		if err != nil {
+			return
+		}
+		book.Sessions[address] = json.RawMessage(data)
+		if book.Selected == "" {
+			book.Selected = address
+		}
+		if writeBook(s.Store, cfg, book) != nil {
+			return
+		}
+	}
+	_ = s.Store.Delete(profileKey(cfg))
+}
+
+// Accounts enumera las cuentas de Gmail guardadas, sin usar la red.
+func (d DesktopSession) Accounts() []string { return d.service.savedAccounts(d.config) }
+
+// UseAccount elige la cuenta activa para las próximas lecturas.
+func (d DesktopSession) UseAccount(address string) error {
+	return d.service.selectAccount(d.config, address)
+}
+
 // Logout removes only the local session. It does not revoke Google's grant.
 func (s Service) Logout(path string) error {
 	session, err := s.fromDesktopFile(path)
 	if err != nil {
 		return err
 	}
+	book, err := readBook(s.Store, session.config)
+	if err != nil {
+		return err
+	}
+	if book.Selected != "" {
+		if err := s.removeAccount(session.config, book.Selected); err != nil {
+			return err
+		}
+	}
 	if err := s.Store.Delete(profileKey(session.config)); err != nil && !errors.Is(err, credentials.ErrNotFound) {
 		return errors.New("could not remove Google sign-in from the system keyring")
-	}
-	return nil
-}
-
-func (s Service) save(cfg *oauth2.Config, token *oauth2.Token) error {
-	data, err := json.Marshal(token)
-	if err != nil || s.Store.Set(profileKey(cfg), string(data)) != nil {
-		return errors.New("could not save Google sign-in to the system keyring")
 	}
 	return nil
 }

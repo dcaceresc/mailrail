@@ -30,7 +30,7 @@ func (s *memoryStore) Get(id string) (string, error) {
 		return "", s.getErr
 	}
 	if id != s.id {
-		return "", errors.New("wrong key")
+		return "", credentials.ErrNotFound
 	}
 	if s.value == "" {
 		return "", credentials.ErrNotFound
@@ -51,7 +51,7 @@ func (s *memoryStore) Delete(id string) error {
 		return s.deleteErr
 	}
 	if id != s.id {
-		return errors.New("wrong key")
+		return credentials.ErrNotFound
 	}
 	s.value = ""
 	return nil
@@ -138,6 +138,11 @@ func TestLoginCallbackAndPersistence(t *testing.T) {
 						body += exactScope
 					}
 					return response(200, body+rejectedScopes[mode]+`}`), nil
+				case r.URL.Path == "/gmail/v1/users/me/profile":
+					if r.Header.Get("Authorization") != "Bearer synthetic-access" {
+						t.Fatal("profile used an unexpected token")
+					}
+					return response(200, `{"emailAddress":"workspace@example.invalid","historyId":"100"}`), nil
 				case r.URL.Scheme+"://"+r.URL.Host+r.URL.Path == gmailEndpoint:
 					reads++
 					if r.Method != "GET" || r.Header.Get("Authorization") != "Bearer synthetic-access" || r.URL.Query().Get("labelIds") != "INBOX" || r.URL.Query().Get("maxResults") != "25" || store.sets != 0 {
@@ -155,7 +160,9 @@ func TestLoginCallbackAndPersistence(t *testing.T) {
 			login := func(ctx context.Context, prompt func(string) error) error {
 				return svc.Login(ctx, configFile(t, desktop), prompt)
 			}
+			wantPrompt := "consent"
 			if mode == "exact scope" {
+				wantPrompt = "consent select_account"
 				session, err := svc.FromDesktopJSON([]byte(desktop))
 				if err != nil {
 					t.Fatal(err)
@@ -171,7 +178,7 @@ func TestLoginCallbackAndPersistence(t *testing.T) {
 				challenge, redirect = q.Get("code_challenge"), q.Get("redirect_uri")
 				state := q.Get("state")
 				randBytes, err := base64.RawURLEncoding.DecodeString(state)
-				if rawURL := u.Scheme + "://" + u.Host + u.Path; rawURL != "https://accounts.google.com/o/oauth2/v2/auth" || q.Get("client_id") != "test.apps.googleusercontent.com" || q.Get("response_type") != "code" || q.Get("scope") != gmailScope || q.Get("access_type") != "offline" || q.Get("code_challenge_method") != "S256" || len(challenge) != 43 || err != nil || len(randBytes) != 32 || strings.Contains(raw, "synthetic-secret") {
+				if rawURL := u.Scheme + "://" + u.Host + u.Path; rawURL != "https://accounts.google.com/o/oauth2/v2/auth" || q.Get("client_id") != "test.apps.googleusercontent.com" || q.Get("response_type") != "code" || q.Get("scope") != gmailScope || q.Get("access_type") != "offline" || q.Get("prompt") != wantPrompt || q.Get("code_challenge_method") != "S256" || len(challenge) != 43 || err != nil || len(randBytes) != 32 || strings.Contains(raw, "synthetic-secret") {
 					t.Fatal("unexpected authorization URL")
 				}
 				cb, err := url.Parse(redirect)
@@ -252,7 +259,11 @@ func TestLoginCallbackAndPersistence(t *testing.T) {
 			if err != nil {
 				gotErr = err.Error()
 			}
-			if gotErr != wantErr || exchanges != wantExchanges || reads != wantReads || store.sets != wantSets || store.deletes != 0 || store.id != profile {
+			wantKey := profile
+			if wantErr == "" {
+				wantKey = profile + ":accounts"
+			}
+			if gotErr != wantErr || exchanges != wantExchanges || reads != wantReads || store.sets != wantSets || store.deletes != 0 || store.id != wantKey {
 				t.Fatalf("got error %q, %d exchanges, %d reads, %d saves, %d deletes", gotErr, exchanges, reads, store.sets, store.deletes)
 			}
 			if wantErr == "" {
@@ -375,6 +386,55 @@ func TestReadInboxPageAndMetadataWithSavedSession(t *testing.T) {
 	metadata, err := session.MessageMetadata(ctx, "a1")
 	if err != nil || metadata.Subject != "Actual subject" || strings.Join(requests, ",") != gmailEndpoint+","+gmailEndpoint+"/a1" || store.value != before || store.sets != 0 || store.deletes != 0 {
 		t.Fatalf("metadata = %+v, error = %v, requests = %v, writes = %d, deletes = %d", metadata, err, requests, store.sets, store.deletes)
+	}
+}
+
+func TestInboxHeadersUseOneReadOnlySessionAndKeepPageOrder(t *testing.T) {
+	store := &memoryStore{id: profile, value: expiredSession}
+	var requests []string
+	refreshes := 0
+	svc := Service{Store: store, transport: roundTripFunc(func(r *http.Request) (*http.Response, error) {
+		endpoint := r.URL.Scheme + "://" + r.URL.Host + r.URL.Path
+		if endpoint == tokenEndpoint {
+			refreshes++
+			return response(200, `{"access_token":"fresh-access","token_type":"Bearer","expires_in":3600`+exactScope+`}`), nil
+		}
+		if r.Method != http.MethodGet || r.Header.Get("Authorization") != "Bearer fresh-access" {
+			t.Fatalf("unexpected Gmail request: %s %s", r.Method, r.URL)
+		}
+		requests = append(requests, endpoint)
+		if endpoint == gmailEndpoint {
+			if r.URL.Query().Get("pageToken") != "" {
+				t.Fatal("requested a second page")
+			}
+			return response(200, `{"messages":[{"id":"a1"},{"id":"a2"},{"id":"a3"}],"nextPageToken":"next"}`), nil
+		}
+		if r.URL.Query().Get("format") != "metadata" {
+			t.Fatal("requested more than message metadata")
+		}
+		switch endpoint {
+		case gmailEndpoint + "/a1":
+			return response(200, `{"id":"a1","payload":{"headers":[{"name":"Subject","value":"First"}]}}`), nil
+		case gmailEndpoint + "/a2":
+			return response(404, `{}`), nil
+		case gmailEndpoint + "/a3":
+			return response(200, `{"id":"a3","payload":{"headers":[{"name":"Subject","value":"Last"}]}}`), nil
+		default:
+			t.Fatalf("unexpected endpoint %s", endpoint)
+			return nil, nil
+		}
+	})}
+	session, err := svc.FromDesktopJSON([]byte(desktop))
+	if err != nil {
+		t.Fatal(err)
+	}
+	headers, err := session.InboxHeaders(context.Background())
+	if err != nil || len(headers) != 3 || headers[0] == nil || headers[0].Subject != "First" || headers[1] != nil || headers[2] == nil || headers[2].Subject != "Last" {
+		t.Fatalf("headers = %+v, error = %v", headers, err)
+	}
+	want := []string{gmailEndpoint, gmailEndpoint + "/a1", gmailEndpoint + "/a2", gmailEndpoint + "/a3"}
+	if strings.Join(requests, ",") != strings.Join(want, ",") || refreshes != 1 || store.value != expiredSession || store.sets != 0 || store.deletes != 0 {
+		t.Fatalf("requests = %v, refreshes = %d, writes = %d, deletes = %d", requests, refreshes, store.sets, store.deletes)
 	}
 }
 
