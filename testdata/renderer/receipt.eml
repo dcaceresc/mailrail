@@ -1,0 +1,54 @@
+From: sender@example.invalid
+To: recipient@example.invalid
+Subject: Mailrail offline CID fixture
+MIME-Version: 1.0
+Content-Type: multipart/related;
+ boundary="===============8916254902532892761=="
+
+--===============8916254902532892761==
+Content-Type: text/html; charset="utf-8"
+Content-Transfer-Encoding: quoted-printable
+
+<!doctype html><html><body style=3D"margin:16px;background:white;color:#222;f=
+ont:16px sans-serif">
+<h1 style=3D"margin:0 0 8px">Mailrail test receipt</h1>
+<p style=3D"margin:0 0 8px">This route diagram is embedded in the MIME messag=
+e.</p>
+<img src=3D"cid:rail-map@example.invalid" width=3D"180" height=3D"54" alt=3D"=
+Synthetic route diagram">
+<table style=3D"border-collapse:collapse;margin-top:22px;width:400px"><tr><th=
+ colspan=3D"2" style=3D"background:#e5e8ec;text-align:left">Receipt summary</=
+th></tr>
+<tr style=3D"height:27px"><td>Test item 0</td><td>0.00</td></tr><tr style=3D"=
+height:27px"><td>Test item 1</td><td>0.00</td></tr><tr style=3D"height:27px">=
+<td>Test item 2</td><td>0.00</td></tr><tr style=3D"height:27px"><td>Test item=
+ 3</td><td>0.00</td></tr><tr style=3D"height:27px"><td>Test item 4</td><td>0.=
+00</td></tr><tr style=3D"height:27px"><td>Test item 5</td><td>0.00</td></tr><=
+tr style=3D"height:27px"><td>Test item 6</td><td>0.00</td></tr><tr style=3D"h=
+eight:27px"><td>Test item 7</td><td>0.00</td></tr><tr style=3D"height:27px"><=
+td>Test item 8</td><td>0.00</td></tr><tr style=3D"height:27px"><td>Test item =
+9</td><td>0.00</td></tr><tr style=3D"height:27px"><td>Test item 10</td><td>0.=
+00</td></tr><tr style=3D"height:27px"><td>Test item 11</td><td>0.00</td></tr>=
+<tr style=3D"height:27px"><td>Test item 12</td><td>0.00</td></tr><tr style=3D=
+"height:27px"><td>Test item 13</td><td>0.00</td></tr><tr style=3D"height:27px=
+"><td>Test item 14</td><td>0.00</td></tr><tr style=3D"height:27px"><td>Test i=
+tem 15</td><td>0.00</td></tr><tr style=3D"height:27px"><td>Test item 16</td><=
+td>0.00</td></tr><tr style=3D"height:27px"><td>Test item 17</td><td>0.00</td>=
+</tr>
+</table></body></html>
+
+--===============8916254902532892761==
+Content-Type: image/png
+Content-Transfer-Encoding: base64
+Content-Disposition: inline
+Content-ID: <rail-map@example.invalid>
+MIME-Version: 1.0
+
+iVBORw0KGgoAAAANSUhEUgAAALQAAAA2CAIAAADh1yS2AAABEklEQVR4nO2SwQkAMAyEsv/S6Q79
+aEDwf4c4O3sOev/z9UV4bcWhhddWHFp4bcWhhddWHFp4bcWhhddWHFp4bcWhhddWHFp4bcWhhddW
+HFp4bcWhhddWHFp4bcWhhddWHFp4bcWhhddWHFp4bcWhhddWHFp4bcWhhddWHFp4bcWhhddWHFp4
+bcWhhddWHFp4bcWhhddWHFp4bcWhhddWHFp4bcWhhddWHFp4bcWhhddWHFp4bcWhhddWHFp4bcWh
+hddWHFp4bcWhhddWHFp4bcWhhddWHFp4bcWhhddWHFp4bcWhhddWHFp4bcWhhddWHFp4bcWhhddW
+HFp4bcWhhddWHFp4bcWhhddWHFp4bcXh5AHZiAxqTDzSngAAAABJRU5ErkJggg==
+
+--===============8916254902532892761==--
