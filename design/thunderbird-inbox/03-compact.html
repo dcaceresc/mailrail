@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Mailrail · Compact reader</title>
+<style>
+:root{color-scheme:dark;--canvas:#111820;--rail:#17232e;--bar:#1d2b37;--text:#edf3fa;--muted:#a9b9c9;--accent:#9cd4ff;--selected:#233d54;--rule:#52677a}
+*{box-sizing:border-box}body{margin:0;background:var(--canvas);color:var(--text);font-family:ui-monospace,Consolas,monospace;line-height:1.5}
+.frame{margin:auto;max-width:180ch;min-height:100vh;display:grid;grid-template-rows:auto 1fr auto}.bar,.status{background:var(--bar);padding:0 1ch;display:flex;justify-content:space-between;flex-wrap:wrap;gap:0 2ch}.status,.muted,dt{color:var(--muted)}
+.work{min-width:0;display:grid;grid-template-columns:19ch minmax(23ch,2fr) minmax(28ch,3fr)}.rail,.list,.detail{min-width:0}.rail{background:var(--rail);padding:1lh 1ch;border-inline-end:1px solid var(--rule)}.list{border-inline-end:1px solid var(--rule)}
+h1,h2,h3{font-size:inherit;margin:0}h2{padding:0 1ch;background:var(--bar)}.rail h2{padding:0;background:none}.location{color:var(--accent);font-weight:bold}ul{list-style:none;padding:0;margin:0}button{display:block;width:100%;border:0;background:none;color:inherit;font:inherit;text-align:start;padding:0 1ch;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;cursor:pointer}button:hover{background:var(--bar)}button[aria-current=true]{background:var(--selected);color:var(--accent);font-weight:bold}button:focus-visible{outline:1px dashed var(--accent);outline-offset:-2px}.detail:focus-visible{outline:1px dashed var(--accent);outline-offset:-2px}
+.flag{display:inline-block;width:2ch}.meta{padding:1lh 1ch;overflow-wrap:anywhere}dl{display:grid;grid-template-columns:8ch minmax(0,1fr);margin:0}dd{margin:0}p{margin:1lh 0 0}
+.stacked .work{grid-template-columns:19ch minmax(0,1fr);grid-template-rows:minmax(9lh,auto) 1fr}.stacked .rail{grid-row:1/3}.stacked .list{border-inline-end:0;border-block-end:1px solid var(--rule)}
+.compact .work{display:block}.compact .rail,.compact .detail,.compact[data-open=true] .list{display:none}.compact .list{border:0}.compact[data-open=true] .detail{display:block}.compact .wide-hints{display:none}.compact-hints{display:none}.compact .compact-hints{display:inline}
+@media(max-width:75ch){.classic .work,.stacked .work{grid-template-columns:minmax(22ch,2fr) minmax(25ch,3fr);grid-template-rows:1fr}.classic .rail,.stacked .rail{display:none}.stacked .list{border-block-end:0;border-inline-end:1px solid var(--rule)}}
+@media(max-width:52ch){.frame .work{display:block}.frame .detail,.frame[data-open=true] .list{display:none}.frame[data-open=true] .detail{display:block}.frame .list{border:0}.frame .wide-hints{display:none}.frame .compact-hints{display:inline}}
+</style>
+<div class="frame compact" data-open="false">
+<header class="bar"><h1>Mailrail</h1><span class="muted">Gmail · Read-only · Demo data</span></header>
+<main class="work">
+<aside class="rail" aria-label="Mailbox"><h2>Gmail</h2><span class="location">▸ Inbox</span></aside>
+<section class="list" aria-labelledby="list-title"><h2 id="list-title">Inbox <span class="muted">/ Message ID</span></h2>
+<ul><li><button type="button" aria-current="true" data-index="0"><span class="flag" aria-hidden="true">▸</span>a90126e3c041b7a2</button></li>
+<li><button type="button" aria-current="false" data-index="1"><span class="flag" aria-hidden="true"> </span>b33514a7d809e6f1</button></li>
+<li><button type="button" aria-current="false" data-index="2"><span class="flag" aria-hidden="true"> </span>c827a95b6f403d12</button></li>
+<li><button type="button" aria-current="false" data-index="3"><span class="flag" aria-hidden="true"> </span>d017c43aa3b8804c</button></li>
+<li><button type="button" aria-current="false" data-index="4"><span class="flag" aria-hidden="true"> </span>e806ec39fd73520e</button></li>
+<li><button type="button" aria-current="false" data-index="5"><span class="flag" aria-hidden="true"> </span>f72b18d0c421e9a6</button></li></ul></section>
+<section class="detail" aria-labelledby="detail-title" tabindex="-1"><h2 id="detail-title">Message headers</h2><div class="meta"><dl aria-live="polite"><dt>Subject</dt><dd id="subject"></dd><dt>From</dt><dd id="from"></dd><dt>Date</dt><dd id="date"></dd></dl><p class="muted">Message body not available.</p></div></section>
+</main>
+<footer class="status"><span><span class="wide-hints">↑↓ Move · Enter Show headers</span><span class="compact-hints">↑↓ Move · Enter Open · Esc Back</span></span><span>6 messages · First page</span></footer>
+</div>
+<script>
+const mail=[["a90126e3c041b7a2","April infrastructure review","Maya Chen <maya@example.com>","Apr 14, 2026 · 09:42"],["b33514a7d809e6f1","Revised deployment checklist","Luis Ortega <luis@example.com>","Apr 14, 2026 · 08:15"],["c827a95b6f403d12","Support handoff for Thursday","Nina Patel <nina@example.com>","Apr 13, 2026 · 16:20"],["d017c43aa3b8804c","Weekly operations notes","Sam Brooks <sam@example.com>","Apr 13, 2026 · 12:05"],["e806ec39fd73520e","Review: workstation setup guide","Irene Park <irene@example.com>","Apr 13, 2026 · 10:31"],["f72b18d0c421e9a6","Release calendar for May","Alex Reed <alex@example.com>","Apr 10, 2026 · 14:00"]];
+const frame=document.querySelector('.frame'),detail=document.querySelector('.detail');
+const rows=[...document.querySelectorAll('button[data-index]')];
+let active=0;
+function show(i){active=i;rows.forEach((row,j)=>{row.setAttribute('aria-current',String(i===j));row.firstElementChild.textContent=i===j?'▸':' ';});['subject','from','date'].forEach((id,j)=>{document.getElementById(id).textContent=mail[i][j+1];});}
+rows.forEach((row,i)=>row.addEventListener('click',()=>{show(i);frame.dataset.open='true';if(getComputedStyle(document.querySelector('.list')).display==='none')detail.focus();}));
+document.addEventListener('keydown',e=>{if(e.altKey||e.ctrlKey||e.metaKey||e.shiftKey)return;
+if(e.key==='Escape'&&frame.dataset.open==='true'){e.preventDefault();frame.dataset.open='false';rows[active].focus();}
+else if((e.key==='ArrowDown'||e.key==='ArrowUp')&&getComputedStyle(document.querySelector('.list')).display!=='none'){e.preventDefault();const i=rows.indexOf(document.activeElement);rows[i<0?active:Math.min(rows.length-1,Math.max(0,i+(e.key==='ArrowDown'?1:-1)))].focus();}});
+show(0);
+</script>
+</html>

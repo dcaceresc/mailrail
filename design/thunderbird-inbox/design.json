@@ -1,0 +1,27 @@
+{
+  "title": "Mailrail · Thunderbird-inspired inbox",
+  "brief": "Compare terminal layouts for browsing the first read-only Gmail Inbox page and viewing the selected message headers. No new Gmail features, scopes, or access. Use only synthetic data and show no imaginary folders or actions.",
+  "artboards": [
+    {
+      "file": "01-three-pane.html",
+      "title": "Three panes",
+      "tradeoff": "Closest to Thunderbird; each pane has less horizontal room.",
+      "width": 1400,
+      "height": 480
+    },
+    {
+      "file": "02-stacked-preview.html",
+      "title": "Stacked preview",
+      "tradeoff": "Wide headers and more room for long values; fewer list rows stay visible.",
+      "width": 1080,
+      "height": 480
+    },
+    {
+      "file": "03-compact.html",
+      "title": "Compact reader",
+      "tradeoff": "Full width for one task at a time; Enter and Escape switch between list and detail.",
+      "width": 780,
+      "height": 480
+    }
+  ]
+}

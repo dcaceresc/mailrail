@@ -1,0 +1,13 @@
+{
+  "title": "Mailrail · Thunderbird desktop reader",
+  "brief": "A single desktop inbox proposal based on the supplied Thunderbird screenshot, using synthetic messages only. Keep the account rail, two-line inbox rows, and distinct message reader; render styled email HTML in an isolated frame without remote resources.",
+  "artboards": [
+    {
+      "file": "01-desktop-inbox.html",
+      "title": "Desktop inbox with a formatted HTML reader",
+      "tradeoff": "Three panes match the reference; stacked and compact layouts leave more room for the message at smaller widths.",
+      "width": 1440,
+      "height": 900
+    }
+  ]
+}
