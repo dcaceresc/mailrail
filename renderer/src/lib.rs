@@ -10,6 +10,8 @@
 use base64::Engine as _;
 use serde::{Deserialize, Serialize};
 
+pub mod blitz_png;
+
 #[derive(Debug, Deserialize)]
 pub struct Request {
     pub document: Document,
@@ -130,18 +132,16 @@ pub fn render(request: &Request) -> Result<Answer, String> {
     Ok(out)
 }
 
-/// Reduce the decorated rendering to plain cells: drop emphasis markers and turn
-/// markdown link references into `text (url)`. Styling and clickable links are
-/// a later capability; this engine reports text only.
+/// Reduce the decorated rendering to plain cells. Styling and clickable links
+/// are a later capability; this engine reports text only.
 pub fn simplify(rendered: &str) -> Vec<String> {
-    let mut targets: std::collections::BTreeMap<String, String> = Default::default();
     let mut body = Vec::new();
     for line in rendered.lines() {
         let trimmed = line.trim_start();
+        // A reference definition would otherwise be drawn as body text.
         if let Some(rest) = trimmed.strip_prefix('[') {
-            if let Some((label, tail)) = rest.split_once("]: ") {
+            if let Some((label, _)) = rest.split_once("]: ") {
                 if label.chars().all(|c| c.is_ascii_digit()) {
-                    targets.insert(label.to_string(), tail.trim().to_string());
                     continue;
                 }
             }
@@ -151,11 +151,12 @@ pub fn simplify(rendered: &str) -> Vec<String> {
     body.into_iter()
         .filter(|line| !is_table_rule(line))
         .filter_map(|line| {
-            let resolved = no_brackets(&link_references(&strip_emphasis(line), &targets));
-            if is_reference_noise(&resolved) {
+            let plain = strip_link_markers(&strip_emphasis(line)).replace('\u{2502}', " ");
+            let trimmed = plain.trim();
+            if is_reference_noise(trimmed) {
                 return None;
             }
-            Some(resolved.replace('\u{2502}', " "))
+            Some(plain)
         })
         .collect()
 }
@@ -177,35 +178,46 @@ fn is_reference_noise(line: &str) -> bool {
     !trimmed.is_empty() && trimmed.len() <= 3 && trimmed.chars().all(|c| c.is_ascii_digit())
 }
 
-fn no_brackets(line: &str) -> String {
-    line.chars().filter(|c| *c != '[' && *c != ']').collect()
+/// Turn `label[1]` into `label`: the reference is what makes the marker useful,
+/// and it belongs to a link block, not to the readable text.
+fn strip_link_markers(line: &str) -> String {
+    let mut out = String::new();
+    let mut rest = line;
+    while let Some(open) = rest.find('[') {
+        out.push_str(&rest[..open]);
+        let Some(close) = rest[open..].find(']') else {
+            rest = &rest[open..];
+            break;
+        };
+        let inner = &rest[open + 1..open + close];
+        rest = &rest[open + close + 1..];
+        if rest.starts_with('[') {
+            if let Some(end) = rest.find(']') {
+                let marker = &rest[1..end];
+                if marker.chars().all(|c| c.is_ascii_digit()) {
+                    rest = &rest[end + 1..];
+                }
+            }
+        }
+        out.push_str(inner);
+    }
+    out.push_str(rest);
+    out
 }
 
 fn strip_emphasis(line: &str) -> String {
     line.replace("**", "").replace("__", "")
 }
 
-fn link_references(line: &str, targets: &std::collections::BTreeMap<String, String>) -> String {
-    let mut out = String::new();
-    let mut rest = line;
-    while let Some(start) = rest.find("[") {
-        let Some(middle) = rest[start..].find("][") else { break };
-        let Some(end) = rest[start + middle + 2..].find(']') else { break };
-        let label = &rest[start + middle + 2..start + middle + 2 + end];
-        let Some(url) = targets.get(label) else { break };
-        out.push_str(&rest[..start]);
-        out.push_str(&format!("{} ({url})", &rest[start + 1..start + middle]));
-        rest = &rest[start + middle + 2 + end + 1..];
-    }
-    out.push_str(rest);
-    out
-}
-
-/// Cut the rendered document to the visible rows and keep each row inside the
-/// column budget, so the caller never has to clip.
 pub fn fold(rendered: &str, rows: usize, cols: usize) -> Vec<String> {
+    let mut previous = String::new();
     simplify(rendered)
         .into_iter()
+        .filter(|line| {
+            let repeated = *line == previous;
+            previous = line.clone();
+            !repeated || line.trim().is_empty()
+        })
         .take(rows)
         .map(|line| {
             let clean = sanitize(line.trim_end());
