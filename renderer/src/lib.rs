@@ -117,7 +117,7 @@ pub fn render(request: &Request) -> Result<Answer, String> {
         height: request.viewport.rows,
         text: Vec::new(),
     };
-    for (row, line) in fold(&viewport, rows).into_iter().enumerate() {
+    for (row, line) in fold(&viewport, rows, cols).into_iter().enumerate() {
         if line.trim().is_empty() {
             continue;
         }
@@ -149,8 +149,36 @@ pub fn simplify(rendered: &str) -> Vec<String> {
         body.push(line);
     }
     body.into_iter()
-        .map(|line| link_references(&strip_emphasis(line), &targets))
+        .filter(|line| !is_table_rule(line))
+        .filter_map(|line| {
+            let resolved = no_brackets(&link_references(&strip_emphasis(line), &targets));
+            if is_reference_noise(&resolved) {
+                return None;
+            }
+            Some(resolved.replace('\u{2502}', " "))
+        })
         .collect()
+}
+
+/// Table decoration drawn by the text renderer only repeats the separators the
+/// TUI already draws, so it is dropped before the text reaches the panel.
+fn is_table_rule(line: &str) -> bool {
+    let trimmed = line.trim();
+    trimmed.chars().count() > 3
+        && trimmed
+            .chars()
+            .all(|c| "\u{2500}\u{2501}\u{2502}\u{250c}\u{2510}\u{2514}\u{2518}\u{251c}\u{2524}\u{252c}\u{2534}\u{253c}-+| ".contains(c))
+}
+
+/// A leftover link number on its own row carries no meaning once the reference
+/// is resolved, so it is dropped instead of drawn as text.
+fn is_reference_noise(line: &str) -> bool {
+    let trimmed = line.trim();
+    !trimmed.is_empty() && trimmed.len() <= 3 && trimmed.chars().all(|c| c.is_ascii_digit())
+}
+
+fn no_brackets(line: &str) -> String {
+    line.chars().filter(|c| *c != '[' && *c != ']').collect()
 }
 
 fn strip_emphasis(line: &str) -> String {
@@ -175,11 +203,14 @@ fn link_references(line: &str, targets: &std::collections::BTreeMap<String, Stri
 
 /// Cut the rendered document to the visible rows and keep each row inside the
 /// column budget, so the caller never has to clip.
-pub fn fold(rendered: &str, rows: usize) -> Vec<String> {
+pub fn fold(rendered: &str, rows: usize, cols: usize) -> Vec<String> {
     simplify(rendered)
         .into_iter()
         .take(rows)
-        .map(|line| sanitize(line.trim_end()))
+        .map(|line| {
+            let clean = sanitize(line.trim_end());
+            clean.chars().take(cols).collect()
+        })
         .collect()
 }
 
