@@ -13,7 +13,7 @@ import sys
 import termios
 import tty
 
-from images import Message, download_image
+from images import Message, download_image, valid_link
 
 ROOT = Path(__file__).parent
 CLEAR = '\x1b[2J\x1b[H'
@@ -52,18 +52,33 @@ class Geometry:
         return room // 6 * 6
 
 
+def open_externally(url):
+    # Solo se llama después de una confirmación visible para ese destino exacto.
+    subprocess.Popen(['xdg-open', url], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
+
+
 class Demo:
-    def __init__(self, messages, fetch=download_image):
-        self.messages, self.fetch = messages, fetch
+    def __init__(self, messages, fetch=download_image, open_link=open_externally):
+        self.messages, self.fetch, self.open_link = messages, fetch, open_link
         self.index = self.offset = 0
         self.asking = self.hidden = False
+        self.links_open = self.asking_link = False
+        self.link_index = 0
 
     @property
     def message(self):
         return self.messages[self.index]
 
+    @property
+    def link(self):
+        return self.message.links[min(self.link_index, len(self.message.links) - 1)] if self.message.links else ''
+
     def notice(self):
         msg = self.message
+        if self.asking_link:
+            return f'Open {self.link} in your browser? [y] Open  [n] Cancel'
+        if self.links_open:
+            return 'Links: Enter opens the selected link  Esc closes'
         if self.asking:
             return '[y] Load only for this message  [n] Cancel'
         if msg.loaded is not None:
@@ -74,8 +89,29 @@ class Demo:
 
     def handle(self, key, before_download=lambda: None, *, can_confirm=True):
         if not can_confirm:
-            self.asking = False
-            if key in ('i', 'y'):
+            self.asking = self.asking_link = False
+            self.links_open = False
+            if key in ('i', 'y', 'o', 'enter'):
+                return
+        if self.asking_link:
+            if key == 'y' and valid_link(self.link):
+                self.asking_link = False
+                self.open_link(self.link)
+            elif key in ('n', 'esc'):
+                self.asking_link = False
+            return
+        if self.links_open:
+            if key in ('down', 'up'):
+                step = 1 if key == 'down' else -1
+                self.link_index = max(0, min(len(self.message.links) - 1, self.link_index + step))
+                return
+            if key == 'enter' and self.message.links:
+                self.asking_link = True
+                return
+            if key == 'tab':
+                self.links_open = False
+            elif key in ('l', 'esc', 'o'):
+                self.links_open = False
                 return
         if self.asking:
             if key == 'y':
@@ -90,6 +126,13 @@ class Demo:
         elif key == 'tab':
             self.index = (self.index + 1) % len(self.messages)
             self.offset = 0
+            self.links_open = self.asking_link = False
+            self.link_index = 0
+        elif key == 'l' and self.message.links:
+            self.links_open = True
+            self.link_index = 0
+        elif key == 'o' and self.message.links:
+            self.asking_link = True
         elif key == 't':
             self.hidden = not self.hidden
         elif key in ('up', 'down'):
@@ -153,8 +196,16 @@ def chrome(demo, g, status=None):
     line(g.body_row-4, x, 'Subject  ' + demo.message.label)
     line(g.body_row-3, x, 'From     Local example', 90)
     line(g.body_row-2, x, 'External image host will see your IP address' if demo.asking else 'Message body', 37)
-    line(g.body_row-1, x, status or demo.notice(), 33 if demo.message.remote else 90)
-    line(g.rows, 2, 'Up/Down scroll | Tab switch email | i images | t toggle | q quit', 37)
+    line(g.body_row-1, x, status or demo.notice(), 33 if demo.message.remote or demo.asking_link else 90)
+    if demo.links_open:
+        room = max(0, g.rows - g.body_row - 1)
+        if not room:
+            line(g.body_row, x, 'Enlarge the window to list links.', 33)
+        start = max(0, min(demo.link_index, len(demo.message.links) - room))
+        for row, (number, host, url) in enumerate(demo.message.link_labels()[start:start+room], g.body_row):
+            selected = number - 1 == demo.link_index
+            line(row, x, f'{">" if selected else " "} {number}. {host}  {url}', 36 if selected else 39)
+    line(g.rows, 2, 'Up/Down scroll | Tab switch email | i images | l links | t toggle | q quit', 37)
     return ''.join(out).encode()
 
 
@@ -173,7 +224,7 @@ def interactive(demo, metrics):
             metrics = query_cell_size()
         last = None
         cache = None
-        keys = {b'\x1b[A': 'up', b'\x1b[B': 'down', b'\x1b': 'esc', b'\t': 'tab'}
+        keys = {b'\x1b[A': 'up', b'\x1b[B': 'down', b'\x1b': 'esc', b'\t': 'tab', b'\r': 'enter', b'\n': 'enter'}
         while True:
             g = terminal_geometry(metrics)
             if g != last:
@@ -182,7 +233,10 @@ def interactive(demo, metrics):
                 demo.asking = False
             block = b''
             note = None
-            if demo.hidden:
+            if demo.links_open:
+                # La lista de enlaces ocupa el panel; mantener el raster debajo mezclaría ambos.
+                cache = None
+            elif demo.hidden:
                 note = 'SIXEL preview hidden  [t] Show graphics'
             elif g.height:
                 key = (demo.index, demo.message.loaded is not None, demo.offset, g)
@@ -196,9 +250,11 @@ def interactive(demo, metrics):
                     block = cache[1]
             if terminal_geometry(metrics) != g:
                 continue
-            if note and not demo.asking and g.height:
+            if demo.links_open:
+                block = b''
+            elif note and not demo.asking and g.height:
                 block = put(g.body_row, g.body_col, note, g.cols, 90).encode()
-            elif block:
+            elif block and not demo.links_open:
                 block = f'\x1b[{g.body_row};{g.body_col}H'.encode() + block
             write(chrome(demo, g) + block)
             last = g

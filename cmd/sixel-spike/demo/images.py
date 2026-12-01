@@ -12,6 +12,8 @@ HOST = 'raw.githubusercontent.com'
 IMAGE_LIMIT = 1024 * 1024
 MESSAGE_LIMIT = 2 * IMAGE_LIMIT
 MAX_REMOTE = 12
+MAX_LINKS = 40
+LINK_SCHEMES = ('https', 'http', 'mailto')
 MAX_INLINE_EXPANSION = 16 * IMAGE_LIMIT
 SIGNATURES = {'image/png': b'\x89PNG\r\n\x1a\n', 'image/jpeg': b'\xff\xd8\xff', 'image/gif': b'GIF8'}
 
@@ -56,16 +58,34 @@ def download_image(url, open_request=None):
         return image_data(data, mime)
 
 
+def valid_link(url):
+    if not url or len(url) > 2048 or not url.isascii():
+        return False
+    if any(ord(c) <= 32 or ord(c) == 127 for c in url):
+        return False
+    try:
+        parsed = urlsplit(url)
+    except ValueError:
+        return False
+    if parsed.scheme == 'mailto':
+        return bool(parsed.path) and not parsed.netloc
+    return parsed.scheme in LINK_SCHEMES and bool(parsed.hostname)
+
+
 class Images(HTMLParser):
     def __init__(self, source, resources):
         super().__init__(convert_charrefs=False)
-        self.output, self.remote = [], []
+        self.output, self.remote, self.links = [], [], []
         self.resources = resources
         self.inline_budget = MAX_INLINE_EXPANSION
         self.feed(source)
         self.close()
 
     def handle_starttag(self, tag, attrs):
+        if tag == 'a':
+            href = dict(attrs).get('href') or ''
+            if valid_link(href) and href not in self.links and len(self.links) < MAX_LINKS:
+                self.links.append(href)
         if tag != 'img':
             self.output.append(self.get_starttag_text())
             return
@@ -99,7 +119,15 @@ class Message:
     def __init__(self, label, source, inline=None):
         self.label, self.source, self.inline = label, source, inline or {}
         self.remote = tuple(Images(source, {}).remote)
+        self.links = tuple(Images(source, {}).links)
         self.loaded = None
+
+    def link_labels(self):
+        labels = []
+        for number, url in enumerate(self.links, 1):
+            host = 'mail' if url.startswith('mailto:') else urlsplit(url).hostname
+            labels.append((number, host, url))
+        return tuple(labels)
 
     @classmethod
     def from_file(cls, path):

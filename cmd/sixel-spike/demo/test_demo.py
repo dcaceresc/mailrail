@@ -9,7 +9,7 @@ from unittest.mock import Mock, patch
 
 from images import IMAGE_LIMIT, Message, NoRedirect, download_image
 import reader
-from reader import Demo, Geometry
+from reader import Demo, Geometry, chrome
 
 ROOT = Path(__file__).parent
 URL = 'https://raw.githubusercontent.com/example/mail/main/image.png'
@@ -139,6 +139,56 @@ class DownloadTests(unittest.TestCase):
         self.assertEqual(request.full_url, URL)
         self.assertNotIn('Cookie', request.headers)
         self.assertNotIn('Referer', request.headers)
+
+
+class LinkTests(unittest.TestCase):
+    SOURCE = (f'<a href="{URL}">Track</a> <a href="mailto:help@example.invalid">Help</a> '
+              '<a href="javascript:alert(1)">Bad</a> <a href="data:text/html,x">Bad</a> '
+              f'<a href="{URL}">Track again</a>')
+
+    def test_only_supported_links_are_listed_once(self):
+        msg = Message('links', self.SOURCE)
+        self.assertEqual(msg.links, (URL, 'mailto:help@example.invalid'))
+        self.assertEqual(msg.link_labels(), ((1, 'raw.githubusercontent.com', URL), (2, 'mail', 'mailto:help@example.invalid')))
+
+    def test_opening_a_link_requires_an_approved_visible_prompt(self):
+        opened = Mock()
+        demo = Demo([Message('links', self.SOURCE)], open_link=opened)
+        demo.handle('o')
+        opened.assert_not_called()
+        self.assertTrue(demo.asking_link)
+        demo.handle('n')
+        demo.handle('l')
+        self.assertTrue(demo.links_open)
+        demo.handle('down')
+        demo.handle('enter')
+        self.assertTrue(demo.asking_link)
+        demo.handle('n')
+        opened.assert_not_called()
+        self.assertTrue(demo.links_open)
+        demo.handle('enter')
+        demo.handle('y')
+        opened.assert_called_once_with('mailto:help@example.invalid')
+        demo.handle('down')
+        self.assertEqual(demo.link_index, 1)
+        demo.handle('tab')
+        self.assertEqual((demo.links_open, demo.link_index, demo.asking_link), (False, 0, False))
+        opened.assert_called_once()
+
+    def test_link_prompt_states_the_full_destination(self):
+        demo = Demo([Message('links', self.SOURCE)], open_link=Mock())
+        demo.handle('l')
+        demo.handle('enter')
+        notice = demo.notice()
+        self.assertIn(URL, notice)
+        self.assertIn('[y] Open  [n] Cancel', notice)
+
+    def test_link_panel_stays_inside_a_short_terminal(self):
+        demo = Demo([Message('links', self.SOURCE)], open_link=Mock())
+        demo.handle('l')
+        frame = chrome(demo, Geometry(80, 8, 7, 16))
+        self.assertIn(b'Enlarge the terminal', frame)
+        self.assertTrue(all(int(row) <= 8 for row in re.findall(rb'\x1b\[(\d+);\d+H', frame)))
 
 
 if __name__ == '__main__':
