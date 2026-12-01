@@ -16,7 +16,7 @@ for flag in --help -h; do
 done
 
 printf '%s\n' 'Unexpected arguments. Run mailrail --help.' > "$scratch/expected"
-for arg in --tui inbox; do
+for arg in --tui --web inbox; do
   code=0
   "$scratch/mailrail.exe" "$arg" > "$scratch/out" 2> "$scratch/err" || code=$?
   test "$code" -eq 2

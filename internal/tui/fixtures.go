@@ -5,18 +5,19 @@ import (
 	"embed"
 	"io"
 	"io/fs"
+	"os"
 
 	tea "github.com/charmbracelet/bubbletea"
 	"mailrail/internal/credentials"
 	"mailrail/internal/google"
 	"mailrail/internal/googleauth"
+	"mailrail/internal/mailprofile"
 )
 
 // Session supplies Google sign-in and read-only Gmail access to the terminal UI.
 type Session interface {
 	Login(context.Context, func(string) error) error
-	InboxPage(context.Context) ([]google.InboxMessage, error)
-	MessageMetadata(context.Context, string) (google.MessageMetadata, error)
+	InboxHeaders(context.Context) ([]*google.MessageMetadata, error)
 }
 
 //go:embed oauth/desktop-client.*
@@ -40,6 +41,17 @@ func packagedSession(files fs.FS) Session {
 func Run(in io.Reader, out io.Writer) error {
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
-	_, err := tea.NewProgram(New(ctx, packagedSession(embeddedOAuth)), tea.WithInput(in), tea.WithOutput(out), tea.WithAltScreen()).Run()
+	session := packagedSession(embeddedOAuth)
+	if desktop, ok := session.(*googleauth.DesktopSession); ok {
+		exe, exeErr := os.Executable()
+		root := ""
+		if exeErr == nil {
+			if cwd, cwdErr := os.Getwd(); cwdErr == nil {
+				root = mailprofile.RuntimePath(exe, os.TempDir(), cwd)
+			}
+		}
+		session = desktop.WithMailProfile(root)
+	}
+	_, err := tea.NewProgram(New(ctx, session), tea.WithInput(in), tea.WithOutput(out), tea.WithAltScreen()).Run()
 	return err
 }

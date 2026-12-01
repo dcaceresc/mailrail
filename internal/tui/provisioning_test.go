@@ -26,9 +26,11 @@ func TestPackagedProvisioning(t *testing.T) {
 			if tc.name != "absent" {
 				files[clientJSON] = &fstest.MapFile{Data: []byte(tc.input)}
 			}
-			m := New(context.Background(), packagedSession(files))
+			session := packagedSession(files)
+			m := New(context.Background(), session)
 			view := m.View()
-			if m.Init() != nil || strings.Contains(view, marker) ||
+			startup := New(context.Background(), session).Init()
+			if (startup != nil) != tc.configured || strings.Contains(view, marker) ||
 				strings.Contains(view, clientJSON) || strings.Contains(view, "fake.apps.googleusercontent.com") {
 				t.Fatal("setup started an operation or exposed provisioning details")
 			}

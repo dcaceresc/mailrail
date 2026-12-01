@@ -21,6 +21,7 @@ func TestLaunch(t *testing.T) {
 		{name: "short help", args: []string{"-h"}, stdout: help},
 		{name: "google help", args: []string{"google", "--help"}, stdout: "Usage: mailrail google <login|inbox|logout> --client <path>\n"},
 		{name: "removed flag", args: []string{"--tui"}, code: 2, stderr: "Unexpected arguments. Run mailrail --help.\n"},
+		{name: "no browser mode", args: []string{"--web"}, code: 2, stderr: "Unexpected arguments. Run mailrail --help.\n"},
 		{name: "no command demo fallback", args: []string{"inbox"}, code: 2, stderr: "Unexpected arguments. Run mailrail --help.\n"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

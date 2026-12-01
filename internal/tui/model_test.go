@@ -25,11 +25,24 @@ type fakeSession struct {
 func (f fakeSession) Login(ctx context.Context, prompt func(string) error) error {
 	return f.login(ctx, prompt)
 }
-func (f fakeSession) InboxPage(ctx context.Context) ([]google.InboxMessage, error) {
-	return f.inbox(ctx)
-}
-func (f fakeSession) MessageMetadata(ctx context.Context, id string) (google.MessageMetadata, error) {
-	return f.metadata(ctx, id)
+func (f fakeSession) InboxHeaders(ctx context.Context) ([]*google.MessageMetadata, error) {
+	items, err := f.inbox(ctx)
+	if err != nil {
+		return nil, err
+	}
+	result := make([]*google.MessageMetadata, len(items))
+	for i, item := range items {
+		metadata := google.MessageMetadata{Subject: item.ID}
+		if f.metadata != nil {
+			metadata, err = f.metadata(ctx, item.ID)
+			if err != nil {
+				continue
+			}
+		}
+		metadata.ID = item.ID
+		result[i] = &metadata
+	}
+	return result, nil
 }
 
 func TestFirstRunWithoutProvisioning(t *testing.T) {
@@ -38,8 +51,8 @@ func TestFirstRunWithoutProvisioning(t *testing.T) {
 		t.Fatal("startup issued a command")
 	}
 	m = narrowOnboarding(m)
-	checkOnboardingFrame(t, m, "Ctrl+C quit")
-	checkView(t, m, []string{"Gmail read-only", "Build not configured", "Get a Gmail-enabled build.", "Ask your admin or distributor."}, []string{"desktop-client.json", "Work Gmail", "offline fixtures"})
+	checkOnboardingFrame(t, m, setupFooter)
+	checkView(t, m, []string{"Mailrail", "Build not configured", "Get a Gmail-enabled build.", "Ask your admin or distributor."}, []string{"desktop-client.json", "Work Gmail", "offline fixtures"})
 	before := m.View()
 	for _, key := range []tea.KeyType{tea.KeyEnter, tea.KeyTab, tea.KeyShiftTab, tea.KeyUp, tea.KeyDown} {
 		var cmd tea.Cmd
@@ -54,10 +67,7 @@ func TestFirstRunWithoutProvisioning(t *testing.T) {
 func TestConnectIsDefaultAndKeyboardSelectionIsVisible(t *testing.T) {
 	m := narrowOnboarding(tui.New(context.Background(), fakeSession{}))
 	checkOnboardingFrame(t, m, setupFooter)
-	if m.Init() != nil {
-		t.Fatal("startup issued a command")
-	}
-	checkView(t, m, []string{"> Connect Gmail", "Use saved session", "Read mail, never send or edit."}, []string{"> Use saved session", "OAuth client JSON"})
+	checkView(t, m, []string{"> Connect Gmail", "Use saved session", "Connect to Mailrail"}, []string{"> Use saved session", "OAuth client JSON"})
 	assertNoPathInput(t, m)
 	for _, key := range []tea.KeyType{tea.KeyTab, tea.KeyShiftTab, tea.KeyDown, tea.KeyUp} {
 		var cmd tea.Cmd
@@ -82,8 +92,8 @@ func TestConnectIsDefaultAndKeyboardSelectionIsVisible(t *testing.T) {
 const (
 	onboardingCols = 32
 	onboardingRows = 8
-	setupFooter    = "↑/↓ Tab · Enter · Ctrl+C quit"
-	waitFooter     = "Esc cancel · Ctrl+C quit"
+	setupFooter    = "[?] Help"
+	waitFooter     = setupFooter
 )
 
 func narrowOnboarding(m tea.Model) tea.Model {
@@ -131,12 +141,12 @@ func TestUseExistingSessionIsReadOnly(t *testing.T) {
 	}
 	m, cmd := press(m, tea.KeyEnter)
 	m = deliver(t, m, cmd)
-	checkView(t, m, []string{"Gmail Inbox", "First page", "> Message ID: api-first", "Message ID: api-second"}, []string{"Project update", "offline fixtures"})
+	checkView(t, m, []string{"Mailrail", "GMAIL", "Subject: api-first", "api-second"}, []string{"Message ID:", "offline fixtures"})
 	m, cmd = press(m, tea.KeyDown)
 	if cmd != nil || calls != 1 {
 		t.Fatal("navigation did not stay local")
 	}
-	checkView(t, m, []string{"> Message ID: api-second"}, []string{"> Message ID: api-first"})
+	checkView(t, m, []string{"Subject: api-second"}, []string{"Subject: api-first"})
 	m, cmd = typeText(m, "r")
 	m = deliver(t, m, cmd)
 	if calls != 2 {
@@ -215,10 +225,10 @@ func TestAuthorizeShowsFallbackBeforeCompletion(t *testing.T) {
 			}
 			close(finish)
 			m, cmd = m.Update(runCmd(t, ctx, cmd))
-			if cmd != nil {
-				t.Fatal("unexpected follow-up command")
-			}
 			if fail {
+				if cmd != nil {
+					t.Fatal("failed sign-in scheduled a follow-up command")
+				}
 				m = narrowOnboarding(m)
 				checkOnboardingFrame(t, m, setupFooter)
 				checkView(t, m, []string{"Google sign-in didn't finish.", "Check browser and keyring."}, []string{authURL, "private-callback-error", "private-token", "Gmail Inbox"})
@@ -226,7 +236,9 @@ func TestAuthorizeShowsFallbackBeforeCompletion(t *testing.T) {
 					t.Fatal("failed login read inbox")
 				}
 			} else {
-				checkView(t, m, []string{"Gmail Inbox", "No messages"}, []string{authURL})
+				checkView(t, m, []string{"Mailrail", "Loading Inbox"}, []string{authURL})
+				m = deliver(t, m, cmd)
+				checkView(t, m, []string{"Mailrail", "No messages"}, []string{authURL})
 				if len(calls) != 1 || <-calls != "inbox" {
 					t.Fatal("successful login did not read the inbox")
 				}

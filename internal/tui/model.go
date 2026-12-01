@@ -4,7 +4,6 @@ import (
 	"context"
 
 	tea "github.com/charmbracelet/bubbletea"
-	"mailrail/internal/google"
 )
 
 type screen uint8
@@ -19,7 +18,6 @@ const (
 const (
 	loginError   = "Google sign-in didn't finish.\nCheck browser and keyring."
 	sessionError = "Could not open Gmail Inbox.\nChoose Connect Gmail to retry."
-	detailError  = "Could not load Gmail message details."
 )
 
 type model struct {
@@ -35,22 +33,55 @@ type model struct {
 	authorizationURL  string
 	authorizationPage int
 	status            string
+	startupAttempted  bool
+	startupRestore    bool
+	switchAccount     bool
+	helpOpen          bool
+	helpOffset        int
+	cacheReady        bool
+	cachedBodies      map[string]cachedBody
+	bodyOrder         []string
 
-	items    []google.InboxMessage
-	cursor   int
-	metadata google.MessageMetadata
+	items, page                                              []inboxEntry
+	cursor                                                   int
+	filter, filterBefore                                     string
+	filterEditing                                            bool
+	accounts                                                 []string
+	expanded                                                 map[string]bool
+	sideCursor                                               int
+	account                                                  string
+	accountCollapsed                                         bool
+	pane                                                     workspacePane
+	loadingInbox, loadIncomplete, streamsInbox, retryPending bool
+	diskRestored, diskBodiesTotal, diskBodiesSaved           int
+	retryPreviewBlocked                                      bool
+	identityUnverified                                       bool
+	diskIssue                                                bool
+	layout                                                   inboxLayout
+	body                                                     string
+	bodyCancel                                               context.CancelFunc
+	bodyGeneration                                           uint64
+	bodyID, bodyStatus                                       string
+	styledBody                                               styledMail
+	bodyOffset, bodyWidth                                    int
+	bodyLines                                                []string
 }
 
 type inboxLoaded struct {
 	generation uint64
-	items      []google.InboxMessage
+	items      []inboxEntry
 	status     string
 }
 
-type detailLoaded struct {
+type bodyLoaded struct {
+	generation   uint64
+	text, status string
+	styled       styledMail
+}
+
+type inboxAuthorized struct {
 	generation uint64
-	metadata   google.MessageMetadata
-	status     string
+	next       tea.Cmd
 }
 
 type authorizationPrompt struct {
@@ -64,7 +95,16 @@ func New(ctx context.Context, session Session) tea.Model {
 	return &model{ctx: ctx, session: session}
 }
 
-func (m *model) Init() tea.Cmd { return nil }
+func (m *model) Init() tea.Cmd {
+	if m.startupAttempted || m.session == nil || m.screen != setup {
+		return nil
+	}
+	m.startupAttempted = true
+	m.refreshAccounts()
+	cmd := m.loadInbox(false)
+	m.startupRestore, m.loadingInbox = true, true
+	return cmd
+}
 
 func (m *model) invalidate() {
 	if m.cancel != nil {
@@ -84,15 +124,36 @@ func (m *model) begin(screen screen) (context.Context, uint64) {
 }
 
 func (m *model) loadInbox(authorize bool) tea.Cmd {
+	m.pane = messagesPane
+	m.startupRestore, m.switchAccount, m.retryPending, m.retryPreviewBlocked = false, false, false, false
+	m.identityUnverified = false
+	m.clearBody()
+	m.cacheReady = false
+	m.cachedBodies, m.bodyOrder = nil, nil
+	if authorize {
+		m.account, m.filter, m.filterBefore = "", "", ""
+	}
 	ctx, gen := m.begin(connecting)
-	m.items, m.cursor = nil, 0
+	m.items, m.page, m.cursor = nil, nil, 0
 	m.signingIn = authorize
+	m.loadingInbox, m.loadIncomplete = false, false
+	m.diskRestored, m.diskBodiesTotal, m.diskBodiesSaved, m.diskIssue = 0, 0, 0, false
+	m.accountCollapsed = false
+	if walker, ok := m.session.(inboxWalker); ok {
+		m.loadingInbox, m.streamsInbox = true, true
+		return m.loadInboxStream(ctx, gen, walker, authorize)
+	}
 	session := m.session
 	read := func() inboxLoaded {
-		items, err := session.InboxPage(ctx)
-		result := inboxLoaded{generation: gen, items: items}
+		items, err := session.InboxHeaders(ctx)
+		result := inboxLoaded{generation: gen}
 		if err != nil {
 			result.status = sessionError
+		} else {
+			result.items = make([]inboxEntry, len(items))
+			for i, metadata := range items {
+				result.items[i] = formatEntry(metadata)
+			}
 		}
 		return result
 	}
@@ -127,24 +188,13 @@ func (m *model) loadInbox(authorize bool) tea.Cmd {
 			if err != nil {
 				events <- inboxLoaded{generation: gen, status: loginError}
 			} else if ctx.Err() == nil {
-				events <- read()
+				events <- inboxAuthorized{generation: gen, next: next}
+				if ctx.Err() == nil {
+					events <- read()
+				}
 			}
 		}()
 		return next()
-	}
-}
-
-func (m *model) loadDetail() tea.Cmd {
-	ctx, gen := m.begin(detail)
-	session, id := m.session, m.items[m.cursor].ID
-	m.metadata = google.MessageMetadata{}
-	return func() tea.Msg {
-		metadata, err := session.MessageMetadata(ctx, id)
-		result := detailLoaded{generation: gen, metadata: metadata}
-		if err != nil {
-			result.status = detailError
-		}
-		return result
 	}
 }
 
@@ -160,20 +210,52 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.authorizationURL = terminalText(msg.url)
 			return m, msg.next
 		}
+	case inboxAuthorized:
+		if msg.generation == m.generation && m.screen == connecting {
+			m.screen, m.useSaved, m.loadingInbox = inbox, false, true
+			m.cacheReady = true
+			m.authorizationURL = ""
+			return m, msg.next
+		}
 	case inboxLoaded:
 		if msg.generation == m.generation {
 			m.invalidate()
+			silent := m.startupRestore
+			m.startupRestore, m.loadingInbox = false, false
 			m.status = msg.status
 			if m.status == "" {
-				m.screen, m.items, m.useSaved = inbox, msg.items, false
+				m.cacheReady = true
+				m.page = msg.items
+				m.applyFilter()
+				if m.screen != setup {
+					m.screen, m.useSaved = inbox, false
+					return m, m.autoPreview()
+				}
+				if !m.switchAccount {
+					m.useSaved = true
+				}
 			} else {
 				m.screen = setup
+				if silent {
+					m.status = ""
+				}
 			}
 		}
-	case detailLoaded:
-		if msg.generation == m.generation {
-			m.invalidate()
-			m.metadata, m.status = msg.metadata, msg.status
+	case inboxStreamEvent:
+		return m, m.applyInboxStream(msg)
+	case bodyLoaded:
+		if msg.generation == m.bodyGeneration && (m.screen == detail || m.screen == inbox || m.screen == setup && m.cacheReady) {
+			if m.bodyCancel != nil {
+				m.bodyCancel()
+				m.bodyCancel = nil
+			}
+			m.setBody(msg.text, msg.status, msg.styled)
+			m.keepBody(msg)
+		}
+	case bodyVerified:
+		if msg.generation == m.bodyGeneration && msg.id == m.bodyID {
+			m.setBody(msg.text, msg.status, msg.styled)
+			m.keepBody(bodyLoaded{text: msg.text, status: msg.status, styled: msg.styled})
 		}
 	case tea.KeyMsg:
 		return m, m.key(msg)
@@ -182,18 +264,59 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 }
 
 func (m *model) key(key tea.KeyMsg) tea.Cmd {
+	if m.helpKey(key) {
+		return nil
+	}
+	if cmd, handled := m.sideKey(key); handled {
+		return cmd
+	}
+	if m.screen == inbox && m.filterEditing && key.Type != tea.KeyCtrlC {
+		m.filterKey(key)
+		return m.autoPreview()
+	}
 	if key.Type == tea.KeyCtrlC || (m.screen != setup && !key.Paste && key.String() == "q") {
 		m.invalidate()
+		m.clearBody()
 		return tea.Quit
 	}
-	if key.Type == tea.KeyEsc && m.screen != setup {
-		m.invalidate()
-		m.status = ""
-		if m.screen == detail {
-			m.screen, m.metadata = inbox, google.MessageMetadata{}
-		} else {
-			m.screen, m.items, m.cursor = setup, nil, 0
+	if !key.Paste && key.String() == "l" && (m.screen == inbox || m.screen == detail) {
+		switch m.layout {
+		case stacked:
+			m.layout = compact
+		case compact:
+			m.layout = threePane
+		case threePane:
+			m.layout = stacked
 		}
+		if m.screen == detail {
+			m.closeMessage()
+		}
+		return nil
+	}
+	if !key.Paste && key.String() == "c" && (m.screen == inbox || m.screen == detail) {
+		m.showConnectModal()
+		m.switchAccount, m.useSaved = true, false
+		return nil
+	}
+	if !key.Paste && key.String() == "r" && (m.screen == inbox || m.screen == detail) {
+		if m.loadingInbox {
+			return nil
+		}
+		if m.streamsInbox {
+			return m.retryInbox()
+		}
+	}
+	if cmd, handled := m.paneKey(key); handled {
+		return cmd
+	}
+	if key.Type == tea.KeyEsc && m.screen == connecting {
+		m.invalidate()
+		m.clearBody()
+		m.status = ""
+		m.screen, m.items, m.page, m.cursor = setup, nil, nil, 0
+		m.filter, m.filterBefore = "", ""
+		m.account, m.accountCollapsed, m.loadingInbox, m.loadIncomplete = "", false, false, false
+		m.startupRestore = false
 		return nil
 	}
 	switch m.screen {
@@ -202,8 +325,16 @@ func (m *model) key(key tea.KeyMsg) tea.Cmd {
 			return nil
 		}
 		switch key.Type {
+		case tea.KeyEsc:
+			if m.switchAccount && m.cacheReady {
+				m.screen, m.status, m.switchAccount = inbox, "", false
+				return m.focusPane(m.pane)
+			}
 		case tea.KeyEnter:
-			return m.loadInbox(!m.useSaved)
+			if m.useSaved {
+				return m.resumeInbox()
+			}
+			return m.loadInbox(true)
 		case tea.KeyTab, tea.KeyShiftTab, tea.KeyUp, tea.KeyDown:
 			m.useSaved = !m.useSaved
 		}
@@ -222,19 +353,46 @@ func (m *model) key(key tea.KeyMsg) tea.Cmd {
 		case tea.KeyUp:
 			if m.cursor > 0 {
 				m.cursor--
+				return m.autoPreview()
 			}
 		case tea.KeyDown:
 			if m.cursor+1 < len(m.items) {
 				m.cursor++
+				return m.autoPreview()
+			}
+		case tea.KeyPgUp:
+			if m.hasLivePreview() {
+				m.scrollBody(-m.bodyPageSize())
+			}
+		case tea.KeyPgDown:
+			if m.hasLivePreview() {
+				m.scrollBody(m.bodyPageSize())
 			}
 		case tea.KeyEnter:
-			if len(m.items) > 0 {
-				return m.loadDetail()
+			if len(m.items) > 0 && !m.items[m.cursor].unavailable {
+				return m.openMessage()
 			}
 		case tea.KeyRunes:
-			if !key.Paste && key.String() == "r" {
-				return m.loadInbox(false)
+			if !key.Paste {
+				switch key.String() {
+				case "/":
+					m.startFilter()
+					return m.autoPreview()
+				case "r":
+					return m.loadInbox(false)
+				}
 			}
+		}
+	case detail:
+		switch key.Type {
+		case tea.KeyUp:
+			m.scrollBody(-1)
+		case tea.KeyDown:
+			m.scrollBody(1)
+		case tea.KeyPgUp:
+			m.scrollBody(-m.bodyPageSize())
+		case tea.KeyPgDown:
+			m.scrollBody(m.bodyPageSize())
 		}
 	}
 	return nil

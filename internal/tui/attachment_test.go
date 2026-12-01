@@ -16,6 +16,9 @@ func TestGmailMetadataAndTerminalSafety(t *testing.T) {
 		return []google.InboxMessage{{ID: unsafeID}, {ID: "valid-id"}}, nil
 	}, metadata: func(_ context.Context, id string) (google.MessageMetadata, error) {
 		details++
+		if id == unsafeID {
+			return google.MessageMetadata{Subject: "Other subject"}, nil
+		}
 		if id != "valid-id" {
 			t.Errorf("unexpected detail selection: %q", id)
 		}
@@ -24,20 +27,20 @@ func TestGmailMetadataAndTerminalSafety(t *testing.T) {
 	m := selectSaved(t, tui.New(context.Background(), s))
 	m, cmd := press(m, tea.KeyEnter)
 	m = deliver(t, m, cmd)
-	checkView(t, m, []string{"Message ID: id [2J 123"}, []string{"\x1b[2J", "\u202e"})
-	if details != 0 {
-		t.Fatal("inbox eagerly fetched metadata")
-	}
+	checkView(t, m, []string{"Other subject", "Review [2J notes"}, []string{"Message ID", "valid-id", "\x1b[2J", "\u202e"})
+	m, _ = typeText(m, "l")
 	m, _ = press(m, tea.KeyDown)
 	m, cmd = press(m, tea.KeyEnter)
-	m = deliver(t, m, cmd)
-	checkView(t, m, []string{"Subject: Review [2J notes", "From: Sender", "Date: Tue  13 Jul", "Message ID: valid-id"}, []string{"\x1b[2J", "\u202e", "Review\nnotes", "download attachment"})
-	if details != 1 {
+	if cmd != nil {
+		t.Fatal("opening cached headers issued a command")
+	}
+	checkView(t, m, []string{"Subject: Review [2J notes", "From: Sender", "Date: Tue  13 Jul"}, []string{"\x1b[2J", "\u202e", "Review\nnotes", "valid-id", "download attachment"})
+	if details != 2 {
 		t.Fatalf("detail reads = %d", details)
 	}
-	m, cmd = press(m, tea.KeyEsc)
+	m, cmd = typeText(m, "2")
 	if cmd != nil {
 		t.Fatal("back refetched inbox")
 	}
-	checkView(t, m, []string{"> Message ID: valid-id"}, []string{"Subject:"})
+	checkView(t, m, []string{"> Sender"}, []string{"Subject:", "valid-id"})
 }
