@@ -377,11 +377,19 @@ fn a_full_session_answers_every_documented_operation() {
     json_frames += 1;
 
     let metrics = session.call(12, "get_metrics", json!({}));
-    // Fuera de Linux no hay /proc, así que la ausencia debe estar declarada.
-    if metrics.value["result"]["rss_available"].as_bool() == Some(true) {
+    // El campo se informa siempre: ausente es un fallo del servidor, no un
+    // "false" implícito.
+    let available = metrics.value["result"]["rss_available"]
+        .as_bool()
+        .expect("rss_available is always reported");
+    if available {
         assert!(metrics.value["result"]["rss_bytes"].as_u64().unwrap() > 0);
     } else {
         assert!(metrics.value["result"]["rss_bytes"].is_null());
+        assert!(
+            !cfg!(any(target_os = "linux", windows)),
+            "these platforms expose resident memory"
+        );
     }
     assert_eq!(
         metrics.value["result"]["documents_loaded"].as_u64(),
@@ -483,10 +491,14 @@ fn the_client_times_out_and_restarts_a_dead_process() {
         .expect("the next call restarts the renderer");
     let second_pid = client.child_id().expect("a new child is running");
     assert_ne!(first_pid, second_pid);
-    if restarted.value["rss_available"].as_bool() == Some(true) {
+    let available = restarted.value["rss_available"]
+        .as_bool()
+        .expect("rss_available is always reported");
+    if available {
         assert!(restarted.value["rss_bytes"].as_u64().unwrap() > 0);
     } else {
         assert!(restarted.value["rss_bytes"].is_null());
+        assert!(!cfg!(any(target_os = "linux", windows)));
     }
     assert!(client.is_available());
 }

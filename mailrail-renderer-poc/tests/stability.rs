@@ -200,10 +200,16 @@ fn one_persistent_process_survives_a_thousand_renders() {
         after_release.png.starts_with(b"\x89PNG"),
         "the process still renders after every document was released"
     );
-    assert!(
-        growth.map(|bytes| bytes < 64 * 1024 * 1024).unwrap_or(true),
-        "RSS grew by {growth:?} bytes in {RENDERS} renders: {report}"
-    );
+    if cfg!(any(target_os = "linux", windows)) {
+        let growth = growth.expect("this platform reports resident memory");
+        assert!(
+            growth < 64 * 1024 * 1024,
+            "RSS grew by {growth} bytes in {RENDERS} renders: {report}"
+        );
+    } else {
+        // Sin dato de memoria no hay evidencia de estabilidad que dar por buena.
+        assert!(growth.is_none(), "an unexpected RSS value appeared");
+    }
     assert!(
         last_median <= first_median * 4.0 + 50.0,
         "render time degraded from {first_median:.3} ms to {last_median:.3} ms: {report}"

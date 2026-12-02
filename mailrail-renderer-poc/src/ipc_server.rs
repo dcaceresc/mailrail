@@ -996,11 +996,12 @@ fn release_document(state: &mut State, params: &Map<String, Value>) -> Result<Ac
 }
 
 fn get_metrics(state: &State) -> Result<Action, ApiError> {
+    let rss = process_rss_bytes();
     Ok(Action::Respond(json!({
-        "rss_bytes": process_rss_bytes(),
-        // Fuera de Linux no hay /proc: se declara la ausencia en vez de inventar
-        // una cifra, para que quien consuma las métricas sepa qué falta.
-        "rss_available": process_rss_bytes().is_some(),
+        "rss_bytes": rss,
+        // Una sola lectura decide ambos campos: si el sistema no expone la
+        // memoria, se declara la ausencia en vez de inventar una cifra.
+        "rss_available": rss.is_some(),
         "pid": std::process::id(),
         "protocol_version": VERSION,
         "documents_loaded": state.documents.len(),
@@ -1294,8 +1295,8 @@ fn write_frame_unlocked(
         .map_err(|error| format!("ipc: cannot flush a response: {error}"))
 }
 
-/// Tamaño residente en bytes, o `None` donde no hay `/proc`. El valor sale del
-/// propio proceso, nunca de una estimación.
+/// Tamaño residente en bytes del propio proceso, o `None` donde el sistema no
+/// lo expone. Nunca es una estimación.
 pub fn process_rss_bytes() -> Option<u64> {
     #[cfg(target_os = "linux")]
     {
@@ -1311,9 +1312,53 @@ pub fn process_rss_bytes() -> Option<u64> {
         }
         None
     }
-    #[cfg(not(target_os = "linux"))]
+    #[cfg(windows)]
+    {
+        windows_rss_bytes()
+    }
+    #[cfg(not(any(target_os = "linux", windows)))]
     {
         None
+    }
+}
+
+#[cfg(windows)]
+#[repr(C)]
+struct ProcessMemoryCounters {
+    cb: u32,
+    page_fault_count: u32,
+    peak_working_set_size: usize,
+    working_set_size: usize,
+    quota_peak_paged_pool_usage: usize,
+    quota_paged_pool_usage: usize,
+    quota_peak_non_paged_pool_usage: usize,
+    quota_non_paged_pool_usage: usize,
+    pagefile_usage: usize,
+    peak_pagefile_usage: usize,
+}
+
+/// Windows expone la memoria residente como conjunto de trabajo del proceso.
+#[cfg(windows)]
+fn windows_rss_bytes() -> Option<u64> {
+    #[link(name = "kernel32")]
+    extern "system" {
+        fn GetCurrentProcess() -> isize;
+        fn K32GetProcessMemoryInfo(
+            process: isize,
+            counters: *mut ProcessMemoryCounters,
+            size: u32,
+        ) -> i32;
+    }
+    // SAFETY: se pasa un búfer propio del tamaño declarado y el pseudo-handle
+    // del proceso actual, que la llamada no libera.
+    unsafe {
+        let mut counters = std::mem::zeroed::<ProcessMemoryCounters>();
+        counters.cb = std::mem::size_of::<ProcessMemoryCounters>() as u32;
+        let ok = K32GetProcessMemoryInfo(GetCurrentProcess(), &mut counters, counters.cb);
+        if ok == 0 {
+            return None;
+        }
+        Some(counters.working_set_size as u64)
     }
 }
 
@@ -1508,13 +1553,13 @@ mod tests {
     }
 
     #[test]
-    fn rss_is_a_process_measurement_on_linux() {
-        #[cfg(target_os = "linux")]
+    fn rss_is_a_process_measurement_where_the_system_exposes_it() {
+        #[cfg(any(target_os = "linux", windows))]
         {
-            let rss = process_rss_bytes().expect("Linux exposes VmRSS");
-            assert!(rss > 0);
+            let rss = process_rss_bytes().expect("this platform exposes resident memory");
+            assert!(rss > 0, "a running process has resident memory");
         }
-        #[cfg(not(target_os = "linux"))]
+        #[cfg(not(any(target_os = "linux", windows)))]
         {
             assert_eq!(process_rss_bytes(), None);
         }
