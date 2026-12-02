@@ -39,14 +39,22 @@ use std::io::ErrorKind;
 use std::net::TcpListener;
 use std::path::Path;
 use std::time::Duration;
+#[cfg(windows)]
+use std::process::{Child, Command, ExitStatus, Stdio};
+#[cfg(windows)]
+use std::time::Instant;
 
 use common::{exclusive_render, fixture_path, load, Scratch};
+#[cfg(windows)]
+use common::process_is_running;
 use mailrail_renderer_poc::fixture::{self, Fixture};
 use mailrail_renderer_poc::geometry;
 use mailrail_renderer_poc::render::{self, Raster, RenderOptions, Size};
 use mailrail_renderer_poc::resources::ResourceOrigin;
-use mailrail_renderer_poc::{ClientError, RendererClient};
-use serde_json::json;
+use mailrail_renderer_poc::{ClientError, JobLimits, RendererClient, DEFAULT_MEMORY_LIMIT_BYTES};
+#[cfg(windows)]
+use mailrail_renderer_poc::ChildJob;
+use serde_json::{json, Value};
 
 const VIEWPORT: Size = Size {
     width: 400,
@@ -662,5 +670,242 @@ fn the_security_fixtures_are_synthetic_and_listed() {
             "{name} labels itself as synthetic"
         );
         assert!(readme.contains(name), "{name} is listed in fixtures/README.md");
+    }
+}
+
+/// D.10 — the child does not inherit the parent's environment.
+///
+/// The sentinel is set in this process and read back here first: without that
+/// half, "the child does not see it" would be true because nobody put it
+/// anywhere. The child is the real `RendererClient` spawn path — the same
+/// function `ensure_started` uses — with the protocol double from
+/// `tests/support/isolation_probe.rs` as the binary, because the answer has to
+/// come from inside the child process. It reports its own pid, so the test also
+/// proves the process that answered is the one the client owns.
+#[test]
+fn the_child_cannot_see_the_parent_environment() {
+    let sentinel = format!("MAILRAIL_D10_SENTINEL_{}", std::process::id());
+    std::env::set_var(&sentinel, "this-value-must-not-cross-the-boundary");
+    assert_eq!(
+        std::env::var(&sentinel).as_deref(),
+        Ok("this-value-must-not-cross-the-boundary"),
+        "the sentinel has to exist in this process before the child can miss it"
+    );
+
+    let mut client = RendererClient::new(env!("CARGO_BIN_EXE_isolation-probe"));
+    let parent_variables = std::env::vars_os().count();
+    let answer = client
+        .call("probe_environment", json!({}), Duration::from_secs(30))
+        .expect("the child answers the probe");
+    std::env::remove_var(&sentinel);
+
+    let variables: Vec<&str> = answer.value["variables"]
+        .as_array()
+        .expect("the child reports the variables it sees")
+        .iter()
+        .filter_map(Value::as_str)
+        .collect();
+    println!(
+        "the child sees {} variables; this process has {parent_variables}",
+        variables.len()
+    );
+    assert!(
+        !variables.contains(&sentinel.as_str()),
+        "the parent environment reached the child: {sentinel} is visible in {variables:?}"
+    );
+    assert!(
+        variables.is_empty(),
+        "the child inherits no variables at all, but it sees {variables:?}"
+    );
+    let pid = answer.value["pid"]
+        .as_u64()
+        .expect("the child reports its pid");
+    assert_eq!(
+        client.child_id().map(u64::from),
+        Some(pid),
+        "the process that answered is the child the client spawned"
+    );
+}
+
+/// D.10 — the memory cap is enforced, and only declared when it is not.
+///
+/// On Windows the default limits have to hold: the renderer answers under a
+/// 512 MiB cap, and a 1 MiB cap — below the memory the renderer needs to start —
+/// kills it before it can answer. Both numbers are read back from the job
+/// object, so the report is the operating system's answer and not an echo of
+/// the request. Where no job object exists the client has to say so in
+/// `unavailable`; that branch cannot pass on Windows.
+#[test]
+fn the_memory_cap_is_enforced_or_declared_unenforceable() {
+    let binary = env!("CARGO_BIN_EXE_render-poc");
+    let root = Path::new(env!("CARGO_MANIFEST_DIR"));
+
+    let mut working = RendererClient::new(binary).with_root(root);
+    working
+        .call("get_metrics", json!({}), Duration::from_secs(30))
+        .expect("the renderer answers under the default limits");
+    let report = working.job_report().expect("the client reports its limits");
+    if let Some(reason) = report.unavailable.clone() {
+        assert!(
+            !cfg!(windows),
+            "a job object has to be applied on Windows: {reason}"
+        );
+        return;
+    }
+    assert_eq!(
+        report.memory_limit_bytes,
+        Some(DEFAULT_MEMORY_LIMIT_BYTES),
+        "the cap is read back from the system"
+    );
+    assert!(
+        report.kill_on_close,
+        "kill-on-close is read back too"
+    );
+    println!("default job report: {report:?}");
+
+    const STARVED: u64 = 1024 * 1024;
+    let mut starved = RendererClient::new(binary)
+        .with_root(root)
+        .with_job_limits(JobLimits {
+            memory_bytes: STARVED,
+            kill_on_close: true,
+        });
+    let error = starved
+        .call("get_metrics", json!({}), Duration::from_secs(30))
+        .expect_err("1 MiB cannot hold a renderer");
+    assert!(
+        matches!(error, ClientError::Unavailable(_)),
+        "the renderer has to die instead of answering: {error:?}"
+    );
+    let report = starved
+        .job_report()
+        .expect("the report survives the failed start");
+    println!("starved job report: {report:?}, error: {error:?}");
+    assert_eq!(
+        report.memory_limit_bytes,
+        Some(STARVED),
+        "the system confirmed the cap that was asked for"
+    );
+}
+
+/// D.10 — closing the job kills a renderer that never got `shutdown`.
+///
+/// This is the mechanism behind "an orphan cannot survive": the child is
+/// spawned with its stdin pipe held open, it is told nothing, and no code kills
+/// it — the job handle is simply closed. If `kill_on_close` were not set the
+/// renderer would wait its 300 s idle timeout and the wait below would fail.
+#[cfg(windows)]
+#[test]
+fn closing_the_job_kills_a_renderer_that_never_got_shutdown() {
+    let mut child = Command::new(env!("CARGO_BIN_EXE_render-poc"))
+        .args(["ipc", "--stdio"])
+        .stdin(Stdio::piped())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .spawn()
+        .expect("the renderer starts");
+    let job = ChildJob::create(JobLimits::default()).expect("the system creates a job object");
+    job.assign(child.id())
+        .expect("the renderer joins the job object");
+    let report = job.report();
+    assert_eq!(report.unavailable, None, "the limits are queried, not assumed");
+    assert_eq!(report.memory_limit_bytes, Some(DEFAULT_MEMORY_LIMIT_BYTES));
+    assert!(report.kill_on_close, "kill-on-close is read back");
+    assert!(
+        child.try_wait().expect("the child state reads").is_none(),
+        "the renderer waits for a request: it is alive before the job closes"
+    );
+
+    drop(job);
+    // El plazo es el observable: sin el trabajo, este hijo esperaría 300 s de
+    // inactividad porque nunca recibió `shutdown`.
+    let started = Instant::now();
+    wait_for_exit(&mut child, Duration::from_secs(10));
+    println!("the renderer died in {:?} after the job closed", started.elapsed());
+    assert!(
+        started.elapsed() < Duration::from_secs(5),
+        "the renderer died within the wait but not from the job: {:?}",
+        started.elapsed()
+    );
+}
+
+/// D.10 — no child survives the client process.
+///
+/// The client here is `isolation-probe --hold`: it spawns a child through
+/// [`RendererClient`], the child stops reading its stdin (`sleep_forever`), and
+/// the client is then killed with no orderly shutdown and no `Drop`. Nothing
+/// else can end that child — it is not watching a pipe — so its disappearance is
+/// the job object acting on the client's death. Without a job the child lives on
+/// and the loop below fails.
+#[cfg(windows)]
+#[test]
+fn a_child_does_not_survive_the_client_process() {
+    let scratch = Scratch::new("security-orphan");
+    let pid_file = scratch.join("child.pid");
+    let mut client = Command::new(env!("CARGO_BIN_EXE_isolation-probe"))
+        .arg("--hold")
+        .arg(env!("CARGO_BIN_EXE_isolation-probe"))
+        .arg(&pid_file)
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .spawn()
+        .expect("the simulated client starts");
+    let child_pid = wait_for_pid(&pid_file);
+    assert!(
+        process_is_running(child_pid),
+        "the child {child_pid} is running before the client dies"
+    );
+
+    client.kill().expect("the simulated client is killed");
+    let _ = client.wait();
+
+    let started = Instant::now();
+    let deadline = Instant::now() + Duration::from_secs(10);
+    while process_is_running(child_pid) {
+        assert!(
+            Instant::now() < deadline,
+            "the child {child_pid} survived the client process"
+        );
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    println!(
+        "the child {child_pid} disappeared {:?} after the client was killed",
+        started.elapsed()
+    );
+}
+
+/// Waits for the pid the simulated client writes, or fails.
+#[cfg(windows)]
+fn wait_for_pid(path: &Path) -> u32 {
+    let deadline = Instant::now() + Duration::from_secs(60);
+    loop {
+        if let Ok(text) = std::fs::read_to_string(path) {
+            if let Ok(pid) = text.trim().parse::<u32>() {
+                return pid;
+            }
+        }
+        assert!(
+            Instant::now() < deadline,
+            "the simulated client wrote no pid to {}",
+            path.display()
+        );
+        std::thread::sleep(Duration::from_millis(50));
+    }
+}
+
+/// Waits for the child to exit, or fails with the time it was given.
+#[cfg(windows)]
+fn wait_for_exit(child: &mut Child, timeout: Duration) -> ExitStatus {
+    let deadline = Instant::now() + timeout;
+    loop {
+        if let Some(status) = child.try_wait().expect("the child state reads") {
+            return status;
+        }
+        assert!(
+            Instant::now() < deadline,
+            "the child is still running after {timeout:?}"
+        );
+        std::thread::sleep(Duration::from_millis(20));
     }
 }

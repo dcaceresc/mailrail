@@ -158,6 +158,44 @@ impl Png {
     }
 }
 
+/// Whether `pid` is still running.
+///
+/// The isolation test uses it for one thing: waiting for a child to disappear
+/// after the client process that owned it was killed. It holds no handle of its
+/// own, so a process nobody can open is a process that no longer exists.
+#[cfg(windows)]
+pub fn process_is_running(pid: u32) -> bool {
+    use std::ffi::c_void;
+
+    type Handle = *mut c_void;
+    const SYNCHRONIZE: u32 = 0x0010_0000;
+    const WAIT_TIMEOUT: u32 = 0x0000_0102;
+
+    extern "system" {
+        fn OpenProcess(access: u32, inherit: i32, pid: u32) -> Handle;
+        fn WaitForSingleObject(handle: Handle, milliseconds: u32) -> u32;
+        fn CloseHandle(handle: Handle) -> i32;
+    }
+
+    // SAFETY: la llamada solo devuelve un handle; se cierra exactamente una vez
+    // y ningún puntero sobrevive a la función.
+    let handle = unsafe { OpenProcess(SYNCHRONIZE, 0, pid) };
+    if handle.is_null() {
+        return false;
+    }
+    // SAFETY: el handle se abrió arriba y sigue siendo válido.
+    let status = unsafe { WaitForSingleObject(handle, 0) };
+    unsafe {
+        CloseHandle(handle);
+    }
+    status == WAIT_TIMEOUT
+}
+
+#[cfg(unix)]
+pub fn process_is_running(pid: u32) -> bool {
+    Path::new(&format!("/proc/{pid}")).exists()
+}
+
 /// A test-scoped directory inside the system temp directory.
 pub struct Scratch {
     path: PathBuf,

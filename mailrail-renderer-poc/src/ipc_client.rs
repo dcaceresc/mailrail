@@ -22,6 +22,7 @@ use std::time::{Duration, Instant};
 
 use serde_json::{json, Map, Value};
 
+use crate::job::{ChildJob, JobLimits, JobReport};
 use crate::protocol::{Frame, FrameKind, DEFAULT_MAX_FRAME_BYTES};
 use crate::render::Size;
 
@@ -85,6 +86,10 @@ struct Connection {
     sequence: u64,
     max_frame_bytes: usize,
     binary: VecDeque<Event>,
+    /// Posee el handle del trabajo mientras viva este hijo: si se cerrara antes,
+    /// `kill-on-close` mataría al renderizador. No se lee, se conserva.
+    #[allow(dead_code)]
+    job: Option<ChildJob>,
 }
 
 impl Connection {
@@ -202,12 +207,21 @@ impl Drop for Connection {
 }
 
 /// Proceso hijo del renderizador con arranque y reinicio bajo demanda.
+///
+/// Cada arranque crea un Job Object y lo asigna al hijo (véase [`crate::job`]):
+/// el proceso no sobrevive al cierre del trabajo y su memoria comprometida
+/// tiene techo. El entorno del padre no se hereda: el hijo arranca con un
+/// entorno vacío. Ninguna de las dos cosas es un sandbox —el hijo sigue leyendo
+/// el sistema de archivos completo— y [`RendererClient::job_report`] declara lo
+/// que el sistema operativo confirmó en vez de suponerlo.
 pub struct RendererClient {
     binary: PathBuf,
     extra_args: Vec<String>,
     max_frame_bytes: usize,
     idle_timeout_ms: u64,
     root: Option<PathBuf>,
+    job_limits: JobLimits,
+    job_report: Option<JobReport>,
     connection: Option<Connection>,
     next_id: u64,
 }
@@ -222,6 +236,8 @@ impl RendererClient {
             max_frame_bytes: DEFAULT_MAX_FRAME_BYTES,
             idle_timeout_ms: 300_000,
             root: None,
+            job_limits: JobLimits::default(),
+            job_report: None,
             connection: None,
             next_id: 1,
         }
@@ -240,6 +256,20 @@ impl RendererClient {
     pub fn with_root(mut self, root: impl Into<PathBuf>) -> Self {
         self.root = Some(root.into());
         self
+    }
+
+    /// Límites que se piden al sistema operativo para cada hijo. Por defecto,
+    /// [`JobLimits::default`]: techo de memoria y kill-on-close.
+    pub fn with_job_limits(mut self, limits: JobLimits) -> Self {
+        self.job_limits = limits;
+        self
+    }
+
+    /// Lo que el sistema operativo confirmó del último arranque, o `None` si
+    /// todavía no se arrancó ningún hijo. Cuando el mecanismo no está
+    /// disponible, `unavailable` dice por qué en vez de callarlo.
+    pub fn job_report(&self) -> Option<JobReport> {
+        self.job_report.clone()
     }
 
     /// Argumentos extra colocados antes de `--stdio`; los usan las pruebas.
@@ -407,15 +437,13 @@ impl RendererClient {
         }
     }
 
-    fn ensure_started(&mut self) -> Result<(), ClientError> {
-        if let Some(connection) = &mut self.connection {
-            match connection.child.try_wait() {
-                Ok(None) => return Ok(()),
-                Ok(Some(_)) | Err(_) => {
-                    self.connection = None;
-                }
-            }
-        }
+    /// El comando exacto con el que arranca el renderizador.
+    ///
+    /// El entorno del padre no viaja: `env_clear` deja al hijo con un entorno
+    /// vacío y no se le pasa ninguna variable, porque en el camino de `ipc` no
+    /// lee ninguna. Un token en el entorno de Mailrail, por tanto, no está al
+    /// alcance del proceso que maqueta el documento.
+    fn child_command(&self) -> Command {
         let mut command = Command::new(&self.binary);
         command.args(&self.extra_args);
         command.args(["ipc", "--stdio"]);
@@ -427,16 +455,56 @@ impl RendererClient {
         if let Some(root) = &self.root {
             command.arg("--root").arg(root);
         }
+        command.env_clear();
         command
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .stderr(Stdio::piped());
+        command
+    }
+
+    fn ensure_started(&mut self) -> Result<(), ClientError> {
+        if let Some(connection) = &mut self.connection {
+            match connection.child.try_wait() {
+                Ok(None) => return Ok(()),
+                Ok(Some(_)) | Err(_) => {
+                    self.connection = None;
+                }
+            }
+        }
+        let mut command = self.child_command();
+        // El trabajo se crea antes de arrancar para asignarlo en cuanto el
+        // proceso exista: entre `spawn` y `assign` el hijo corre sin techo.
+        let job = match ChildJob::create(self.job_limits) {
+            Ok(job) => Some(job),
+            Err(error) => {
+                self.job_report = Some(JobReport::unenforceable(format!(
+                    "the system did not create the job object: {error}"
+                )));
+                None
+            }
+        };
         let mut child = command.spawn().map_err(|error| {
             ClientError::Unavailable(format!(
                 "cannot start {}: {error}",
                 self.binary.display()
             ))
         })?;
+        let job = match job {
+            Some(job) => match job.assign(child.id()) {
+                Ok(()) => {
+                    self.job_report = Some(job.report());
+                    Some(job)
+                }
+                Err(error) => {
+                    self.job_report = Some(JobReport::unenforceable(format!(
+                        "the child did not join the job object: {error}"
+                    )));
+                    None
+                }
+            },
+            None => None,
+        };
         let stdin = child
             .stdin
             .take()
@@ -471,6 +539,7 @@ impl RendererClient {
             sequence: 0,
             max_frame_bytes: self.max_frame_bytes,
             binary: VecDeque::new(),
+            job,
         };
         let init_id = 0;
         connection

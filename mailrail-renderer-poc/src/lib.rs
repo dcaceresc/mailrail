@@ -14,7 +14,9 @@
 //!   spec targets;
 //! * [`servo`] adds Servo as a second backend: a raster through the official
 //!   prebuilt `servoshell`, with time and process-tree memory measured and the
-//!   geometry it cannot expose stated instead of invented.
+//!   geometry it cannot expose stated instead of invented;
+//! * [`job`] retiene al proceso hijo en un Job Object de Windows —techo de
+//!   memoria y kill-on-close— y no simula ese límite donde no existe.
 //!
 //! Hay dos comportamientos de backend que conviene conocer de antemano. Blitz
 //! escribe en stdout: el sink de parseo de `blitz-html` imprime diagnósticos
@@ -36,6 +38,7 @@ pub mod fixture;
 pub mod geometry;
 pub mod ipc_client;
 pub mod ipc_server;
+pub mod job;
 pub mod markers;
 pub mod metrics;
 pub mod mime;
@@ -53,6 +56,7 @@ pub use fixture::{Fixture, FixtureKind};
 pub use geometry::{HitTest, Outline};
 pub use ipc_client::{ClientError, RenderResponse, RendererClient};
 pub use ipc_server::ServerConfig;
+pub use job::{ChildJob, JobLimits, JobReport, DEFAULT_MEMORY_LIMIT_BYTES};
 pub use markers::{Marker, MarkerSizing, MarkedDocument};
 pub use render::{BlockedImages, RenderOptions, Raster, Scene, Size};
 pub use resources::{ResourceMap, ResourceOrigin};

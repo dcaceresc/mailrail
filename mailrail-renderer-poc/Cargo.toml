@@ -10,6 +10,12 @@ publish = false
 name = "render-poc"
 path = "src/main.rs"
 
+# Doble de prueba, no un renderizador: `tests/security.rs` lo arranca con el
+# cliente real para medir qué ve el hijo y qué pasa cuando el cliente muere.
+[[bin]]
+name = "isolation-probe"
+path = "tests/support/isolation_probe.rs"
+
 [dependencies]
 base64 = "0.22"
 blitz-dom = "0.2"

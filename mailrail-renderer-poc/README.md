@@ -475,7 +475,7 @@ zero elsewhere). The comparison composites both over white and records the count
 
 ## Tests
 
-`mise exec rust@latest -- cargo test` runs 153 tests:
+`mise exec rust@latest -- cargo test` runs 157 tests:
 
 - 58 unit tests: MIME decoding (quoted-printable, base64, boundaries, header
   folding, errors), the target comparison helper, Servo helpers (CID counting,
@@ -523,9 +523,23 @@ zero elsewhere). The comparison composites both over white and records the count
   resource frames, unknown operation, wrong version, frame above the limit,
   client timeout, restart after a killed child, idle timeout, cancellation of a
   superseded render, and release/reload.
+- 12 security tests (`tests/security.rs`): JavaScript, event handlers, iframes,
+  forms, plugins, meta refresh, downloads, CSS resources, `data:` URIs, local
+  files, private networks, a live listener that receives no connection, the
+  dependency graph without an HTTP client, a file outside the crate that the
+  renderer child reads, the child's environment that is empty, a memory cap that
+  is enforced or declared unenforceable, a renderer that dies when its job object
+  closes, and a child that does not survive the client.
 - 1 stability test (`tests/stability.rs`): 1.000 renders in one process,
   alternating documents and viewports, with RSS before and after written to
   `results/ipc/stability.json`.
+
+`isolation-probe` (`tests/support/isolation_probe.rs`) is a test double, not a
+command: the security tests spawn it through `RendererClient` because the two
+things they measure — the variables a child sees and what happens to it when the
+client process dies — can only be answered from inside the child. Its
+`sleep_forever` stops reading stdin on purpose, so nothing but the job object can
+end it.
 
 Tests that need the real `servoshell` skip with an explanation when neither
 `MAILRAIL_SERVOSHELL` nor the cache is present, and the comparison tests skip the
