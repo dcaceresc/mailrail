@@ -219,6 +219,60 @@ Acepta `document_id`, `viewport` y `offset_y` opcionales. Devuelve el objeto
 `links`, `images`, `network`, `script`, `blocked_images` y `field_sources`, con
 el mismo esquema que `render-poc outline`.
 
+Cada entrada de `text_runs` describe una tirada de texto ya compuesta:
+
+| Campo | Tipo | Significado |
+|---|---|---|
+| `text` | string | Texto de la tirada, ya con los espacios colapsados |
+| `x`, `y`, `width`, `height` | number | Caja en píxeles CSS de viewport |
+| `font_size` | number | `font-size` calculado, en píxeles CSS |
+| `font_weight` | objeto | Peso numérico de CSS y su disponibilidad (ver abajo) |
+| `italic` | objeto | Cursiva y su disponibilidad (ver abajo) |
+| `color` | string o null | `#rrggbb` o `#rrggbbaa` del color calculado |
+| `href` | string o null | `href` del ancla a la que pertenece la tirada |
+| `in_viewport` | bool | Si la caja toca el viewport tras el scroll |
+
+`font_weight` e `italic` viajan como `{"available": bool, "value": …}`:
+
+```json
+{
+  "text": "Get this responsive email template",
+  "font_size": 24.0,
+  "font_weight": {"available": true, "value": 700.0},
+  "italic": {"available": true, "value": false},
+  "color": "#000000"
+}
+```
+
+Reglas de estos dos campos:
+
+- **Origen.** Salen del estilo calculado del elemento que nombra el `brush` de la
+  tirada, la misma fuente que `font_size` y `color`. `font-weight` ya es el valor
+  absoluto calculado — `bolder` y `lighter` se resuelven en la cascada —, así que
+  es el peso con el que se compuso la tirada y no una deducción del nombre de la
+  etiqueta. El `Run` de parley no lleva atributos de fuente: su `Style` solo
+  guarda el `brush` y las decoraciones de texto. Una cabecera es negrita porque su
+  `font-weight` calculado es 700, no porque la etiqueta se llame `h1`.
+- **Rango de `font_weight`.** El de CSS Fonts 4: `1`–`1000`. El corpus usa
+  `300`, `400` y `bold` (que calcula `700`). No se redondea a los pesos con
+  nombre: `600` sigue siendo `600`.
+- **`italic`.** Es `true` para `font-style: italic` y también para `oblique`,
+  porque un terminal tiene un único atributo inclinado. Un cliente dibuja
+  `italic: true` con la cursiva del terminal.
+- **`available: false`.** Cuando Blitz no resuelve estilo para la tirada,
+  `value` es `null` y `available` es `false`. Un cliente no debe suponer `400` ni
+  `italic: false`: la ausencia de dato no es un valor. En la salida real de este
+  motor, todas las tiradas de los fixtures del repositorio traen
+  `available: true` en ambos campos.
+- **Validación del cliente.** `internal/renderclient` rechaza la maquetación
+  entera si `available` y `value` se contradicen, si el peso no es finito o cae
+  fuera de `1`–`1000`, o si el peso falta estando disponible. El visor dibuja
+  negrita a partir de `600` y cursiva cuando el motor la informa.
+
+`field_sources` describe estos dos campos con el resto, y `hit_test` devuelve un
+`text_run` con la misma forma, así que el peso y la cursiva también llegan por
+ahí.
+
 ### `get_links`
 
 Devuelve `document_id`, `viewport`, `scroll` y el array `links`. Cada rectángulo

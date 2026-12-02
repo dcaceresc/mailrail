@@ -21,6 +21,7 @@ use blitz_dom::{BaseDocument, Node};
 use parley::PositionedLayoutItem;
 use serde::Serialize;
 use style::properties::generated::longhands::visibility::computed_value::T as StyloVisibility;
+use style::values::computed::FontStyle as StyloFontStyle;
 use style::values::specified::box_::{DisplayInside, DisplayOutside};
 
 use crate::fixture::Fixture;
@@ -50,6 +51,34 @@ impl Rect {
     }
 }
 
+/// A style value plus whether the engine could resolve it.
+///
+/// The flag exists so a caller can tell "Blitz resolved 400" from "Blitz said
+/// nothing": the second case must not turn into a plausible default. It is
+/// serialised as `{"available": bool, "value": …}`; `value` is null only when
+/// `available` is false.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize)]
+pub struct Reported<T> {
+    pub available: bool,
+    pub value: Option<T>,
+}
+
+impl<T> Reported<T> {
+    const fn resolved(value: T) -> Self {
+        Reported {
+            available: true,
+            value: Some(value),
+        }
+    }
+
+    const fn unavailable() -> Self {
+        Reported {
+            available: false,
+            value: None,
+        }
+    }
+}
+
 /// A shaped run of text with the box a terminal UI would draw it in.
 #[derive(Debug, Clone, Serialize)]
 pub struct TextRun {
@@ -61,6 +90,10 @@ pub struct TextRun {
     pub height: f64,
     /// Computed `font-size` in CSS pixels.
     pub font_size: f32,
+    /// Computed `font-weight`, the CSS numeric weight (1–1000).
+    pub font_weight: Reported<f32>,
+    /// Computed `font-style`: true for `italic` and for `oblique`.
+    pub italic: Reported<bool>,
     /// Computed colour as `#rrggbb` or `#rrggbbaa`.
     pub color: Option<String>,
     /// `href` of the anchor the run belongs to, when it is clickable.
@@ -345,6 +378,18 @@ fn field_sources() -> Vec<FieldSource> {
                 .to_string(),
         },
         FieldSource {
+            field: "text_runs[].font_weight".to_string(),
+            available: true,
+            source: "computed style font-weight of the run's element".to_string(),
+            reason: "parley's Run carries no weight; the value is the absolute computed weight (1–1000) of the same element that names the font size, and available:false is stated instead of assuming 400.".to_string(),
+        },
+        FieldSource {
+            field: "text_runs[].italic".to_string(),
+            available: true,
+            source: "computed style font-style of the run's element".to_string(),
+            reason: "true for italic and for oblique, the two slanted styles a terminal can render with one attribute; available:false when Blitz resolves no style for the run.".to_string(),
+        },
+        FieldSource {
             field: "text_runs[].color".to_string(),
             available: true,
             source: "computed style color of the run's element".to_string(),
@@ -456,15 +501,17 @@ impl Collector<'_> {
     }
 
     fn push_text_run(&mut self, text: &str, rect: Rect, brush: usize) {
-        let (font_size, color) = style_of(self.document, brush);
+        let style = style_of(self.document, brush);
         self.text_runs.push(TextRun {
             text: text.to_string(),
             x: self.viewport_x(rect.x),
             y: self.viewport_y(rect.y),
             width: rect.width,
             height: rect.height,
-            font_size,
-            color,
+            font_size: style.font_size,
+            font_weight: style.font_weight,
+            italic: style.italic,
+            color: style.color,
             href: self.nearest_href(brush),
             in_viewport: self.intersects_viewport(rect),
         });
@@ -690,22 +737,62 @@ fn round(value: f64) -> f64 {
     (value * 1000.0).round() / 1000.0
 }
 
-/// The computed font size and colour of one element.
-fn style_of(document: &BaseDocument, node_id: usize) -> (f32, Option<String>) {
+/// The computed style of the element a text run belongs to.
+struct RunStyle {
+    font_size: f32,
+    font_weight: Reported<f32>,
+    italic: Reported<bool>,
+    color: Option<String>,
+}
+
+impl RunStyle {
+    /// What a run whose element has no computed style reports: no value, and
+    /// no invented default either.
+    const fn unresolved() -> Self {
+        RunStyle {
+            font_size: 0.0,
+            font_weight: Reported::unavailable(),
+            italic: Reported::unavailable(),
+            color: None,
+        }
+    }
+}
+
+/// The computed font size, weight, slant and colour of one element.
+///
+/// Parley's `Run` carries no font attributes — its `Style` holds only the brush
+/// and text decorations — so weight and slant are read from the computed style
+/// of the element the run's brush names, the same source as the font size and
+/// colour. `font-weight` is already the absolute computed value (`bolder` and
+/// `lighter` are resolved in the cascade), so this is what the run was shaped
+/// with rather than a guess from the tag name.
+fn style_of(document: &BaseDocument, node_id: usize) -> RunStyle {
     let Some(node) = document.get_node(node_id) else {
-        return (0.0, None);
+        return RunStyle::unresolved();
     };
     let Some(style) = node.primary_styles() else {
-        return (0.0, None);
+        return RunStyle::unresolved();
     };
-    let font_size = style.get_font().font_size.used_size.0.px();
+    let font = style.get_font();
+    let font_size = font.font_size.used_size.0.px();
     let color = style.clone_color().as_color_color().to_rgba8();
     let hex = if color.a == 0xff {
         format!("#{:02x}{:02x}{:02x}", color.r, color.g, color.b)
     } else {
         format!("#{:02x}{:02x}{:02x}{:02x}", color.r, color.g, color.b, color.a)
     };
-    (font_size, Some(hex))
+    RunStyle {
+        font_size,
+        font_weight: Reported::resolved(round_f32(font.font_weight.value())),
+        // A terminal has one slanted attribute, so `oblique` reports as italic.
+        italic: Reported::resolved(font.font_style != StyloFontStyle::NORMAL),
+        color: Some(hex),
+    }
+}
+
+/// Three decimals keep a JSON weight readable without float noise.
+fn round_f32(value: f32) -> f32 {
+    (value * 1000.0).round() / 1000.0
 }
 
 /// Whether Blitz's painter would draw this node at all.

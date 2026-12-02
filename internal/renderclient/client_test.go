@@ -70,6 +70,15 @@ func TestClientWalksTheDocumentedSession(t *testing.T) {
 	if layout.DocumentID != 7 || len(layout.TextRuns) != 2 || layout.TextRuns[0].Text != "Hola" {
 		t.Fatalf("layout = %+v", layout)
 	}
+	// El peso y la cursiva llegan por el mismo frame JSON que el resto de la
+	// geometría: la primera tirada es cuerpo normal y la segunda es negrita
+	// cursiva.
+	if layout.TextRuns[0].Bold() || layout.TextRuns[0].IsItalic() {
+		t.Fatalf("body run styled as %+v", layout.TextRuns[0])
+	}
+	if !layout.TextRuns[1].Bold() || !layout.TextRuns[1].IsItalic() {
+		t.Fatalf("bold italic run styled as %+v", layout.TextRuns[1])
+	}
 	if len(layout.FocusableLinks()) != 1 {
 		t.Fatalf("focusable links = %+v", layout.FocusableLinks())
 	}
@@ -284,8 +293,9 @@ func TestClientRequiresTheOperationsItCalls(t *testing.T) {
 
 func TestClientRefusesUntrustworthyGeometryFromTheEngine(t *testing.T) {
 	for name, mode := range map[string]string{
-		"control character": "bad_geometry",
-		"other viewport":    "viewport_mismatch",
+		"control character":        "bad_geometry",
+		"other viewport":           "viewport_mismatch",
+		"weight outside the range": "bad_weight",
 	} {
 		t.Run(name, func(t *testing.T) {
 			client, _ := fakeClient(t, mode)

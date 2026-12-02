@@ -15,6 +15,13 @@ const (
 	maxPageDimension = 1_000_000.0
 	// maxURLLen acota un href antes de mostrarlo o abrirlo.
 	maxURLLen = 2048
+	// minFontWeight y maxFontWeight son el rango que CSS Fonts 4 admite para
+	// `font-weight`. Un valor fuera de él no es una medida: se rechaza en vez de
+	// recortarlo en silencio.
+	minFontWeight = 1.0
+	maxFontWeight = 1000.0
+	// boldFontWeight es el umbral desde el que CSS considera negrita una fuente.
+	boldFontWeight = 600.0
 )
 
 // Viewport es el viewport del renderizador en píxeles CSS. El motor rechaza el
@@ -58,14 +65,47 @@ func (b Box) intersects(v Viewport) bool {
 	return b.X+b.Width >= 0 && b.Y+b.Height >= 0 && b.X <= float64(v.Width) && b.Y <= float64(v.Height)
 }
 
+// ReportedNumber es un valor numérico de estilo junto a la bandera que dice si el
+// motor lo informó. `Available` en false significa "no hay valor", no "vale
+// cero": ninguna regla de dibujo puede convertir esa ausencia en un 400 supuesto.
+//
+// Viaja como {"available": bool, "value": número}; `Value` es nil cuando el motor
+// no lo informó.
+type ReportedNumber struct {
+	Available bool     `json:"available"`
+	Value     *float64 `json:"value"`
+}
+
+// ReportedFlag es el equivalente booleano de ReportedNumber; hoy solo lo usa
+// `italic`, que un terminal puede dibujar con un único atributo.
+type ReportedFlag struct {
+	Available bool  `json:"available"`
+	Value     *bool `json:"value"`
+}
+
 // TextRun es una tirada de texto ya compuesta con la caja donde se dibuja.
 type TextRun struct {
 	Text string `json:"text"`
 	Box
-	FontSize   float64 `json:"font_size"`
-	Color      string  `json:"color"`
-	Href       string  `json:"href"`
-	InViewport bool    `json:"in_viewport"`
+	FontSize   float64        `json:"font_size"`
+	FontWeight ReportedNumber `json:"font_weight"`
+	Italic     ReportedFlag   `json:"italic"`
+	Color      string         `json:"color"`
+	Href       string         `json:"href"`
+	InViewport bool           `json:"in_viewport"`
+}
+
+// Bold indica si la tirada se dibuja en negrita. Exige que el motor haya
+// informado el peso y que llegue al umbral de CSS: una respuesta sin peso no se
+// vuelve negrita por defecto.
+func (r TextRun) Bold() bool {
+	return r.FontWeight.Available && r.FontWeight.Value != nil && *r.FontWeight.Value >= boldFontWeight
+}
+
+// IsItalic indica si la tirada se dibuja en cursiva, solo cuando el motor lo
+// informó.
+func (r TextRun) IsItalic() bool {
+	return r.Italic.Available && r.Italic.Value != nil && *r.Italic.Value
 }
 
 // Link es una zona clicable. El motor deriva los rectángulos; no los lee de una
@@ -238,6 +278,46 @@ func validateRun(index int, run TextRun) error {
 	}
 	if !finiteNumber(run.FontSize) || run.FontSize < 0 || run.FontSize > maxPageDimension {
 		return fmt.Errorf("renderclient: text run %d carries font size %v", index, run.FontSize)
+	}
+	if err := validateWeight(index, run.FontWeight); err != nil {
+		return err
+	}
+	if err := validateItalic(index, run.Italic); err != nil {
+		return err
+	}
+	return nil
+}
+
+// validateWeight exige un peso coherente: disponible con un valor dentro del rango
+// de CSS, o no disponible sin valor. Una bandera que contradice al valor se rechaza
+// porque no se puede saber cuál de los dos miente.
+func validateWeight(index int, weight ReportedNumber) error {
+	if !weight.Available {
+		if weight.Value != nil {
+			return fmt.Errorf("renderclient: text run %d carries font weight %v without reporting it available", index, *weight.Value)
+		}
+		return nil
+	}
+	if weight.Value == nil {
+		return fmt.Errorf("renderclient: text run %d says its font weight is available but carries no value", index)
+	}
+	value := *weight.Value
+	if !finiteNumber(value) || value < minFontWeight || value > maxFontWeight {
+		return fmt.Errorf("renderclient: text run %d carries font weight %v, outside %g–%g", index, value, minFontWeight, maxFontWeight)
+	}
+	return nil
+}
+
+// validateItalic aplica la misma regla a la bandera de cursiva.
+func validateItalic(index int, italic ReportedFlag) error {
+	if italic.Available {
+		if italic.Value == nil {
+			return fmt.Errorf("renderclient: text run %d says italic is available but carries no value", index)
+		}
+		return nil
+	}
+	if italic.Value != nil {
+		return fmt.Errorf("renderclient: text run %d carries an italic value without reporting it available", index)
 	}
 	return nil
 }

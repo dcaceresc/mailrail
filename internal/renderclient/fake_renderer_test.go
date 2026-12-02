@@ -234,11 +234,14 @@ func fakeInitialize(variant string) map[string]any {
 
 func fakeOutline(mode string, viewport Viewport) map[string]any {
 	runs := []map[string]any{
-		{"text": "Hola", "x": 10.0, "y": 5.0, "width": 60.0, "height": 20.0, "font_size": 15.0, "color": "#14202b", "href": nil, "in_viewport": true},
-		{"text": "Enlace", "x": 10.0, "y": 40.0, "width": 60.0, "height": 18.0, "font_size": 15.0, "color": "#1155cc", "href": "https://example.invalid/a", "in_viewport": true},
+		{"text": "Hola", "x": 10.0, "y": 5.0, "width": 60.0, "height": 20.0, "font_size": 15.0, "font_weight": map[string]any{"available": true, "value": 400.0}, "italic": map[string]any{"available": true, "value": false}, "color": "#14202b", "href": nil, "in_viewport": true},
+		{"text": "Enlace", "x": 10.0, "y": 40.0, "width": 60.0, "height": 18.0, "font_size": 15.0, "font_weight": map[string]any{"available": true, "value": 700.0}, "italic": map[string]any{"available": true, "value": true}, "color": "#1155cc", "href": "https://example.invalid/a", "in_viewport": true},
 	}
 	if mode == "bad_geometry" {
 		runs[0]["text"] = "\x1b[31mrojo"
+	}
+	if mode == "bad_weight" {
+		runs[0]["font_weight"] = map[string]any{"available": true, "value": 5000.0}
 	}
 	layoutViewport := viewport
 	if mode == "viewport_mismatch" {

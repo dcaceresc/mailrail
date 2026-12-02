@@ -15,6 +15,8 @@ import (
 // generados aquí; nada del mensaje se copia a una secuencia.
 type cellStyle struct {
 	color     string
+	bold      bool
+	italic    bool
 	underline bool
 	dim       bool
 	reverse   bool
@@ -169,6 +171,15 @@ func (s cellStyle) sequence() string {
 			fmt.Fprintf(&out, "\x1b[38;2;%d;%d;%dm", r, g, b)
 		}
 	}
+	// El color y el peso son atributos independientes: el terminal los acumula
+	// hasta el próximo reinicio, así que una cabecera conserva su color y gana
+	// negrita.
+	if s.bold {
+		out.WriteString("\x1b[1m")
+	}
+	if s.italic {
+		out.WriteString("\x1b[3m")
+	}
 	if s.underline {
 		out.WriteString("\x1b[4m")
 	}
@@ -212,7 +223,7 @@ func drawLayout(layout renderclient.Layout, cols, rows int, focusHref string) []
 		if row < 0 || row >= rows {
 			continue
 		}
-		style := cellStyle{color: run.Color, underline: run.Href != ""}
+		style := cellStyle{color: run.Color, bold: run.Bold(), italic: run.IsItalic(), underline: run.Href != ""}
 		if run.Href != "" && focusHref != "" && run.Href == focusHref {
 			style.reverse = true
 		}

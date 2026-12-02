@@ -6,6 +6,16 @@ import (
 	"testing"
 )
 
+// reportedNumber y reportedFlag construyen los valores que el motor informa
+// junto a su bandera de disponibilidad.
+func reportedNumber(value float64) ReportedNumber {
+	return ReportedNumber{Available: true, Value: &value}
+}
+
+func reportedFlag(value bool) ReportedFlag {
+	return ReportedFlag{Available: true, Value: &value}
+}
+
 // validLayout es una maquetación que debe pasar, para que cada prueba rompa
 // exactamente una regla y le atribuya el rechazo.
 func validLayout() Layout {
@@ -18,8 +28,10 @@ func validLayout() Layout {
 		Scroll:     Scroll{Requested: 0, Applied: 0},
 		Page:       PageSize{Width: 200, Height: 300},
 		TextRuns: []TextRun{
-			{Text: "Hola", Box: Box{X: 10, Y: 5, Width: 60, Height: 20}, FontSize: 15, Color: "#14202b"},
-			{Text: "Enlace", Box: Box{X: 10, Y: 40, Width: 60, Height: 18}, FontSize: 15, Color: "#1155cc", Href: "https://example.invalid/a"},
+			{Text: "Hola", Box: Box{X: 10, Y: 5, Width: 60, Height: 20}, FontSize: 15, FontWeight: reportedNumber(400), Italic: reportedFlag(false), Color: "#14202b"},
+			{Text: "Título", Box: Box{X: 10, Y: 25, Width: 60, Height: 20}, FontSize: 22, FontWeight: reportedNumber(700), Italic: reportedFlag(false), Color: "#14202b"},
+			{Text: "Cursiva", Box: Box{X: 10, Y: 30, Width: 60, Height: 20}, FontSize: 15, FontWeight: reportedNumber(400), Italic: reportedFlag(true), Color: "#14202b"},
+			{Text: "Enlace", Box: Box{X: 10, Y: 40, Width: 60, Height: 18}, FontSize: 15, FontWeight: reportedNumber(400), Italic: reportedFlag(false), Color: "#1155cc", Href: "https://example.invalid/a"},
 		},
 		Links: []Link{
 			{Href: "https://example.invalid/a", Box: Box{X: 10, Y: 40, Width: 60, Height: 18}, InViewport: true},
@@ -35,6 +47,37 @@ func validLayout() Layout {
 func TestLayoutAcceptsTheGeometryTheEngineReallyReports(t *testing.T) {
 	if err := validLayout().Validate(Viewport{Width: 200, Height: 100}); err != nil {
 		t.Fatalf("valid layout rejected: %v", err)
+	}
+}
+
+func TestTextRunBoldAndItalicFollowTheReportedStyleOnly(t *testing.T) {
+	layout := validLayout()
+	for name, testCase := range map[string]struct {
+		weight ReportedNumber
+		italic ReportedFlag
+		bold   bool
+		slant  bool
+	}{
+		"body":                 {reportedNumber(400), reportedFlag(false), false, false},
+		"light":                {reportedNumber(300), reportedFlag(false), false, false},
+		"bold keyword":         {reportedNumber(700), reportedFlag(false), true, false},
+		"semi-bold 600":        {reportedNumber(600), reportedFlag(false), true, false},
+		"below the line":       {reportedNumber(599), reportedFlag(false), false, false},
+		"italic":               {reportedNumber(400), reportedFlag(true), false, true},
+		"bold italic":          {reportedNumber(800), reportedFlag(true), true, true},
+		"nothing said":         {ReportedNumber{}, ReportedFlag{}, false, false},
+		"flag without a value": {ReportedNumber{Available: true}, ReportedFlag{Available: true}, false, false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			run := layout.TextRuns[0]
+			run.FontWeight, run.Italic = testCase.weight, testCase.italic
+			if got := run.Bold(); got != testCase.bold {
+				t.Fatalf("Bold() = %v, want %v for weight %+v", got, testCase.bold, testCase.weight)
+			}
+			if got := run.IsItalic(); got != testCase.slant {
+				t.Fatalf("IsItalic() = %v, want %v for italic %+v", got, testCase.slant, testCase.italic)
+			}
+		})
 	}
 }
 
@@ -79,6 +122,36 @@ func TestLayoutRefusesGeometryThatCannotBeDrawn(t *testing.T) {
 		"colour that is not a triplet": {
 			func(l *Layout) { l.TextRuns[0].Color = "red;border:0" },
 			"colour",
+		},
+		"weight below CSS's range": {
+			func(l *Layout) { l.TextRuns[1].FontWeight = reportedNumber(0) },
+			"font weight",
+		},
+		"weight above CSS's range": {
+			func(l *Layout) { l.TextRuns[1].FontWeight = reportedNumber(5000) },
+			"font weight",
+		},
+		"weight that is not a number": {
+			func(l *Layout) { l.TextRuns[0].FontWeight = reportedNumber(math.NaN()) },
+			"font weight",
+		},
+		"weight available without a value": {
+			func(l *Layout) { l.TextRuns[0].FontWeight = ReportedNumber{Available: true} },
+			"font weight",
+		},
+		"weight value without availability": {
+			func(l *Layout) {
+				l.TextRuns[0].FontWeight = ReportedNumber{Value: reportedNumber(700).Value}
+			},
+			"font weight",
+		},
+		"italic available without a value": {
+			func(l *Layout) { l.TextRuns[0].Italic = ReportedFlag{Available: true} },
+			"italic",
+		},
+		"italic value without availability": {
+			func(l *Layout) { l.TextRuns[0].Italic = ReportedFlag{Value: reportedFlag(true).Value} },
+			"italic",
 		},
 		"viewport other than the one requested": {
 			func(l *Layout) { l.Viewport = Viewport{Width: 199, Height: 100} },

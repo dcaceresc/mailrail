@@ -4,6 +4,7 @@ import (
 	"context"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 )
@@ -68,6 +69,43 @@ func TestLiveRendererSequence(t *testing.T) {
 	if len(layout.TextRuns) == 0 {
 		t.Fatal("the real renderer reported no text runs for this fixture")
 	}
+
+	// El peso y la cursiva vienen resueltos por Blitz para cada tirada: todas
+	// dicen si los tienen, y en estos fixtures la cabecera es negrita mientras el
+	// cuerpo no lo es. Un peso inventado por el cliente no pasaría esta prueba.
+	boldRuns, plainRuns := 0, 0
+	for _, run := range layout.TextRuns {
+		if !run.FontWeight.Available || run.FontWeight.Value == nil {
+			t.Fatalf("run %q does not report its weight", run.Text)
+		}
+		if !run.Italic.Available || run.Italic.Value == nil {
+			t.Fatalf("run %q does not report whether it is italic", run.Text)
+		}
+		if run.Bold() {
+			boldRuns++
+		} else {
+			plainRuns++
+		}
+	}
+	t.Logf("styles: %d bold runs and %d plain runs of %d", boldRuns, plainRuns, len(layout.TextRuns))
+	if strings.Contains(fixture, "password-reset") || strings.Contains(fixture, "newsletter") {
+		heading := findRun(layout.TextRuns, "Restablecer la contraseña", "Get this responsive email template")
+		if heading == nil {
+			t.Fatalf("the fixture's heading was not laid out as its own run")
+		}
+		if !heading.Bold() {
+			t.Fatalf("the heading run %+v is not bold", heading.FontWeight)
+		}
+		body := findRun(layout.TextRuns, "Recibimos una solicitud", "More than 50%")
+		if body == nil {
+			t.Fatalf("the fixture's body paragraph was not laid out as its own run")
+		}
+		if body.Bold() {
+			t.Fatalf("the body run %+v is bold", body.FontWeight)
+		}
+		t.Logf("heading weight %v bold, body weight %v plain", *heading.FontWeight.Value, *body.FontWeight.Value)
+	}
+
 	if len(layout.FocusableLinks()) == 0 {
 		t.Fatalf("no focusable link to hit-test: %+v", layout.Links)
 	}
@@ -189,6 +227,19 @@ func countAvailable(images []Image) int {
 		}
 	}
 	return available
+}
+
+// findRun devuelve la primera tirada que contiene alguno de los textos, para que
+// la prueba viva siga sirviendo con los dos fixtures del repositorio.
+func findRun(runs []TextRun, texts ...string) *TextRun {
+	for index := range runs {
+		for _, text := range texts {
+			if strings.Contains(runs[index].Text, text) {
+				return &runs[index]
+			}
+		}
+	}
+	return nil
 }
 
 var errNoLinks = errorString("the fixture reported no links")

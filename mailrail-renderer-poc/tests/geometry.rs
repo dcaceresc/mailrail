@@ -45,6 +45,105 @@ fn newsletter_reports_styled_text_runs_with_boxes() {
 }
 
 #[test]
+fn a_heading_reports_a_bold_weight_and_body_text_does_not() {
+    let outline = outline("newsletter.html", 525, 958, 0.0);
+
+    let headline = outline
+        .text_runs
+        .iter()
+        .find(|run| run.text.contains("Get this responsive email template"))
+        .expect("the headline is laid out as one run");
+    let headline_weight = headline
+        .font_weight
+        .value
+        .expect("the headline states its weight");
+    assert!(
+        headline_weight >= 600.0,
+        "the headline is bold, got weight {headline_weight}"
+    );
+    assert_eq!(
+        headline.italic.value,
+        Some(false),
+        "the headline is not italic"
+    );
+
+    let body = outline
+        .text_runs
+        .iter()
+        .find(|run| run.text.contains("More than 50%"))
+        .expect("the body paragraph is laid out");
+    let body_weight = body
+        .font_weight
+        .value
+        .expect("the body states its weight");
+    assert_eq!(body_weight, 400.0, "the body keeps its declared weight");
+    assert!(
+        body_weight < 600.0,
+        "body text is not bold, got weight {body_weight}"
+    );
+    assert_eq!(body.italic.value, Some(false), "body text is not italic");
+}
+
+#[test]
+fn inline_weight_and_italic_come_from_the_run_that_carries_them() {
+    let outline = outline("multi-line-links.html", 420, 900, 0.0);
+    let run_for = |text: &str| {
+        outline
+            .text_runs
+            .iter()
+            .find(|run| run.text.trim() == text)
+            .unwrap_or_else(|| panic!("no text run for {text:?}"))
+    };
+
+    let plain = run_for("Un enlace con");
+    assert_eq!(plain.font_weight.value, Some(400.0));
+    assert_eq!(plain.italic.value, Some(false));
+
+    // `<b>` and `<i>` are inline: their weight and slant belong to their own
+    // run, not to the paragraph that contains it.
+    let bold = run_for("negrita");
+    assert_eq!(bold.font_weight.value, Some(700.0));
+    assert_eq!(bold.italic.value, Some(false));
+
+    let italic = run_for("cursiva");
+    assert_eq!(italic.font_weight.value, Some(400.0));
+    assert_eq!(italic.italic.value, Some(true));
+
+    // The heading is bold through the UA stylesheet, not through a tag name
+    // this crate guessed at.
+    let heading = run_for("Enlaces que ocupan varias líneas");
+    assert_eq!(heading.font_weight.value, Some(700.0));
+}
+
+#[test]
+fn every_text_run_states_its_weight_and_italic_or_says_it_cannot() {
+    for fixture in ["newsletter.html", "multi-line-links.html"] {
+        let outline = outline(fixture, 525, 958, 0.0);
+        assert!(!outline.text_runs.is_empty(), "{fixture} laid out no text");
+        for run in &outline.text_runs {
+            let weight = run.font_weight.value.unwrap_or_else(|| {
+                assert!(
+                    !run.font_weight.available,
+                    "{fixture}: run {:?} is available without a value",
+                    run.text
+                );
+                panic!("{fixture}: run {:?} reports no weight and does not say why", run.text)
+            });
+            assert!(
+                (1.0..=1000.0).contains(&weight),
+                "{fixture}: run {:?} reports weight {weight}, outside CSS's 1–1000",
+                run.text
+            );
+            assert!(
+                run.italic.available,
+                "{fixture}: run {:?} does not state whether it is italic",
+                run.text
+            );
+        }
+    }
+}
+
+#[test]
 fn newsletter_link_rectangles_cover_their_text_and_images() {
     let outline = outline("newsletter.html", 525, 958, 0.0);
 
@@ -356,11 +455,46 @@ fn outline_serialises_every_field_the_task_asks_for() {
         "width",
         "height",
         "font_size",
+        "font_weight",
+        "italic",
         "color",
         "href",
         "in_viewport",
     ] {
         assert!(run.get(key).is_some(), "text run field {key}");
+    }
+
+    // A style the engine cannot resolve says so instead of inventing a value:
+    // both fields carry their own availability flag next to the value.
+    for key in ["font_weight", "italic"] {
+        assert!(
+            run[key].get("available").is_some(),
+            "{key} states whether it is available"
+        );
+        assert!(
+            run[key].get("value").is_some(),
+            "{key} carries its value next to the flag"
+        );
+    }
+    assert_eq!(run["font_weight"]["available"], serde_json::Value::Bool(true));
+    assert_eq!(run["italic"]["available"], serde_json::Value::Bool(true));
+    assert!(
+        run["font_weight"]["value"].is_number(),
+        "the weight is a number"
+    );
+    assert!(
+        run["italic"]["value"].is_boolean(),
+        "italic is a boolean"
+    );
+
+    let described: Vec<&str> = value["field_sources"]
+        .as_array()
+        .expect("field_sources is an array")
+        .iter()
+        .filter_map(|field| field["field"].as_str())
+        .collect();
+    for field in ["text_runs[].font_weight", "text_runs[].italic"] {
+        assert!(described.contains(&field), "field_sources describes {field}");
     }
 
     let image = &value["images"][0];

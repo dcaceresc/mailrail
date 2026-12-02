@@ -15,10 +15,10 @@ del plan solo está implementado en parte, y este documento dice en qué parte.
 | `initialize` | Sí | Versión 1, que el servidor ofrezca las once operaciones que usa el cliente, y su límite de frame si es menor |
 | `load_document` | Sí | `document_id` distinto de cero, tipo de fixture `html`/`eml`, `summary` coherente con el viewport pedido |
 | `render` | Sí | Un único frame binario, firma PNG, `IHDR` igual a las dimensiones declaradas y al viewport, tamaño declarado, SHA-256 recalculado |
-| `get_layout` | Sí | Viewport igual al pedido, documento no vacío, scroll aplicado dentro del documento, geometría dibujable, texto sin caracteres de control |
+| `get_layout` | Sí | Viewport igual al pedido, documento no vacío, scroll aplicado dentro del documento, geometría dibujable, texto sin caracteres de control, peso entre 1 y 1000 y cursiva coherentes con su bandera de disponibilidad |
 | `get_links` | Sí | Viewport conocido del documento, cajas válidas, `in_viewport` que no miente |
 | `get_images` | Sí | Lo mismo, más recuentos y `src` sin caracteres de control |
-| `hit_test` | Sí | Punto y `in_viewport` coherentes; fuera del viewport se descartan las cajas |
+| `hit_test` | Sí | Punto y `in_viewport` coherentes; fuera del viewport se descartan las cajas; la tirada devuelta pasa la misma validación de peso y cursiva |
 | `resize` | Sí | `summary` del nuevo viewport |
 | `scroll` | Sí | Desplazamiento absoluto no negativo y `summary` con el valor realmente aplicado |
 | `release_document` | Sí | Id devuelto y contador de documentos no negativo |
@@ -39,8 +39,15 @@ binarios se rechaza; stderr del renderizador se guarda en un buffer circular de
 
 - Carga un fixture local con `load_document` y pide su geometría con
   `get_layout`.
-- Dibuja las tiradas de texto en su celda, con color ANSI TrueColor validado y
-  subrayado en los enlaces.
+- Dibuja las tiradas de texto en su celda, con color ANSI TrueColor validado,
+  subrayado en los enlaces, negrita cuando el peso informado llega a `600` y
+  cursiva cuando el motor la informa. Las secuencias son las del terminal:
+  `ESC[1m` para negrita, `ESC[3m` para cursiva y `ESC[4m` para subrayado. El
+  color y los atributos se acumulan hasta el `ESC[0m` de fin de tirada, así que
+  una cabecera conserva su color y gana negrita.
+- Cuando el motor no informa del peso o de la cursiva (`available: false`), la
+  tirada se dibuja sin el atributo: el visor no supone `400` ni las convierte en
+  negrita por heurística.
 - Scroll vertical con `↑`/`↓`, `j`/`k`, `PgUp`/`PgDn`, `espacio`, `g`/`G`
   (inicio/fin). Cada paso pide a `scroll` el desplazamiento aplicado y después
   pide la geometría en ese desplazamiento.
@@ -94,6 +101,16 @@ go build -o /tmp/render-viewer ./cmd/render-viewer
 COLUMNS=100 LINES=30 /tmp/render-viewer -snapshot \
   -renderer mailrail-renderer-poc/target/release/render-poc \
   mailrail-renderer-poc/fixtures/password-reset.html
+```
+
+En `newsletter.html` la misma orden muestra el peso aplicado: la cabecera sale
+con `ESC[1m` y el párrafo del cuerpo sin atributo, que es lo que distingue una
+cabecera de un párrafo en el terminal.
+
+```text
+              ^[[1mGet this responsive email template^[[0m
+
+           More than 50% of total email opens occurred on a mobile
 ```
 
 Respaldo sin renderizador: el mismo comando con una ruta inexistente muestra el
@@ -183,6 +200,11 @@ Las mismas reglas que ya aplica `internal/render`, adaptadas a píxeles CSS:
   vuelve a validar al dibujar, y además descarta los colores casi blancos, que en
   la salida real son etiquetas de botones cuyo fondo el motor no informa: sin
   fondo, dibujarlos blancos en un terminal claro borraría el texto.
+- `font_weight` debe ser un número finito dentro de `1`–`1000`, y su bandera
+  `available` tiene que concordar con la presencia de `value`; lo mismo vale para
+  `italic`. Un peso fuera de rango, una bandera que dice "disponible" sin valor o
+  un valor sin bandera rechazan la maquetación entera con un mensaje que nombra la
+  tirada: el peso nunca se recorta en silencio ni se sustituye por `400`.
 - Un enlace o una imagen que dice estar dentro del viewport pero cae fuera se
   rechaza. La comprobación usa la misma regla que el motor (tocar el borde cuenta
   como estar dentro), para no rechazar salidas reales.
@@ -198,6 +220,16 @@ Las mismas reglas que ya aplica `internal/render`, adaptadas a píxeles CSS:
   página de 12 px, la tirada se corta y se marca con `…`. Es la misma limitación
   que el plan anticipa en `5.1` para fuentes proporcionales, tablas y
   alineaciones.
+- **Un solo grado de negrita.** El terminal tiene un atributo de negrita, no una
+  escala: un peso `700` y un `900` se ven igual, y un `300` o un `400` se ven
+  igual que el cuerpo. El color y la cursiva siguen distinguiendo lo que el
+  terminal no puede graduar.
+- **`oblique` se dibuja como cursiva.** `font-style: oblique` se informa con
+  `italic: true`, porque el terminal tiene un único atributo inclinado.
+- **Sin estilo cuando el motor no lo resuelve.** Si una tirada llega con
+  `available: false`, el visor la dibuja sin negrita ni cursiva en vez de suponer
+  un peso. En la salida real de Blitz, todas las tiradas de estos fixtures
+  traen ambos campos resueltos.
 - **Sin fondos.** El texto claro sobre un botón de color pierde el fondo: se cae
   al color por defecto para que se lea, lo que se aparta de la fidelidad del
   documento. Se resuelve cuando haya color de fondo en la geometría.
@@ -240,10 +272,17 @@ payload, magia/versión/tipo/longitudes inconsistentes, secuencia completa de la
 once operaciones, respuesta con otro id, digest del PNG que no cuadra, frame por
 encima del límite, operación no ofrecida, timeout con descarte de la respuesta
 tardía, reinicio tras la caída, error estructurado que mantiene la sesión,
-binario ausente y geometría no confiable. `cmd/render-viewer` cubre dibujo y
-recorte, saneamiento de texto, cajas de área cero, respaldo sin renderizador,
-foco y revelado de enlaces, confirmación antes de abrir, rechazo de esquemas,
-espera del redimensionado, recorte del scroll y latencia del primer frame.
+binario ausente, geometría no confiable y peso o cursiva fuera de contrato (fuera
+de `1`–`1000`, bandera sin valor, valor sin bandera). `cmd/render-viewer` cubre
+dibujo y recorte, saneamiento de texto, cajas de área cero, respaldo sin
+renderizador, foco y revelado de enlaces, confirmación antes de abrir, rechazo de
+esquemas, espera del redimensionado, recorte del scroll, latencia del primer
+frame, la negrita de una cabecera frente al cuerpo sin atributo, la cursiva que
+solo aparece cuando se informa y la composición de color con negrita.
+
+La prueba viva del cliente comprueba contra el binario real que la cabecera
+de `password-reset.html` llega con peso `700` y que el párrafo del cuerpo no es
+negrita.
 
 Comandos de referencia del renderizador (sin cambios en esta rebanada):
 

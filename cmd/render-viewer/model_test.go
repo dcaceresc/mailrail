@@ -154,6 +154,93 @@ func fixtureLayout() (renderclient.Layout, renderclient.PageSize) {
 	return layout, page
 }
 
+func TestViewDrawsAHeadingBoldAndBodyTextWithoutTheAttribute(t *testing.T) {
+	engine := &fakeEngine{}
+	layout, page := fixtureLayout()
+	// 24 px y peso 700 para la cabecera; 15 px y peso 400 para el cuerpo. El
+	// negro casi puro cae al color por defecto, así que el único atributo de la
+	// fila es el que se está probando.
+	layout.TextRuns[0] = renderclient.TextRun{
+		Text: "Cabecera", Box: renderclient.Box{X: 0, Y: 0, Width: 60, Height: 24}, FontSize: 24,
+		FontWeight: availableWeight(700), Italic: availableItalic(false), Color: "#14202b",
+	}
+	layout.TextRuns[1] = renderclient.TextRun{
+		Text: "cuerpo", Box: renderclient.Box{X: 0, Y: 44, Width: 60, Height: 18}, FontSize: 15,
+		FontWeight: availableWeight(400), Italic: availableItalic(false), Color: "#14202b",
+	}
+	engine.layout, engine.page = layout, page
+	viewer := newTestModel(t, engine, "fixtures/fake.html")
+	loadFrame(t, viewer)
+	if !viewer.loaded {
+		t.Fatalf("the fixture did not load: %q", viewer.status)
+	}
+	lines := strings.Split(viewer.View(), "\n")
+	if !strings.Contains(lines[0], "Cabecera") {
+		t.Fatalf("first row = %q, want the heading", lines[0])
+	}
+	if !strings.Contains(lines[0], "\x1b[1m") {
+		t.Fatalf("first row = %q, want the bold attribute on the heading", lines[0])
+	}
+	if !strings.Contains(lines[2], "cuerpo") {
+		t.Fatalf("third row = %q, want the body run", lines[2])
+	}
+	if strings.Contains(lines[2], "\x1b[1m") {
+		t.Fatalf("third row = %q, want body text without the bold attribute", lines[2])
+	}
+}
+
+func TestViewDrawsItalicAndBoldOnlyWhenTheEngineReportsThem(t *testing.T) {
+	engine := &fakeEngine{}
+	layout, page := fixtureLayout()
+	layout.TextRuns[0] = renderclient.TextRun{
+		Text: "cursiva", Box: renderclient.Box{X: 0, Y: 0, Width: 60, Height: 18}, FontSize: 15,
+		FontWeight: availableWeight(400), Italic: availableItalic(true), Color: "#14202b",
+	}
+	// Una tirada a la que el motor no le informó del estilo no se vuelve
+	// negrita ni cursiva por defecto.
+	layout.TextRuns[1] = renderclient.TextRun{
+		Text: "sin estilo", Box: renderclient.Box{X: 0, Y: 44, Width: 60, Height: 18}, FontSize: 15,
+		Color: "#14202b",
+	}
+	engine.layout, engine.page = layout, page
+	viewer := newTestModel(t, engine, "fixtures/fake.html")
+	loadFrame(t, viewer)
+	lines := strings.Split(viewer.View(), "\n")
+	if !strings.Contains(lines[0], "\x1b[3m") {
+		t.Fatalf("first row = %q, want the italic attribute", lines[0])
+	}
+	if strings.Contains(lines[0], "\x1b[1m") {
+		t.Fatalf("first row = %q, want no bold attribute on weight 400", lines[0])
+	}
+	if strings.Contains(lines[2], "\x1b[3m") || strings.Contains(lines[2], "\x1b[1m") {
+		t.Fatalf("third row = %q, want no style the engine did not report", lines[2])
+	}
+}
+
+func TestViewCombinesBoldWithTheColourItAlreadyDrew(t *testing.T) {
+	engine := &fakeEngine{}
+	layout, page := fixtureLayout()
+	layout.TextRuns[0] = renderclient.TextRun{
+		Text: "Hola", Box: renderclient.Box{X: 0, Y: 0, Width: 40, Height: 18}, FontSize: 15,
+		FontWeight: availableWeight(700), Italic: availableItalic(false), Color: "#5a6b7c",
+	}
+	engine.layout, engine.page = layout, page
+	viewer := newTestModel(t, engine, "fixtures/fake.html")
+	loadFrame(t, viewer)
+	row := strings.Split(viewer.View(), "\n")[0]
+	if !strings.Contains(row, "\x1b[38;2;90;107;124m\x1b[1m") {
+		t.Fatalf("first row = %q, want the colour and then the bold attribute", row)
+	}
+}
+
+func availableWeight(value float64) renderclient.ReportedNumber {
+	return renderclient.ReportedNumber{Available: true, Value: &value}
+}
+
+func availableItalic(value bool) renderclient.ReportedFlag {
+	return renderclient.ReportedFlag{Available: true, Value: &value}
+}
+
 func TestViewDrawsTextRunsAtTheirCellsWithTheirColour(t *testing.T) {
 	engine := &fakeEngine{}
 	engine.layout, engine.page = fixtureLayout()
