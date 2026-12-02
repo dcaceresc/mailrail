@@ -8,3 +8,4 @@ desktop-client.json
 
 # Optional release provisioning input; never commit OAuth client JSON.
 /internal/tui/oauth/desktop-client.json
+render-viewer
