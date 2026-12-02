@@ -124,15 +124,41 @@ pub struct DocumentJson {
     pub height: u32,
 }
 
+/// One URL this process answered from local bytes.
+#[derive(Debug, Clone, Serialize)]
+pub struct DeliveryJson {
+    pub url: String,
+    pub bytes: usize,
+    pub media_type: String,
+    /// `resource-map`, `data-uri` or `fixture-cid`.
+    pub origin: &'static str,
+}
+
 /// What this process did with resource requests.
 #[derive(Debug, Clone, Serialize)]
 pub struct NetworkJson {
     /// Every URL Blitz asked for, in order.
     pub requests: Vec<String>,
-    /// Bytes delivered to the renderer; always zero here.
+    /// Bytes delivered over the network; always zero here.
     pub bytes_delivered: usize,
-    /// The provider that refused the requests.
+    /// Local bytes handed to the renderer, per URL.
+    pub deliveries: Vec<DeliveryJson>,
+    /// Local total, so "nothing was fetched" is not confused with "nothing was
+    /// available".
+    pub local_bytes_delivered: usize,
+    /// Requests answered with bytes the decoder rejected.
+    pub failures: Vec<FailureJson>,
+    /// How the resources were supplied, when a map was used.
+    pub resource_map: Option<String>,
+    /// The provider that answered the requests.
     pub provider: &'static str,
+}
+
+/// A request whose local bytes could not be used.
+#[derive(Debug, Clone, Serialize)]
+pub struct FailureJson {
+    pub url: String,
+    pub reason: String,
 }
 
 /// Scripting state for this render.
@@ -169,7 +195,34 @@ pub struct Outline {
     pub images: Vec<ImageBox>,
     pub network: NetworkJson,
     pub script: ScriptJson,
+    /// Mailrail's blocked-image policy applied to this render, plus the
+    /// markers it drew.
+    pub blocked_images: BlockedImagesJson,
     pub field_sources: Vec<FieldSource>,
+}
+
+/// Which blocked-image policy ran, and what it drew.
+#[derive(Debug, Clone, Serialize)]
+pub struct BlockedImagesJson {
+    /// `none` or `markers`.
+    pub policy: &'static str,
+    /// Number of `<img>` elements the policy replaced.
+    pub markers: usize,
+    /// Markers left alone because the document hides them.
+    pub hidden: usize,
+    pub details: Vec<MarkerJson>,
+}
+
+/// One marker Mailrail drew.
+#[derive(Debug, Clone, Serialize)]
+pub struct MarkerJson {
+    pub src: String,
+    pub label: String,
+    /// `declared-both`, `declared-width`, `declared-height`, `no-declared-size`
+    /// or `hidden`.
+    pub sizing: &'static str,
+    pub declared_width: Option<u32>,
+    pub declared_height: Option<u32>,
 }
 
 /// Read the geometry back from a laid-out scene.
@@ -226,11 +279,50 @@ pub fn outline(scene: &Scene, fixture: &Fixture) -> Outline {
         network: NetworkJson {
             requests: scene.network.requests(),
             bytes_delivered: scene.network.bytes_delivered(),
-            provider: "mailrail-renderer-poc BlockingNetProvider (nothing is fetched)",
+            local_bytes_delivered: scene.network.deliveries().iter().map(|d| d.bytes).sum(),
+            deliveries: scene
+                .network
+                .deliveries()
+                .into_iter()
+                .map(|delivery| DeliveryJson {
+                    url: delivery.url,
+                    bytes: delivery.bytes,
+                    media_type: delivery.media_type,
+                    origin: delivery.origin.as_str(),
+                })
+                .collect(),
+            failures: scene
+                .network
+                .failures()
+                .into_iter()
+                .map(|(url, reason)| FailureJson { url, reason })
+                .collect(),
+            resource_map: scene.network.map_source(),
+            provider: scene.network.provider(),
         },
         script: ScriptJson {
             enabled: false,
             parser_scripting: false,
+        },
+        blocked_images: BlockedImagesJson {
+            policy: scene.blocked_images.as_str(),
+            markers: scene.markers.iter().filter(|m| m.sizing != crate::markers::MarkerSizing::Hidden).count(),
+            hidden: scene
+                .markers
+                .iter()
+                .filter(|m| m.sizing == crate::markers::MarkerSizing::Hidden)
+                .count(),
+            details: scene
+                .markers
+                .iter()
+                .map(|marker| MarkerJson {
+                    src: marker.src.clone(),
+                    label: marker.label.clone(),
+                    sizing: marker.sizing.as_str(),
+                    declared_width: marker.declared_width,
+                    declared_height: marker.declared_height,
+                })
+                .collect(),
         },
         field_sources: field_sources(),
     }

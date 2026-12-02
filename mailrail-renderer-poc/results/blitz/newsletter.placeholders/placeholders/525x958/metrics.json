@@ -1,0 +1,360 @@
+{
+  "engine_note": "the same measurements are written in both engine directories",
+  "render_engine": "blitz",
+  "reference_engine": "Chromium 158.0.8127.88 Omarchy",
+  "composite": {
+    "background": "white",
+    "note": "both rasters are composited over opaque white before any measurement: Blitz leaves the canvas transparent where the document declares no background, Chromium paints it white, and a reader sees the composite",
+    "transparent_pixels_blitz": 0,
+    "transparent_pixels_reference": 0
+  },
+  "pixel": {
+    "different": 35788,
+    "total": 502950,
+    "fraction": 0.0711561785465752,
+    "beyond_noise": 28781,
+    "bounds": [
+      0,
+      20,
+      524,
+      817
+    ]
+  },
+  "ssim": 0.9230815595345179,
+  "ink": {
+    "rows": 0.950129073933675,
+    "columns": 0.9478809266650786,
+    "best_row_shift": 0,
+    "rows_at_best_shift": 0.950129073933675,
+    "best_column_shift": 0,
+    "columns_at_best_shift": 0.9478809266650786,
+    "threshold": 160.0,
+    "ink_blitz": 23916.0,
+    "ink_reference": 24079.0
+  },
+  "images": [],
+  "text_run_ink": {
+    "runs": 23,
+    "runs_with_reference_ink": 22,
+    "fraction": 0.9565217391304348,
+    "mean_ink_blitz": 0.14951482929579696,
+    "mean_ink_reference": 0.1590005354740247,
+    "mean_ink_difference": 0.009485706178227749,
+    "widest_run": {
+      "text": "device — a mobile-friendly design is a must for email campaigns.",
+      "box_px": [
+        35.285,
+        252.01,
+        489.4306640625,
+        27.200000762939453
+      ],
+      "blitz_ink_width": 487,
+      "reference_ink_width": 487,
+      "blitz_ink_height": 16,
+      "reference_ink_height": 15
+    },
+    "extents": [
+      {
+        "text": "Logo",
+        "box_px": [
+          274.015,
+          21.042,
+          24.470703125,
+          13.200000762939453
+        ],
+        "blitz_ink_width": 23,
+        "reference_ink_width": 18,
+        "blitz_ink_height": 10,
+        "reference_ink_height": 8
+      },
+      {
+        "text": "Get this responsive email template",
+        "box_px": [
+          81.93,
+          97.273,
+          396.140625,
+          31.19999885559082
+        ],
+        "blitz_ink_width": 394,
+        "reference_ink_width": 394,
+        "blitz_ink_height": 22,
+        "reference_ink_height": 23
+      },
+      {
+        "text": "Available on GitHub and CodePen",
+        "box_px": [
+          143.071,
+          133.905,
+          273.8583984375,
+          27.0
+        ],
+        "blitz_ink_width": 273,
+        "reference_ink_width": 273,
+        "blitz_ink_height": 13,
+        "reference_ink_height": 13
+      },
+      {
+        "text": "Please enable images to view this content",
+        "box_px": [
+          177.579,
+          182.242,
+          204.8427734375,
+          13.200000762939453
+        ],
+        "blitz_ink_width": 203,
+        "reference_ink_width": 206,
+        "blitz_ink_height": 10,
+        "reference_ink_height": 12
+      },
+      {
+        "text": "More than 50% of total email opens occurred on a mobile ",
+        "box_px": [
+          64.545,
+          225.01,
+          435.63330078125,
+          27.200000762939453
+        ],
+        "blitz_ink_width": 429,
+        "reference_ink_width": 429,
+        "blitz_ink_height": 16,
+        "reference_ink_height": 15
+      },
+      {
+        "text": "device — a mobile-friendly design is a must for email campaigns.",
+        "box_px": [
+          35.285,
+          252.01,
+          489.4306640625,
+          27.200000762939453
+        ],
+        "blitz_ink_width": 487,
+        "reference_ink_width": 487,
+        "blitz_ink_height": 16,
+        "reference_ink_height": 15
+      },
+      {
+        "text": "Get the template",
+        "box_px": [
+          217.159,
+          312.41,
+          125.68212890625,
+          20.400001525878906
+        ],
+        "blitz_ink_width": 126,
+        "reference_ink_width": 126,
+        "blitz_ink_height": 21,
+        "reference_ink_height": 21
+      },
+      {
+        "text": "H",
+        "box_px": [
+          57.028,
+          407.242,
+          7.94384765625,
+          13.200000762939453
+        ],
+        "blitz_ink_width": 6,
+        "reference_ink_width": 6,
+        "blitz_ink_height": 8,
+        "reference_ink_height": 8
+      },
+      {
+        "text": "Highly compatible",
+        "box_px": [
+          106.0,
+          404.81,
+          146.4091796875,
+          27.200000762939453
+        ],
+        "blitz_ink_width": 145,
+        "reference_ink_width": 145,
+        "blitz_ink_height": 16,
+        "reference_ink_height": 15
+      },
+      {
+        "text": "Tested on the most popular email clients for web, ",
+        "box_px": [
+          106.0,
+          431.81,
+          373.24462890625,
+          27.200000762939453
+        ],
+        "blitz_ink_width": 367,
+        "reference_ink_width": 366,
+        "blitz_ink_height": 16,
+        "reference_ink_height": 15
+      },
+      {
+        "text": "desktop and mobile. Checklist included.",
+        "box_px": [
+          106.0,
+          458.81,
+          298.6123046875,
+          27.200000762939453
+        ],
+        "blitz_ink_width": 296,
+        "reference_ink_width": 296,
+        "blitz_ink_height": 16,
+        "reference_ink_height": 15
+      },
+      {
+        "text": "D",
+        "box_px": [
+          57.028,
+          513.842,
+          7.94384765625,
+          13.200000762939453
+        ],
+        "blitz_ink_width": 6,
+        "reference_ink_width": 7,
+        "blitz_ink_height": 8,
+        "reference_ink_height": 11
+      },
+      {
+        "text": "Designer friendly",
+        "box_px": [
+          106.0,
+          511.41,
+          138.8720703125,
+          27.200000762939453
+        ],
+        "blitz_ink_width": 138,
+        "reference_ink_width": 138,
+        "blitz_ink_height": 16,
+        "reference_ink_height": 15
+      },
+      {
+        "text": "Sketch app resource file and a bunch of social media ",
+        "box_px": [
+          106.0,
+          538.41,
+          403.517578125,
+          27.200000762939453
+        ],
+        "blitz_ink_width": 398,
+        "reference_ink_width": 398,
+        "blitz_ink_height": 16,
+        "reference_ink_height": 15
+      },
+      {
+        "text": "icons are also included in GitHub repository.",
+        "box_px": [
+          106.0,
+          565.41,
+          331.3505859375,
+          27.200000762939453
+        ],
+        "blitz_ink_width": 329,
+        "reference_ink_width": 329,
+        "blitz_ink_height": 16,
+        "reference_ink_height": 15
+      },
+      {
+        "text": "Have a question? ",
+        "box_px": [
+          124.9,
+          639.01,
+          137.03759765625,
+          27.200000762939453
+        ],
+        "blitz_ink_width": 131,
+        "reference_ink_width": 131,
+        "blitz_ink_height": 16,
+        "reference_ink_height": 15
+      },
+      {
+        "text": "support@ourteam.com",
+        "box_px": [
+          261.938,
+          639.01,
+          173.16259765625,
+          27.200000762939453
+        ],
+        "blitz_ink_width": 173,
+        "reference_ink_width": 173,
+        "blitz_ink_height": 16,
+        "reference_ink_height": 15
+      },
+      {
+        "text": "F",
+        "box_px": [
+          180.64,
+          713.642,
+          6.71923828125,
+          13.200000762939453
+        ],
+        "blitz_ink_width": 5,
+        "reference_ink_width": 5,
+        "blitz_ink_height": 5,
+        "reference_ink_height": 11
+      },
+      {
+        "text": "T",
+        "box_px": [
+          244.64,
+          713.642,
+          6.71923828125,
+          13.200000762939453
+        ],
+        "blitz_ink_width": 6,
+        "reference_ink_width": 6,
+        "blitz_ink_height": 1,
+        "reference_ink_height": 11
+      },
+      {
+        "text": "G",
+        "box_px": [
+          307.722,
+          713.642,
+          8.55615234375,
+          13.200000762939453
+        ],
+        "blitz_ink_width": 7,
+        "reference_ink_width": 10,
+        "blitz_ink_height": 8,
+        "reference_ink_height": 11
+      },
+      {
+        "text": "I",
+        "box_px": [
+          374.472,
+          713.642,
+          3.05615234375,
+          13.200000762939453
+        ],
+        "blitz_ink_width": null,
+        "reference_ink_width": 2,
+        "blitz_ink_height": null,
+        "reference_ink_height": 1
+      },
+      {
+        "text": "[imagen ",
+        "box_px": [
+          280.0,
+          816.642,
+          42.18994140625,
+          13.200000762939453
+        ],
+        "blitz_ink_width": null,
+        "reference_ink_width": 1,
+        "blitz_ink_height": null,
+        "reference_ink_height": 2
+      },
+      {
+        "text": "bloqueada]",
+        "box_px": [
+          280.0,
+          829.642,
+          54.44140625,
+          13.200000762939453
+        ],
+        "blitz_ink_width": null,
+        "reference_ink_width": null,
+        "blitz_ink_height": null,
+        "reference_ink_height": null
+      }
+    ]
+  },
+  "tool": "mailrail-renderer-poc 0.1.0 compare (in-crate metrics: exact RGBA difference, SSIM over 8x8 luma windows, luma-threshold ink profiles)",
+  "acceptance": "no single number decides acceptance: SSIM and the pixel counts are inputs, and the layout, region and run-ink measurements decide what the difference is made of"
+}

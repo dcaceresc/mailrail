@@ -1,0 +1,216 @@
+{
+  "engine": "blitz",
+  "fixture": "fixtures/password-reset.html",
+  "fixture_kind": "html",
+  "viewport": {
+    "width": 525,
+    "height": 700
+  },
+  "scroll": {
+    "requested": 0.0,
+    "applied": 0.0
+  },
+  "document": {
+    "width": 525,
+    "height": 526
+  },
+  "text_runs": [
+    {
+      "text": "Restablecer la contraseña",
+      "x": 46.5,
+      "y": 65.084,
+      "width": 272.6904296875,
+      "height": 28.599998474121094,
+      "font_size": 22.0,
+      "color": "#14202b",
+      "href": null,
+      "in_viewport": true
+    },
+    {
+      "text": "Recibimos una solicitud para restablecer la contraseña de la ",
+      "x": 46.5,
+      "y": 110.021,
+      "width": 405.2197265625,
+      "height": 22.5,
+      "font_size": 15.0,
+      "color": "#344451",
+      "href": null,
+      "in_viewport": true
+    },
+    {
+      "text": "cuenta. Introduce este código en la aplicación para continuar:",
+      "x": 46.5,
+      "y": 133.021,
+      "width": 408.603515625,
+      "height": 22.5,
+      "font_size": 15.0,
+      "color": "#344451",
+      "href": null,
+      "in_viewport": true
+    },
+    {
+      "text": "418 902",
+      "x": 182.5,
+      "y": 195.04,
+      "width": 159.60000610351562,
+      "height": 33.60000228881836,
+      "font_size": 28.0,
+      "color": "#14202b",
+      "href": null,
+      "in_viewport": true
+    },
+    {
+      "text": "Elegir una contraseña nueva",
+      "x": 167.018,
+      "y": 279.621,
+      "width": 190.96435546875,
+      "height": 18.0,
+      "font_size": 15.0,
+      "color": "#ffffff",
+      "href": "https://example.invalid/reset?token=SYNTHETIC",
+      "in_viewport": true
+    },
+    {
+      "text": "El código caduca en 30 minutos. Si no solicitaste el cambio, ",
+      "x": 46.5,
+      "y": 350.621,
+      "width": 401.88720703125,
+      "height": 22.5,
+      "font_size": 15.0,
+      "color": "#344451",
+      "href": null,
+      "in_viewport": true
+    },
+    {
+      "text": "puedes ignorar este mensaje y tu contraseña seguirá siendo la ",
+      "x": 46.5,
+      "y": 373.621,
+      "width": 421.92626953125,
+      "height": 22.5,
+      "font_size": 15.0,
+      "color": "#344451",
+      "href": null,
+      "in_viewport": true
+    },
+    {
+      "text": "misma.",
+      "x": 46.5,
+      "y": 395.621,
+      "width": 48.33251953125,
+      "height": 22.5,
+      "font_size": 15.0,
+      "color": "#344451",
+      "href": null,
+      "in_viewport": true
+    },
+    {
+      "text": "Mailrail · Ejemplo sintético · Calle Falsa 123 · ",
+      "x": 46.5,
+      "y": 457.837,
+      "width": 244.083984375,
+      "height": 18.0,
+      "font_size": 12.0,
+      "color": "#7a8896",
+      "href": null,
+      "in_viewport": true
+    },
+    {
+      "text": "Privacidad",
+      "x": 290.584,
+      "y": 457.837,
+      "width": 56.02734375,
+      "height": 18.0,
+      "font_size": 12.0,
+      "color": "#7a8896",
+      "href": "https://example.invalid/privacy",
+      "in_viewport": true
+    }
+  ],
+  "links": [
+    {
+      "href": "https://example.invalid/reset?token=SYNTHETIC",
+      "x": 167.018,
+      "y": 279.621,
+      "width": 190.96435546875,
+      "height": 18.0,
+      "source": "derived-from-text-runs-and-images",
+      "in_viewport": true
+    },
+    {
+      "href": "https://example.invalid/privacy",
+      "x": 290.584,
+      "y": 457.837,
+      "width": 56.02734375,
+      "height": 18.0,
+      "source": "derived-from-text-runs-and-images",
+      "in_viewport": true
+    }
+  ],
+  "images": [
+    {
+      "src": "https://cdn.example.invalid/brand/logo.png",
+      "x": 46.5,
+      "y": 48.0,
+      "width": 432.0,
+      "height": 0.0,
+      "available": false,
+      "bytes": null,
+      "media_type": null,
+      "blocked_reason": "remote-blocked",
+      "in_viewport": true
+    }
+  ],
+  "network": {
+    "requests": [
+      "https://cdn.example.invalid/brand/logo.png"
+    ],
+    "bytes_delivered": 0,
+    "deliveries": [],
+    "local_bytes_delivered": 0,
+    "failures": [],
+    "resource_map": null,
+    "provider": "mailrail-renderer-poc LocalNetProvider (fixture-local bytes only, no network)"
+  },
+  "script": {
+    "enabled": false,
+    "parser_scripting": false
+  },
+  "blocked_images": {
+    "policy": "none",
+    "markers": 0,
+    "hidden": 0,
+    "details": []
+  },
+  "field_sources": [
+    {
+      "field": "text_runs[].x/y/width/height",
+      "available": true,
+      "source": "parley glyph run offset/advance plus line metrics",
+      "reason": "taffy stores text boxes per inline root, so per-run boxes come from parley."
+    },
+    {
+      "field": "text_runs[].font_size",
+      "available": true,
+      "source": "computed style font-size of the run's element",
+      "reason": "parley's Style carries no font size; the brush id names the element."
+    },
+    {
+      "field": "text_runs[].color",
+      "available": true,
+      "source": "computed style color of the run's element",
+      "reason": "null only when the element has no computed style."
+    },
+    {
+      "field": "links[].x/y/width/height",
+      "available": false,
+      "source": "union of the text runs and image boxes of the anchor",
+      "reason": "Blitz keeps final_layout for block-level boxes only; an inline <a> reports a zero-size box, so no link box exists to read."
+    },
+    {
+      "field": "images[].available",
+      "available": true,
+      "source": "Blitz ImageData plus the fixture's own bytes",
+      "reason": "true only when the fixture carried the bytes; remote images stay blocked and report blocked_reason."
+    }
+  ]
+}

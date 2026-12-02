@@ -1,38 +1,63 @@
 //! `render-poc`: Blitz and Servo rasters (plus Blitz geometry) for the Mailrail
-//! fixture corpus.
+//! fixture corpus, and the controlled comparison against Chromium.
 //!
 //! ```text
-//! render-poc render  [--engine blitz|servo] <fixture> <out.png> [width] [height] [offset-y]
-//! render-poc outline [--engine blitz|servo] <fixture> [width] [height] [offset-y]
-//! render-poc bench   [--engine blitz|servo] <fixture> [width] [height]
+//! render-poc render   [--engine blitz|servo] [--resources <dir>|--map <file>]
+//!                     [--blocked-images none|markers] <fixture> <out.png> [width] [height] [offset-y]
+//! render-poc outline  [--engine blitz|servo] [--resources <dir>|--map <file>]
+//!                     [--blocked-images none|markers] <fixture> [width] [height] [offset-y]
+//! render-poc bench    [--engine blitz|servo] <fixture> [width] [height]
+//! render-poc compare  [--resources <dir>|--map <file>] [--results <dir>] [--port <n>]
+//!                     [--chromium <path>] <fixture> <config> [width] [height]
+//! render-poc variants [--out <dir>] [--resources <dir>] [<source>]
+//! render-poc serve    [--resources <dir>|--map <file>] [--document <file>] [--port <n>]
+//! render-poc probe    [--chromium <path>]
 //! ```
 //!
 //! `blitz` is the default engine, so the commands keep their original
 //! behaviour. `servo` drives the official prebuilt `servoshell` binary, renders
 //! a raster only, and reports that it has no layout geometry to read back.
+//! `compare` renders one document with Blitz and with Chromium under the same
+//! policy and writes the evidence described in `results/README.md`.
 //!
 //! Exit codes: `0` success, `1` runtime failure, `2` bad usage. Diagnostics go to
-//! stderr. `outline` and `bench` print one JSON object; with the default engine
-//! `outline` prints it last because `blitz-html` writes HTML5 parse diagnostics
-//! to stdout that this process cannot redirect (see `lib.rs`).
+//! stderr. `outline`, `bench`, `compare`, `variants` and `probe` print one JSON
+//! object; with the default engine `outline` prints it last because `blitz-html`
+//! writes HTML5 parse diagnostics to stdout that this process cannot redirect
+//! (see `lib.rs`).
 
-use std::path::PathBuf;
+use std::collections::BTreeSet;
+use std::path::{Path, PathBuf};
 use std::process::ExitCode;
+use std::time::Duration;
 
 use mailrail_renderer_poc::bench;
+use mailrail_renderer_poc::compare;
 use mailrail_renderer_poc::fixture;
 use mailrail_renderer_poc::geometry;
-use mailrail_renderer_poc::render::{self, RenderOptions, Size};
+use mailrail_renderer_poc::reference;
+use mailrail_renderer_poc::render::{self, BlockedImages, RenderOptions, Size};
+use mailrail_renderer_poc::resources::{self, ResourceMap};
+use mailrail_renderer_poc::server::Server;
 use mailrail_renderer_poc::servo;
+use mailrail_renderer_poc::sha256;
+use mailrail_renderer_poc::variants;
 
 const DEFAULT_WIDTH: u32 = 525;
 const DEFAULT_HEIGHT: u32 = 958;
 
 const USAGE: &str = "\
 usage:
-  render-poc render  [--engine blitz|servo] <fixture> <out.png> [width] [height] [offset-y]
-  render-poc outline [--engine blitz|servo] <fixture> [width] [height] [offset-y]
-  render-poc bench   [--engine blitz|servo] <fixture> [width] [height]
+  render-poc render   [--engine blitz|servo] [--resources <dir>|--map <file>]
+                      [--blocked-images none|markers] <fixture> <out.png> [width] [height] [offset-y]
+  render-poc outline  [--engine blitz|servo] [--resources <dir>|--map <file>]
+                      [--blocked-images none|markers] <fixture> [width] [height] [offset-y]
+  render-poc bench    [--engine blitz|servo] <fixture> [width] [height]
+  render-poc compare  [--resources <dir>|--map <file>] [--results <dir>] [--port <n>]
+                      [--chromium <path>] <fixture> <config> [width] [height]
+  render-poc variants [--out <dir>] [--resources <dir>] [<source>]
+  render-poc serve    [--resources <dir>|--map <file>] [--document <file>] [--port <n>]
+  render-poc probe    [--chromium <path>]
 
 engine: blitz (default, CPU raster plus geometry) or servo (prebuilt servoshell,
         raster only, no layout geometry)
@@ -41,9 +66,19 @@ fixture: a .html file or an .eml message; .eml supplies its own cid: images to
 width/height: viewport in CSS pixels, default 525x958
 offset-y: document-space y of the first visible row, default 0; Blitz only
 
+--resources <dir>|--map <file>: local bytes for the document's URLs. Blitz reads
+        them from disk; `compare` and `serve` hand the same bytes to Chromium
+        from a local HTTP server. Nothing is fetched from the internet.
+--blocked-images none|markers: Mailrail's marker policy for images without local
+        bytes. `none` (the default) keeps the engine's empty box.
+compare config: blocked, local, placeholders or no-images
+serve: prints one JSON line with the origin, then answers until the process is
+        stopped; only 127.0.0.1 is bound
+
 Blitz fetches nothing: remote images stay blocked and are reported in the JSON.
 Servo is a browser engine: it runs scripts and fetches remote resources, and the
-JSON says so. Its binary comes from MAILRAIL_SERVOSHELL or a cached download.";
+JSON says so. Its binary comes from MAILRAIL_SERVOSHELL or a cached download.
+Chromium is the visual reference; its binary comes from MAILRAIL_CHROMIUM or PATH.";
 
 /// Which renderer a command uses.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -62,6 +97,33 @@ impl Engine {
     }
 }
 
+/// The flags every command may see, and the ones each command accepts.
+#[derive(Debug, Default)]
+struct Flags {
+    engine: Option<Engine>,
+    resources: Option<PathBuf>,
+    map: Option<PathBuf>,
+    blocked_images: Option<BlockedImages>,
+    results: Option<PathBuf>,
+    port: Option<u16>,
+    chromium: Option<PathBuf>,
+    document: Option<PathBuf>,
+    out: Option<PathBuf>,
+    seen: BTreeSet<String>,
+}
+
+const KNOWN_FLAGS: [&str; 9] = [
+    "engine",
+    "resources",
+    "map",
+    "blocked-images",
+    "results",
+    "port",
+    "chromium",
+    "document",
+    "out",
+];
+
 fn main() -> ExitCode {
     let mut args = std::env::args().skip(1);
     let Some(command) = args.next() else {
@@ -70,23 +132,22 @@ fn main() -> ExitCode {
     };
     let rest: Vec<String> = args.collect();
 
-    let (engine, positional) = match engine_flag(&rest) {
-        Ok(parsed) => parsed,
-        Err(failure) => {
-            eprintln!("render-poc: {}", failure.message);
-            return ExitCode::from(failure.code);
-        }
-    };
+    if matches!(command.as_str(), "-h" | "--help" | "help") {
+        println!("{USAGE}");
+        return ExitCode::SUCCESS;
+    }
 
     let result = match command.as_str() {
-        "render" => render(engine, &positional),
-        "outline" => outline(engine, &positional),
-        "bench" => bench(engine, &positional),
-        "-h" | "--help" | "help" => {
-            println!("{USAGE}");
-            return ExitCode::SUCCESS;
-        }
-        other => Err(Failure::usage(format!("unknown command {other:?}\n\n{USAGE}"))),
+        "render" => render_command(&rest),
+        "outline" => outline_command(&rest),
+        "bench" => bench_command(&rest),
+        "compare" => compare_command(&rest),
+        "variants" => variants_command(&rest),
+        "serve" => serve_command(&rest),
+        "probe" => probe_command(&rest),
+        other => Err(Failure::usage(format!(
+            "unknown command {other:?}\n\n{USAGE}"
+        ))),
     };
 
     match result {
@@ -119,42 +180,89 @@ impl Failure {
     }
 }
 
-/// Take `--engine <name>` / `--engine=<name>` out of the argument list.
-fn engine_flag(args: &[String]) -> Result<(Engine, Vec<String>), Failure> {
-    let mut engine = Engine::Blitz;
+/// Split `--flag value` / `--flag=value` out of the argument list.
+fn parse_flags(args: &[String], allowed: &[&str]) -> Result<(Flags, Vec<String>), Failure> {
+    let mut flags = Flags::default();
     let mut positional = Vec::with_capacity(args.len());
     let mut index = 0;
     while index < args.len() {
         let argument = &args[index];
-        if let Some(value) = argument.strip_prefix("--engine=") {
-            engine = parse_engine(value)?;
+        let Some(body) = argument.strip_prefix("--") else {
+            positional.push(argument.clone());
             index += 1;
             continue;
+        };
+        let (name, inline) = match body.split_once('=') {
+            Some((name, value)) => (name.to_string(), Some(value.to_string())),
+            None => (body.to_string(), None),
+        };
+        if !KNOWN_FLAGS.contains(&name.as_str()) {
+            return Err(Failure::usage(format!(
+                "unknown flag --{name}\n\n{USAGE}"
+            )));
         }
-        if argument == "--engine" {
-            let Some(value) = args.get(index + 1) else {
-                return Err(Failure::usage("--engine needs a value: blitz or servo"));
-            };
-            engine = parse_engine(value)?;
-            index += 2;
-            continue;
+        if !allowed.contains(&name.as_str()) {
+            return Err(Failure::usage(format!(
+                "--{name} is not an option of this command\n\n{USAGE}"
+            )));
         }
-        positional.push(argument.clone());
+        let value = match inline {
+            Some(value) => value,
+            None => {
+                let Some(value) = args.get(index + 1) else {
+                    return Err(Failure::usage(format!("--{name} needs a value")));
+                };
+                index += 1;
+                value.clone()
+            }
+        };
+
+        match name.as_str() {
+            "engine" => {
+                flags.engine = Some(Engine::parse(&value).ok_or_else(|| {
+                    Failure::usage(format!(
+                        "unknown engine {value:?}; expected blitz or servo\n\n{USAGE}"
+                    ))
+                })?);
+            }
+            "blocked-images" => {
+                flags.blocked_images = Some(BlockedImages::parse(&value).ok_or_else(|| {
+                    Failure::usage(format!(
+                        "unknown blocked-image policy {value:?}; expected none or markers"
+                    ))
+                })?);
+            }
+            "resources" => flags.resources = Some(PathBuf::from(value)),
+            "map" => flags.map = Some(PathBuf::from(value)),
+            "results" => flags.results = Some(PathBuf::from(value)),
+            "chromium" => flags.chromium = Some(PathBuf::from(value)),
+            "document" => flags.document = Some(PathBuf::from(value)),
+            "out" => flags.out = Some(PathBuf::from(value)),
+            "port" => {
+                flags.port = Some(value.parse::<u16>().map_err(|_| {
+                    Failure::usage(format!("--port must be a whole number, got {value:?}"))
+                })?);
+            }
+            _ => unreachable!("every known flag is handled"),
+        }
+        flags.seen.insert(name);
         index += 1;
     }
-    Ok((engine, positional))
+
+    if flags.resources.is_some() && flags.map.is_some() {
+        return Err(Failure::usage(
+            "--resources and --map are two ways to supply the same bytes: pick one",
+        ));
+    }
+    Ok((flags, positional))
 }
 
-fn parse_engine(raw: &str) -> Result<Engine, Failure> {
-    Engine::parse(raw).ok_or_else(|| {
-        Failure::usage(format!(
-            "unknown engine {raw:?}; expected blitz or servo\n\n{USAGE}"
-        ))
-    })
-}
-
-/// `render [--engine …] <fixture> <out.png> [width] [height] [offset-y]`
-fn render(engine: Engine, args: &[String]) -> Result<(), Failure> {
+/// `render [flags] <fixture> <out.png> [width] [height] [offset-y]`
+fn render_command(args: &[String]) -> Result<(), Failure> {
+    let (flags, args) = parse_flags(
+        args,
+        &["engine", "resources", "map", "blocked-images"],
+    )?;
     let (Some(fixture_path), Some(output)) = (args.first(), args.get(1)) else {
         return Err(Failure::usage(format!(
             "render needs a fixture and an output path\n\n{USAGE}"
@@ -163,26 +271,49 @@ fn render(engine: Engine, args: &[String]) -> Result<(), Failure> {
     let viewport = viewport(args.get(2), args.get(3))?;
     let fixture = load(fixture_path)?;
     let output = PathBuf::from(output);
+    let engine = flags.engine.unwrap_or(Engine::Blitz);
 
     match engine {
         Engine::Blitz => {
             let offset = offset(args.get(4))?;
-            let scene = render::build(&fixture, RenderOptions::new(viewport).with_offset_y(offset))
-                .map_err(Failure::runtime)?;
+            let options = RenderOptions::new(viewport)
+                .with_offset_y(offset)
+                .with_blocked_images(flags.blocked_images.unwrap_or_default());
+            let resources = resource_map(&flags)?;
+            let scene = render::build_with_resources(
+                &fixture,
+                options,
+                resources.as_ref(),
+                resources::DEFAULT_ORIGIN,
+            )
+            .map_err(Failure::runtime)?;
             let raster = render::rasterise(&scene);
             render::write_png(&output, &raster).map_err(Failure::runtime)?;
             println!(
-                "{} {}x{} engine=blitz scroll={:.1}",
+                "{} {}x{} engine=blitz scroll={:.1} blocked-images={} images_available={} markers={}",
                 output.display(),
                 raster.width,
                 raster.height,
-                scene.scroll_y
+                scene.scroll_y,
+                flags.blocked_images.unwrap_or_default().as_str(),
+                scene.images.values().filter(|image| image.available).count(),
+                scene.markers.len()
             );
         }
         Engine::Servo => {
             if args.get(4).is_some() {
                 return Err(Failure::usage(
                     "offset-y is Blitz-only: servoshell has no scroll offset argument",
+                ));
+            }
+            if flags.resources.is_some() || flags.map.is_some() {
+                return Err(Failure::usage(
+                    "--resources/--map are Blitz-only: servoshell has no way to receive local bytes",
+                ));
+            }
+            if flags.blocked_images.is_some() {
+                return Err(Failure::usage(
+                    "--blocked-images is Blitz-only: the marker policy is Mailrail markup prepared before layout",
                 ));
             }
             let servo = servo::locate().map_err(Failure::runtime)?;
@@ -209,8 +340,12 @@ fn render(engine: Engine, args: &[String]) -> Result<(), Failure> {
     Ok(())
 }
 
-/// `outline [--engine …] <fixture> [width] [height] [offset-y]`
-fn outline(engine: Engine, args: &[String]) -> Result<(), Failure> {
+/// `outline [flags] <fixture> [width] [height] [offset-y]`
+fn outline_command(args: &[String]) -> Result<(), Failure> {
+    let (flags, args) = parse_flags(
+        args,
+        &["engine", "resources", "map", "blocked-images"],
+    )?;
     let Some(fixture_path) = args.first() else {
         return Err(Failure::usage(format!(
             "outline needs a fixture\n\n{USAGE}"
@@ -218,12 +353,22 @@ fn outline(engine: Engine, args: &[String]) -> Result<(), Failure> {
     };
     let viewport = viewport(args.get(1), args.get(2))?;
     let fixture = load(fixture_path)?;
+    let engine = flags.engine.unwrap_or(Engine::Blitz);
 
     match engine {
         Engine::Blitz => {
             let offset = offset(args.get(3))?;
-            let scene = render::build(&fixture, RenderOptions::new(viewport).with_offset_y(offset))
-                .map_err(Failure::runtime)?;
+            let options = RenderOptions::new(viewport)
+                .with_offset_y(offset)
+                .with_blocked_images(flags.blocked_images.unwrap_or_default());
+            let resources = resource_map(&flags)?;
+            let scene = render::build_with_resources(
+                &fixture,
+                options,
+                resources.as_ref(),
+                resources::DEFAULT_ORIGIN,
+            )
+            .map_err(Failure::runtime)?;
             print_json(&geometry::outline(&scene, &fixture));
         }
         Engine::Servo => {
@@ -239,14 +384,15 @@ fn outline(engine: Engine, args: &[String]) -> Result<(), Failure> {
 }
 
 /// `bench [--engine …] <fixture> [width] [height]`
-fn bench(engine: Engine, args: &[String]) -> Result<(), Failure> {
+fn bench_command(args: &[String]) -> Result<(), Failure> {
+    let (flags, args) = parse_flags(args, &["engine"])?;
     let Some(fixture_path) = args.first() else {
         return Err(Failure::usage(format!("bench needs a fixture\n\n{USAGE}")));
     };
     let viewport = viewport(args.get(1), args.get(2))?;
     let fixture = load(fixture_path)?;
 
-    match engine {
+    match flags.engine.unwrap_or(Engine::Blitz) {
         Engine::Blitz => {
             let report = bench::bench(&fixture, viewport).map_err(Failure::runtime)?;
             print_json(&report);
@@ -261,6 +407,304 @@ fn bench(engine: Engine, args: &[String]) -> Result<(), Failure> {
     Ok(())
 }
 
+/// `compare [flags] <fixture> <config> [width] [height]`
+fn compare_command(args: &[String]) -> Result<(), Failure> {
+    let (flags, args) = parse_flags(
+        args,
+        &["resources", "map", "results", "port", "chromium"],
+    )?;
+    let (Some(fixture_path), Some(config_name)) = (args.first(), args.get(1)) else {
+        return Err(Failure::usage(format!(
+            "compare needs a fixture and a config (blocked, local, placeholders or no-images)\n\n{USAGE}"
+        )));
+    };
+    let Some(config) = compare::config(config_name) else {
+        return Err(Failure::usage(format!(
+            "unknown config {config_name:?}; expected blocked, local, placeholders or no-images"
+        )));
+    };
+    let viewport = viewport(args.get(2), args.get(3))?;
+    let chromium = match flags.chromium.as_deref() {
+        Some(path) => reference::locate_at(path).map_err(Failure::runtime)?,
+        None => reference::locate().map_err(Failure::runtime)?,
+    };
+    let request = compare::Request {
+        document: PathBuf::from(fixture_path),
+        config,
+        viewport,
+        results: flags
+            .results
+            .unwrap_or_else(|| fixture_defaults::results_directory()),
+        resources: flags.resources.or(flags.map),
+        port: flags.port.unwrap_or(0),
+        offset_y: 0.0,
+        timeout: reference::DEFAULT_TIMEOUT,
+        chromium,
+    };
+    let summary = compare::run(&request).map_err(Failure::runtime)?;
+    print_json(&summary);
+    Ok(())
+}
+
+/// `variants [--out <dir>] [--resources <dir>] [<source>]`
+fn variants_command(args: &[String]) -> Result<(), Failure> {
+    let (flags, args) = parse_flags(args, &["out", "resources"])?;
+    let source_path = args
+        .first()
+        .map(PathBuf::from)
+        .unwrap_or_else(fixture_defaults::newsletter_document);
+    let out = flags
+        .out
+        .unwrap_or_else(fixture_defaults::variants_directory);
+    let resources_root = flags
+        .resources
+        .unwrap_or_else(fixture_defaults::resources_directory);
+    if args.len() > 1 {
+        return Err(Failure::usage(format!(
+            "variants takes at most one source document\n\n{USAGE}"
+        )));
+    }
+
+    let source = std::fs::read_to_string(&source_path)
+        .map_err(|error| Failure::runtime(format!("variants: cannot read {}: {error}", source_path.display())))?;
+    let stem = source_path
+        .file_stem()
+        .map(|stem| stem.to_string_lossy().to_string())
+        .unwrap_or_else(|| "document".to_string());
+    let generated = variants::generate(&source, &stem);
+
+    std::fs::create_dir_all(&out).map_err(|error| {
+        Failure::runtime(format!("variants: cannot create {}: {error}", out.display()))
+    })?;
+    let mut written = Vec::new();
+    for variant in &generated {
+        let path = out.join(format!("{stem}.{}.html", variant.variant));
+        std::fs::write(&path, &variant.document).map_err(|error| {
+            Failure::runtime(format!("variants: cannot write {}: {error}", path.display()))
+        })?;
+        written.push(serde_json::json!({
+            "file": path.display().to_string(),
+            "variant": variant.variant,
+            "sha256": sha256::hex(variant.document.as_bytes()),
+            "bytes": variant.document.len(),
+        }));
+    }
+
+    let mut standins = Vec::new();
+    let mut mapping_file = None;
+    for variant in &generated {
+        for standin in &variant.standins {
+            let path = resources_root.join(&standin.file);
+            if let Some(parent) = path.parent() {
+                std::fs::create_dir_all(parent).map_err(|error| {
+                    Failure::runtime(format!("variants: cannot create {}: {error}", parent.display()))
+                })?;
+            }
+            std::fs::write(&path, &standin.png).map_err(|error| {
+                Failure::runtime(format!("variants: cannot write {}: {error}", path.display()))
+            })?;
+            standins.push(serde_json::json!({
+                "file": path.display().to_string(),
+                "key": standin.key,
+                "source_url": standin.source_url,
+                "width": standin.width,
+                "height": standin.height,
+                "dimensions": standin.dimensions,
+                "sha256": sha256::hex(&standin.png),
+            }));
+        }
+        if let Some(mapping) = &variant.mapping {
+            let path = resources_root.join(format!("{stem}.tsv"));
+            std::fs::write(&path, mapping).map_err(|error| {
+                Failure::runtime(format!("variants: cannot write {}: {error}", path.display()))
+            })?;
+            mapping_file = Some(serde_json::json!({
+                "file": path.display().to_string(),
+                "sha256": sha256::hex(mapping.as_bytes()),
+            }));
+        }
+    }
+
+    print_json(&serde_json::json!({
+        "source": source_path.display().to_string(),
+        "source_sha256": sha256::hex(source.as_bytes()),
+        "documents": written,
+        "standins": standins,
+        "mapping": mapping_file,
+    }));
+    Ok(())
+}
+
+/// `serve [--resources <dir>|--map <file>] [--document <file>] [--port <n>]`
+fn serve_command(args: &[String]) -> Result<(), Failure> {
+    let (flags, args) = parse_flags(args, &["resources", "map", "document", "port"])?;
+    if !args.is_empty() {
+        return Err(Failure::usage(format!(
+            "serve takes no positional arguments\n\n{USAGE}"
+        )));
+    }
+    let document = flags
+        .document
+        .as_deref()
+        .map(std::fs::read_to_string)
+        .transpose()
+        .map_err(|error| Failure::runtime(format!("serve: cannot read the document: {error}")))?;
+
+    let mut routes = Vec::new();
+    if let Some(map) = resource_map(&flags)? {
+        routes.extend(map.routes().map_err(Failure::runtime)?);
+    }
+
+    let server = Server::start_with(flags.port.unwrap_or(0), move |origin| {
+        let mut routes = routes;
+        if let Some(document) = document {
+            routes.push((
+                "/document.html".to_string(),
+                resources::substitute_origin(&document, origin).into_bytes(),
+                "text/html; charset=utf-8".to_string(),
+            ));
+        }
+        routes
+    })
+    .map_err(Failure::runtime)?;
+
+    let paths: Vec<&str> = server.routes().map(|(path, _)| path).collect();
+    print_json(&serde_json::json!({
+        "origin": server.origin(),
+        "document": format!("{}/document.html", server.origin()),
+        "routes": paths,
+        "note": "127.0.0.1 only; stop the process to stop serving",
+    }));
+    // Nothing above this line is buffered: a caller reads the origin and starts
+    // Chromium while this process keeps answering.
+    loop {
+        std::thread::sleep(Duration::from_secs(3600));
+    }
+}
+
+/// `probe [--chromium <path>]`: measured evidence that both engines ignore
+/// scripts under the comparison policy.
+fn probe_command(args: &[String]) -> Result<(), Failure> {
+    let (flags, args) = parse_flags(args, &["chromium"])?;
+    if !args.is_empty() {
+        return Err(Failure::usage(format!(
+            "probe takes no positional arguments\n\n{USAGE}"
+        )));
+    }
+    let fixture_path = fixture_defaults::js_control_document();
+    let fixture = fixture::load(&fixture_path)
+        .map_err(|error| Failure::runtime(format!("probe: {error}")))?;
+    let viewport = Size::new(240, 160);
+
+    // Blitz: the div stays green, so the script never ran.
+    let scene = render::build(&fixture, RenderOptions::new(viewport))
+        .map_err(Failure::runtime)?;
+    let raster = render::rasterise(&scene);
+    let blitz_pixel = pixel(&raster, 100, 50);
+
+    let chromium = match flags.chromium.as_deref() {
+        Some(path) => reference::locate_at(path).map_err(Failure::runtime)?,
+        None => reference::locate().map_err(Failure::runtime)?,
+    };
+    let scratch = std::env::temp_dir().join(format!(
+        "mailrail-renderer-poc-probe-{}",
+        std::process::id()
+    ));
+    let _ = std::fs::remove_dir_all(&scratch);
+
+    let server = Server::start(
+        0,
+        [(
+            "/js-control.html".to_string(),
+            fixture.html.clone().into_bytes(),
+            "text/html; charset=utf-8".to_string(),
+        )],
+    )
+    .map_err(Failure::runtime)?;
+    let url = server.url_for("/js-control.html");
+
+    let disabled = reference::capture(
+        &chromium,
+        &url,
+        viewport,
+        reference::Policy::reference(true),
+        &scratch.join("profile-disabled"),
+        &scratch.join("work-disabled"),
+        reference::DEFAULT_TIMEOUT,
+    )
+    .map_err(Failure::runtime)?;
+    let enabled = reference::capture(
+        &chromium,
+        &url,
+        viewport,
+        reference::Policy {
+            javascript: true,
+            images: true,
+        },
+        &scratch.join("profile-enabled"),
+        &scratch.join("work-enabled"),
+        reference::DEFAULT_TIMEOUT,
+    )
+    .map_err(Failure::runtime)?;
+    let disabled_pixel = pixel_of_png(&disabled.png)?;
+    let enabled_pixel = pixel_of_png(&enabled.png)?;
+    let _ = std::fs::remove_dir_all(&scratch);
+
+    let green = [0_u8, 255, 0, 255];
+    let red = [255_u8, 0, 0, 255];
+    print_json(&serde_json::json!({
+        "fixture": fixture_path.display().to_string(),
+        "viewport": {"width": viewport.width, "height": viewport.height},
+        "probe": "the page paints a green div at (100,50); a script turns it red",
+        "blitz": {
+            "pixel": blitz_pixel,
+            "script_ran": blitz_pixel == red,
+            "expected": "green: no script engine is linked",
+        },
+        "chromium": {
+            "version": chromium.version(),
+            "pixel_with_reference_policy": disabled_pixel,
+            "script_ran_with_reference_policy": disabled_pixel == red,
+            "pixel_with_javascript_enabled": enabled_pixel,
+            "script_ran_with_javascript_enabled": enabled_pixel == red,
+            "expected": "green under the reference policy and red as the control, which proves the policy is what stops the script",
+            "command": disabled.command_line,
+        },
+        "passed": blitz_pixel == green
+            && disabled_pixel == green
+            && enabled_pixel == red,
+    }));
+    Ok(())
+}
+
+fn pixel(raster: &render::Raster, x: u32, y: u32) -> [u8; 4] {
+    let index = ((y * raster.width + x) * 4) as usize;
+    [
+        raster.rgba[index],
+        raster.rgba[index + 1],
+        raster.rgba[index + 2],
+        raster.rgba[index + 3],
+    ]
+}
+
+fn pixel_of_png(png: &[u8]) -> Result<[u8; 4], Failure> {
+    let raster = render::decode_png(png)
+        .map_err(|error| Failure::runtime(format!("probe: {error}")))?;
+    Ok(pixel(&raster, 100, 50))
+}
+
+fn resource_map(flags: &Flags) -> Result<Option<ResourceMap>, Failure> {
+    if let Some(directory) = flags.resources.as_deref() {
+        return ResourceMap::from_directory(directory)
+            .map(Some)
+            .map_err(Failure::runtime);
+    }
+    if let Some(file) = flags.map.as_deref() {
+        return ResourceMap::from_file(file).map(Some).map_err(Failure::runtime);
+    }
+    Ok(None)
+}
+
 fn print_json<T: serde::Serialize>(value: &T) {
     match serde_json::to_string(value) {
         Ok(json) => println!("{json}"),
@@ -269,7 +713,7 @@ fn print_json<T: serde::Serialize>(value: &T) {
 }
 
 fn load(path: &str) -> Result<fixture::Fixture, Failure> {
-    fixture::load(std::path::Path::new(path)).map_err(Failure::runtime)
+    fixture::load(Path::new(path)).map_err(Failure::runtime)
 }
 
 fn viewport(width: Option<&String>, height: Option<&String>) -> Result<Size, Failure> {
@@ -303,5 +747,35 @@ fn offset(raw: Option<&String>) -> Result<f64, Failure> {
         Err(_) => Err(Failure::usage(format!(
             "offset-y must be a number of CSS pixels, got {raw:?}"
         ))),
+    }
+}
+
+/// Defaults anchored on the crate, so a command behaves the same from any
+/// working directory.
+mod fixture_defaults {
+    use std::path::PathBuf;
+
+    pub fn crate_root() -> PathBuf {
+        PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+    }
+
+    pub fn results_directory() -> PathBuf {
+        crate_root().join("results")
+    }
+
+    pub fn variants_directory() -> PathBuf {
+        crate_root().join("fixtures/variants")
+    }
+
+    pub fn resources_directory() -> PathBuf {
+        crate_root().join("fixtures/resources")
+    }
+
+    pub fn newsletter_document() -> PathBuf {
+        crate_root().join("fixtures/newsletter.html")
+    }
+
+    pub fn js_control_document() -> PathBuf {
+        crate_root().join("fixtures/js-control.html")
     }
 }

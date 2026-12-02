@@ -1,0 +1,8 @@
+# Chromium reference command line, exactly as executed
+/usr/bin/chromium --headless=new --disable-gpu --force-device-scale-factor=1 --hide-scrollbars --window-size=525,958 --user-data-dir=/tmp/gpHzUpCP/gaw8y859/mailrail-renderer-poc-130329-compare-responsive-css-blocked/profile "--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1" --disable-background-networking --disable-component-update --disable-default-apps --disable-sync --disable-extensions --disable-features=Translate,MediaRouter --no-first-run --no-default-browser-check --metrics-recording-only --safebrowsing-disable-auto-update --run-all-compositor-stages-before-draw --screenshot=/tmp/gpHzUpCP/gaw8y859/mailrail-renderer-poc-130329-compare-responsive-css-blocked/work/reference.png http://127.0.0.1:35003/document.html
+
+# exit code
+0
+
+# duration
+373.9 ms

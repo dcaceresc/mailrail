@@ -1,0 +1,207 @@
+{
+  "engine_note": "the same measurements are written in both engine directories",
+  "render_engine": "blitz",
+  "reference_engine": "Chromium 158.0.8127.88 Omarchy",
+  "composite": {
+    "background": "white",
+    "note": "both rasters are composited over opaque white before any measurement: Blitz leaves the canvas transparent where the document declares no background, Chromium paints it white, and a reader sees the composite",
+    "transparent_pixels_blitz": 0,
+    "transparent_pixels_reference": 0
+  },
+  "pixel": {
+    "different": 58159,
+    "total": 367500,
+    "fraction": 0.15825578231292517,
+    "beyond_noise": 55503,
+    "bounds": [
+      22,
+      24,
+      502,
+      529
+    ]
+  },
+  "ssim": 0.7398592825635426,
+  "ink": {
+    "rows": 0.1423771825970666,
+    "columns": 0.9942329127434001,
+    "best_row_shift": 9,
+    "rows_at_best_shift": 0.3424514642266471,
+    "best_column_shift": 0,
+    "columns_at_best_shift": 0.9942329127434001,
+    "threshold": 160.0,
+    "ink_blitz": 17061.0,
+    "ink_reference": 17025.0
+  },
+  "images": [
+    {
+      "src": "https://cdn.example.invalid/brand/logo.png",
+      "box_px": [
+        46.5,
+        48.0,
+        432.0,
+        0.0
+      ],
+      "available_to_blitz": false,
+      "blocked_reason": "remote-blocked",
+      "blitz_mean_rgb": null,
+      "reference_mean_rgb": null,
+      "mean_absolute_difference": null,
+      "reference_ink": null
+    }
+  ],
+  "text_run_ink": {
+    "runs": 10,
+    "runs_with_reference_ink": 5,
+    "fraction": 0.5,
+    "mean_ink_blitz": 0.1949283062584564,
+    "mean_ink_reference": 0.05252273000187785,
+    "mean_ink_difference": 0.14240557625657854,
+    "widest_run": {
+      "text": "puedes ignorar este mensaje y tu contraseña seguirá siendo la ",
+      "box_px": [
+        46.5,
+        373.621,
+        421.92626953125,
+        22.5
+      ],
+      "blitz_ink_width": 417,
+      "reference_ink_width": 395,
+      "blitz_ink_height": 14,
+      "reference_ink_height": 14
+    },
+    "extents": [
+      {
+        "text": "Restablecer la contraseña",
+        "box_px": [
+          46.5,
+          65.084,
+          272.6904296875,
+          28.599998474121094
+        ],
+        "blitz_ink_width": 271,
+        "reference_ink_width": null,
+        "blitz_ink_height": 16,
+        "reference_ink_height": null
+      },
+      {
+        "text": "Recibimos una solicitud para restablecer la contraseña de la ",
+        "box_px": [
+          46.5,
+          110.021,
+          405.2197265625,
+          22.5
+        ],
+        "blitz_ink_width": 400,
+        "reference_ink_width": 271,
+        "blitz_ink_height": 14,
+        "reference_ink_height": 7
+      },
+      {
+        "text": "cuenta. Introduce este código en la aplicación para continuar:",
+        "box_px": [
+          46.5,
+          133.021,
+          408.603515625,
+          22.5
+        ],
+        "blitz_ink_width": 407,
+        "reference_ink_width": 400,
+        "blitz_ink_height": 14,
+        "reference_ink_height": 11
+      },
+      {
+        "text": "418 902",
+        "box_px": [
+          182.5,
+          195.04,
+          159.60000610351562,
+          33.60000228881836
+        ],
+        "blitz_ink_width": 150,
+        "reference_ink_width": null,
+        "blitz_ink_height": 21,
+        "reference_ink_height": null
+      },
+      {
+        "text": "Elegir una contraseña nueva",
+        "box_px": [
+          167.018,
+          279.621,
+          190.96435546875,
+          18.0
+        ],
+        "blitz_ink_width": 191,
+        "reference_ink_width": 191,
+        "blitz_ink_height": 19,
+        "reference_ink_height": 1
+      },
+      {
+        "text": "El código caduca en 30 minutos. Si no solicitaste el cambio, ",
+        "box_px": [
+          46.5,
+          350.621,
+          401.88720703125,
+          22.5
+        ],
+        "blitz_ink_width": 395,
+        "reference_ink_width": null,
+        "blitz_ink_height": 14,
+        "reference_ink_height": null
+      },
+      {
+        "text": "puedes ignorar este mensaje y tu contraseña seguirá siendo la ",
+        "box_px": [
+          46.5,
+          373.621,
+          421.92626953125,
+          22.5
+        ],
+        "blitz_ink_width": 417,
+        "reference_ink_width": 395,
+        "blitz_ink_height": 14,
+        "reference_ink_height": 14
+      },
+      {
+        "text": "misma.",
+        "box_px": [
+          46.5,
+          395.621,
+          48.33251953125,
+          22.5
+        ],
+        "blitz_ink_width": 45,
+        "reference_ink_width": 48,
+        "blitz_ink_height": 11,
+        "reference_ink_height": 23
+      },
+      {
+        "text": "Mailrail · Ejemplo sintético · Calle Falsa 123 · ",
+        "box_px": [
+          46.5,
+          457.837,
+          244.083984375,
+          18.0
+        ],
+        "blitz_ink_width": 238,
+        "reference_ink_width": null,
+        "blitz_ink_height": 12,
+        "reference_ink_height": null
+      },
+      {
+        "text": "Privacidad",
+        "box_px": [
+          290.584,
+          457.837,
+          56.02734375,
+          18.0
+        ],
+        "blitz_ink_width": 55,
+        "reference_ink_width": null,
+        "blitz_ink_height": 10,
+        "reference_ink_height": null
+      }
+    ]
+  },
+  "tool": "mailrail-renderer-poc 0.1.0 compare (in-crate metrics: exact RGBA difference, SSIM over 8x8 luma windows, luma-threshold ink profiles)",
+  "acceptance": "no single number decides acceptance: SSIM and the pixel counts are inputs, and the layout, region and run-ink measurements decide what the difference is made of"
+}

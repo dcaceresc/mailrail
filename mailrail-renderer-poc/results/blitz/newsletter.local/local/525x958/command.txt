@@ -1,0 +1,8 @@
+# Chromium reference command line, exactly as executed
+/usr/bin/chromium --headless=new --disable-gpu --force-device-scale-factor=1 --hide-scrollbars --window-size=525,958 --user-data-dir=/tmp/gpHzUpCP/mailrail-renderer-poc-142606-compare-newsletter.local-local/profile "--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1" --disable-background-networking --disable-component-update --disable-default-apps --disable-sync --disable-extensions --disable-features=Translate,MediaRouter --no-first-run --no-default-browser-check --metrics-recording-only --safebrowsing-disable-auto-update --run-all-compositor-stages-before-draw --screenshot=/tmp/gpHzUpCP/mailrail-renderer-poc-142606-compare-newsletter.local-local/work/reference.png http://127.0.0.1:44167/document.html
+
+# exit code
+0
+
+# duration
+404.0 ms

@@ -38,6 +38,13 @@ impl Mail {
             .find(|part| part.content_type == "text/html")
     }
 
+    /// The first `text/plain` leaf, when the message has no `text/html` one.
+    pub fn text(&self) -> Option<&MimePart> {
+        self.parts
+            .iter()
+            .find(|part| part.content_type == "text/plain")
+    }
+
     /// Every leaf whose media type starts with `image/`.
     pub fn images(&self) -> impl Iterator<Item = &MimePart> {
         self.parts

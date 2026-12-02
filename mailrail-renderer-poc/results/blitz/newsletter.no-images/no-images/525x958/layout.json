@@ -1,0 +1,298 @@
+{
+  "engine": "blitz",
+  "fixture": "fixtures/variants/newsletter.no-images.html",
+  "fixture_kind": "html",
+  "viewport": {
+    "width": 525,
+    "height": 958
+  },
+  "scroll": {
+    "requested": 0.0,
+    "applied": 0.0
+  },
+  "document": {
+    "width": 525,
+    "height": 774
+  },
+  "text_runs": [
+    {
+      "text": "Get this responsive email template",
+      "x": 64.43,
+      "y": 67.273,
+      "width": 396.140625,
+      "height": 31.19999885559082,
+      "font_size": 24.0,
+      "color": "#000000",
+      "href": null,
+      "in_viewport": true
+    },
+    {
+      "text": "Available on GitHub and CodePen",
+      "x": 125.571,
+      "y": 103.905,
+      "width": 273.8583984375,
+      "height": 27.0,
+      "font_size": 18.0,
+      "color": "#000000",
+      "href": null,
+      "in_viewport": true
+    },
+    {
+      "text": "More than 50% of total email opens occurred on a mobile ",
+      "x": 47.045,
+      "y": 179.81,
+      "width": 435.63330078125,
+      "height": 27.200000762939453,
+      "font_size": 17.0,
+      "color": "#000000",
+      "href": null,
+      "in_viewport": true
+    },
+    {
+      "text": "device — a mobile-friendly design is a must for email ",
+      "x": 63.613,
+      "y": 206.81,
+      "width": 402.49658203125,
+      "height": 27.200000762939453,
+      "font_size": 17.0,
+      "color": "#000000",
+      "href": null,
+      "in_viewport": true
+    },
+    {
+      "text": "campaigns.",
+      "x": 219.033,
+      "y": 233.81,
+      "width": 86.93408203125,
+      "height": 27.200000762939453,
+      "font_size": 17.0,
+      "color": "#000000",
+      "href": null,
+      "in_viewport": true
+    },
+    {
+      "text": "Get the template",
+      "x": 199.659,
+      "y": 294.41,
+      "width": 125.68212890625,
+      "height": 20.400001525878906,
+      "font_size": 17.0,
+      "color": "#ffffff",
+      "href": "https://github.com/konsav/email-templates/",
+      "in_viewport": true
+    },
+    {
+      "text": "Highly compatible",
+      "x": 53.813,
+      "y": 386.81,
+      "width": 146.4091796875,
+      "height": 27.200000762939453,
+      "font_size": 17.0,
+      "color": "#333333",
+      "href": null,
+      "in_viewport": true
+    },
+    {
+      "text": "Tested on the most popular email clients for web, desktop ",
+      "x": 53.813,
+      "y": 413.81,
+      "width": 437.50927734375,
+      "height": 27.200000762939453,
+      "font_size": 17.0,
+      "color": "#000000",
+      "href": null,
+      "in_viewport": true
+    },
+    {
+      "text": "and mobile. Checklist included.",
+      "x": 53.813,
+      "y": 440.81,
+      "width": 234.34765625,
+      "height": 27.200000762939453,
+      "font_size": 17.0,
+      "color": "#000000",
+      "href": null,
+      "in_viewport": true
+    },
+    {
+      "text": "Designer friendly",
+      "x": 53.813,
+      "y": 493.41,
+      "width": 138.8720703125,
+      "height": 27.200000762939453,
+      "font_size": 17.0,
+      "color": "#333333",
+      "href": null,
+      "in_viewport": true
+    },
+    {
+      "text": "Sketch app resource file and a bunch of social media ",
+      "x": 53.813,
+      "y": 520.41,
+      "width": 403.517578125,
+      "height": 27.200000762939453,
+      "font_size": 17.0,
+      "color": "#000000",
+      "href": null,
+      "in_viewport": true
+    },
+    {
+      "text": "icons are also included in GitHub repository.",
+      "x": 53.813,
+      "y": 547.41,
+      "width": 331.3505859375,
+      "height": 27.200000762939453,
+      "font_size": 17.0,
+      "color": "#000000",
+      "href": null,
+      "in_viewport": true
+    },
+    {
+      "text": "Have a question? ",
+      "x": 107.4,
+      "y": 621.01,
+      "width": 137.03759765625,
+      "height": 27.200000762939453,
+      "font_size": 17.0,
+      "color": "#000000",
+      "href": null,
+      "in_viewport": true
+    },
+    {
+      "text": "support@ourteam.com",
+      "x": 244.438,
+      "y": 621.01,
+      "width": 173.16259765625,
+      "height": 27.200000762939453,
+      "font_size": 17.0,
+      "color": "#127db3",
+      "href": "mailto:support@ourteam.com",
+      "in_viewport": true
+    },
+    {
+      "text": "This email template was sent to you becouse we want to make the world ",
+      "x": 54.037,
+      "y": 716.831,
+      "width": 420.53857421875,
+      "height": 19.5,
+      "font_size": 13.0,
+      "color": "#999999",
+      "href": null,
+      "in_viewport": true
+    },
+    {
+      "text": "a better place. You could change your ",
+      "x": 66.656,
+      "y": 736.831,
+      "width": 221.1650390625,
+      "height": 19.5,
+      "font_size": 13.0,
+      "color": "#999999",
+      "href": null,
+      "in_viewport": true
+    },
+    {
+      "text": "subscription settings",
+      "x": 287.821,
+      "y": 736.831,
+      "width": 117.78076171875,
+      "height": 19.5,
+      "font_size": 13.0,
+      "color": "#999999",
+      "href": "https://github.com/konsav/email-templates/",
+      "in_viewport": true
+    },
+    {
+      "text": " anytime.",
+      "x": 405.602,
+      "y": 736.831,
+      "width": 52.74267578125,
+      "height": 19.5,
+      "font_size": 13.0,
+      "color": "#999999",
+      "href": null,
+      "in_viewport": true
+    }
+  ],
+  "links": [
+    {
+      "href": "https://github.com/konsav/email-templates/",
+      "x": 199.659,
+      "y": 294.41,
+      "width": 125.68212890625,
+      "height": 20.400001525878906,
+      "source": "derived-from-text-runs-and-images",
+      "in_viewport": true
+    },
+    {
+      "href": "mailto:support@ourteam.com",
+      "x": 244.438,
+      "y": 621.01,
+      "width": 173.16259765625,
+      "height": 27.200000762939453,
+      "source": "derived-from-text-runs-and-images",
+      "in_viewport": true
+    },
+    {
+      "href": "https://github.com/konsav/email-templates/",
+      "x": 287.821,
+      "y": 736.831,
+      "width": 117.78076171875,
+      "height": 19.5,
+      "source": "derived-from-text-runs-and-images",
+      "in_viewport": true
+    }
+  ],
+  "images": [],
+  "network": {
+    "requests": [],
+    "bytes_delivered": 0,
+    "deliveries": [],
+    "local_bytes_delivered": 0,
+    "failures": [],
+    "resource_map": null,
+    "provider": "mailrail-renderer-poc LocalNetProvider (fixture-local bytes only, no network)"
+  },
+  "script": {
+    "enabled": false,
+    "parser_scripting": false
+  },
+  "blocked_images": {
+    "policy": "none",
+    "markers": 0,
+    "hidden": 0,
+    "details": []
+  },
+  "field_sources": [
+    {
+      "field": "text_runs[].x/y/width/height",
+      "available": true,
+      "source": "parley glyph run offset/advance plus line metrics",
+      "reason": "taffy stores text boxes per inline root, so per-run boxes come from parley."
+    },
+    {
+      "field": "text_runs[].font_size",
+      "available": true,
+      "source": "computed style font-size of the run's element",
+      "reason": "parley's Style carries no font size; the brush id names the element."
+    },
+    {
+      "field": "text_runs[].color",
+      "available": true,
+      "source": "computed style color of the run's element",
+      "reason": "null only when the element has no computed style."
+    },
+    {
+      "field": "links[].x/y/width/height",
+      "available": false,
+      "source": "union of the text runs and image boxes of the anchor",
+      "reason": "Blitz keeps final_layout for block-level boxes only; an inline <a> reports a zero-size box, so no link box exists to read."
+    },
+    {
+      "field": "images[].available",
+      "available": true,
+      "source": "Blitz ImageData plus the fixture's own bytes",
+      "reason": "true only when the fixture carried the bytes; remote images stay blocked and report blocked_reason."
+    }
+  ]
+}

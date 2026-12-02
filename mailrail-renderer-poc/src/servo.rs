@@ -531,7 +531,7 @@ fn tail_note(stderr: &str) -> String {
     }
 }
 
-fn tail(text: &str) -> String {
+pub(crate) fn tail(text: &str) -> String {
     const LIMIT: usize = 800;
     let trimmed = text.trim();
     if trimmed.len() <= LIMIT {
@@ -626,7 +626,7 @@ fn spawn(
     })
 }
 
-fn read_captured(path: &Path) -> String {
+pub(crate) fn read_captured(path: &Path) -> String {
     let mut text = String::new();
     if let Ok(mut file) = std::fs::File::open(path) {
         let mut bytes = Vec::new();
@@ -639,7 +639,7 @@ fn read_captured(path: &Path) -> String {
 
 /// Kill `root` and every descendant: children first, so nothing is reparented
 /// away before it is killed.
-fn kill_tree(root: u32, child: &mut std::process::Child) {
+pub(crate) fn kill_tree(root: u32, child: &mut std::process::Child) {
     let mut descendants = descendants_of(root);
     descendants.reverse();
     for pid in descendants {

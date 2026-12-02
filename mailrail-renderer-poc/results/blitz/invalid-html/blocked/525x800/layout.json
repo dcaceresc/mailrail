@@ -1,0 +1,269 @@
+{
+  "engine": "blitz",
+  "fixture": "fixtures/invalid-html.html",
+  "fixture_kind": "html",
+  "viewport": {
+    "width": 525,
+    "height": 800
+  },
+  "scroll": {
+    "requested": 0.0,
+    "applied": 0.0
+  },
+  "document": {
+    "width": 525,
+    "height": 441
+  },
+  "text_runs": [
+    {
+      "text": "Recuperación de HTML ",
+      "x": 21.0,
+      "y": 43.471,
+      "width": 363.921875,
+      "height": 38.400001525878906,
+      "font_size": 32.0,
+      "color": "#23292f",
+      "href": null,
+      "in_viewport": true
+    },
+    {
+      "text": "inválido",
+      "x": 21.0,
+      "y": 81.471,
+      "width": 120.90625,
+      "height": 38.400001525878906,
+      "font_size": 32.0,
+      "color": "#23292f",
+      "href": null,
+      "in_viewport": true
+    },
+    {
+      "text": "Primer párrafo sin cerrar",
+      "x": 21.0,
+      "y": 141.196,
+      "width": 173.375,
+      "height": 19.200000762939453,
+      "font_size": 16.0,
+      "color": "#23292f",
+      "href": null,
+      "in_viewport": true
+    },
+    {
+      "text": "Segundo párrafo anidado dentro del anterior ",
+      "x": 21.0,
+      "y": 176.396,
+      "width": 319.34375,
+      "height": 19.200000762939453,
+      "font_size": 16.0,
+      "color": "#23292f",
+      "href": null,
+      "in_viewport": true
+    },
+    {
+      "text": "Un span que tampoco ",
+      "x": 340.344,
+      "y": 176.396,
+      "width": 160.9921875,
+      "height": 19.200000762939453,
+      "font_size": 16.0,
+      "color": "#23292f",
+      "href": null,
+      "in_viewport": true
+    },
+    {
+      "text": "cierra ",
+      "x": 21.0,
+      "y": 195.396,
+      "width": 44.453125,
+      "height": 19.200000762939453,
+      "font_size": 16.0,
+      "color": "#23292f",
+      "href": null,
+      "in_viewport": true
+    },
+    {
+      "text": "Texto en negrita ",
+      "x": 65.453,
+      "y": 195.396,
+      "width": 126.8359375,
+      "height": 19.200000762939453,
+      "font_size": 16.0,
+      "color": "#23292f",
+      "href": null,
+      "in_viewport": true
+    },
+    {
+      "text": "con cursiva sin cerrar",
+      "x": 192.289,
+      "y": 195.396,
+      "width": 166.3125,
+      "height": 19.200000762939453,
+      "font_size": 16.0,
+      "color": "#23292f",
+      "href": null,
+      "in_viewport": true
+    },
+    {
+      "text": "Celda con atributo sin comillas",
+      "x": 22.0,
+      "y": 269.796,
+      "width": 236.4921875,
+      "height": 19.200000762939453,
+      "font_size": 16.0,
+      "color": "#23292f",
+      "href": null,
+      "in_viewport": true
+    },
+    {
+      "text": "Dos",
+      "x": 22.0,
+      "y": 290.996,
+      "width": 30.2265625,
+      "height": 19.200000762939453,
+      "font_size": 16.0,
+      "color": "#23292f",
+      "href": null,
+      "in_viewport": true
+    },
+    {
+      "text": "Tres",
+      "x": 275.0,
+      "y": 290.996,
+      "width": 33.5078125,
+      "height": 19.200000762939453,
+      "font_size": 16.0,
+      "color": "#23292f",
+      "href": null,
+      "in_viewport": true
+    },
+    {
+      "text": "Un párrafo con ",
+      "x": 21.0,
+      "y": 327.196,
+      "width": 118.234375,
+      "height": 19.200000762939453,
+      "font_size": 16.0,
+      "color": "#23292f",
+      "href": null,
+      "in_viewport": true
+    },
+    {
+      "text": "un enlace",
+      "x": 139.234,
+      "y": 327.196,
+      "width": 73.8046875,
+      "height": 19.200000762939453,
+      "font_size": 16.0,
+      "color": "#0000ee",
+      "href": "https://example.invalid/destino",
+      "in_viewport": true
+    },
+    {
+      "text": " y un cierre sobrante",
+      "x": 213.039,
+      "y": 327.196,
+      "width": 157.390625,
+      "height": 19.200000762939453,
+      "font_size": 16.0,
+      "color": "#23292f",
+      "href": null,
+      "in_viewport": true
+    },
+    {
+      "text": "Elemento desconocido: ",
+      "x": 21.0,
+      "y": 362.396,
+      "width": 184.9140625,
+      "height": 19.200000762939453,
+      "font_size": 16.0,
+      "color": "#23292f",
+      "href": null,
+      "in_viewport": true
+    },
+    {
+      "text": "contenido",
+      "x": 205.914,
+      "y": 362.396,
+      "width": 76.4375,
+      "height": 19.200000762939453,
+      "font_size": 16.0,
+      "color": "#23292f",
+      "href": null,
+      "in_viewport": true
+    },
+    {
+      "text": "Un div que no cierra antes del final del cuerpo.",
+      "x": 21.0,
+      "y": 397.596,
+      "width": 354.75,
+      "height": 19.200000762939453,
+      "font_size": 16.0,
+      "color": "#1b6feb",
+      "href": null,
+      "in_viewport": true
+    }
+  ],
+  "links": [
+    {
+      "href": "https://example.invalid/destino",
+      "x": 139.234,
+      "y": 327.196,
+      "width": 73.8046875,
+      "height": 19.200000762939453,
+      "source": "derived-from-text-runs-and-images",
+      "in_viewport": true
+    }
+  ],
+  "images": [],
+  "network": {
+    "requests": [],
+    "bytes_delivered": 0,
+    "deliveries": [],
+    "local_bytes_delivered": 0,
+    "failures": [],
+    "resource_map": null,
+    "provider": "mailrail-renderer-poc LocalNetProvider (fixture-local bytes only, no network)"
+  },
+  "script": {
+    "enabled": false,
+    "parser_scripting": false
+  },
+  "blocked_images": {
+    "policy": "none",
+    "markers": 0,
+    "hidden": 0,
+    "details": []
+  },
+  "field_sources": [
+    {
+      "field": "text_runs[].x/y/width/height",
+      "available": true,
+      "source": "parley glyph run offset/advance plus line metrics",
+      "reason": "taffy stores text boxes per inline root, so per-run boxes come from parley."
+    },
+    {
+      "field": "text_runs[].font_size",
+      "available": true,
+      "source": "computed style font-size of the run's element",
+      "reason": "parley's Style carries no font size; the brush id names the element."
+    },
+    {
+      "field": "text_runs[].color",
+      "available": true,
+      "source": "computed style color of the run's element",
+      "reason": "null only when the element has no computed style."
+    },
+    {
+      "field": "links[].x/y/width/height",
+      "available": false,
+      "source": "union of the text runs and image boxes of the anchor",
+      "reason": "Blitz keeps final_layout for block-level boxes only; an inline <a> reports a zero-size box, so no link box exists to read."
+    },
+    {
+      "field": "images[].available",
+      "available": true,
+      "source": "Blitz ImageData plus the fixture's own bytes",
+      "reason": "true only when the fixture carried the bytes; remote images stay blocked and report blocked_reason."
+    }
+  ]
+}

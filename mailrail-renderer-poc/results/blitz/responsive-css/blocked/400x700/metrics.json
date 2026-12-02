@@ -1,0 +1,194 @@
+{
+  "engine_note": "the same measurements are written in both engine directories",
+  "render_engine": "blitz",
+  "reference_engine": "Chromium 158.0.8127.88 Omarchy",
+  "composite": {
+    "background": "white",
+    "note": "both rasters are composited over opaque white before any measurement: Blitz leaves the canvas transparent where the document declares no background, Chromium paints it white, and a reader sees the composite",
+    "transparent_pixels_blitz": 0,
+    "transparent_pixels_reference": 0
+  },
+  "pixel": {
+    "different": 160754,
+    "total": 280000,
+    "fraction": 0.5741214285714286,
+    "beyond_noise": 156925,
+    "bounds": [
+      0,
+      0,
+      399,
+      641
+    ]
+  },
+  "ssim": 0.653819827249118,
+  "ink": {
+    "rows": -0.11205884927119225,
+    "columns": 0.8633299552475714,
+    "best_row_shift": 13,
+    "rows_at_best_shift": 0.045926836726219146,
+    "best_column_shift": 0,
+    "columns_at_best_shift": 0.8633299552475714,
+    "threshold": 160.0,
+    "ink_blitz": 7675.0,
+    "ink_reference": 14154.0
+  },
+  "images": [
+    {
+      "src": "https://cdn.example.invalid/landing/hero.jpg",
+      "box_px": [
+        0.0,
+        0.0,
+        400.0,
+        0.0
+      ],
+      "available_to_blitz": false,
+      "blocked_reason": "remote-blocked",
+      "blitz_mean_rgb": null,
+      "reference_mean_rgb": null,
+      "mean_absolute_difference": null,
+      "reference_ink": null
+    }
+  ],
+  "text_run_ink": {
+    "runs": 9,
+    "runs_with_reference_ink": 4,
+    "fraction": 0.4444444444444444,
+    "mean_ink_blitz": 0.13689629791950517,
+    "mean_ink_reference": 0.0737984242714053,
+    "mean_ink_difference": 0.06309787364809986,
+    "widest_run": {
+      "text": "ventana. Los dos medios anteriores declaran reglas ",
+      "box_px": [
+        25.0,
+        102.171,
+        348.53759765625,
+        23.25
+      ],
+      "blitz_ink_width": 344,
+      "reference_ink_width": null,
+      "blitz_ink_height": 14,
+      "reference_ink_height": null
+    },
+    "extents": [
+      {
+        "text": "Un boletín que se adapta al ancho",
+        "box_px": [
+          25.0,
+          20.8,
+          307.21923828125,
+          23.75
+        ],
+        "blitz_ink_width": 305,
+        "reference_ink_width": null,
+        "blitz_ink_height": 18,
+        "reference_ink_height": null
+      },
+      {
+        "text": "El ancho de la tabla, el tamaño del titular y la ",
+        "box_px": [
+          25.0,
+          55.171,
+          302.6806640625,
+          23.25
+        ],
+        "blitz_ink_width": 298,
+        "reference_ink_width": null,
+        "blitz_ink_height": 14,
+        "reference_ink_height": null
+      },
+      {
+        "text": "disposición de las columnas cambian con la ",
+        "box_px": [
+          25.0,
+          78.171,
+          295.99365234375,
+          23.25
+        ],
+        "blitz_ink_width": 291,
+        "reference_ink_width": null,
+        "blitz_ink_height": 14,
+        "reference_ink_height": null
+      },
+      {
+        "text": "ventana. Los dos medios anteriores declaran reglas ",
+        "box_px": [
+          25.0,
+          102.171,
+          348.53759765625,
+          23.25
+        ],
+        "blitz_ink_width": 344,
+        "reference_ink_width": null,
+        "blitz_ink_height": 14,
+        "reference_ink_height": null
+      },
+      {
+        "text": "distintas para 480 px y para 700 px.",
+        "box_px": [
+          25.0,
+          125.171,
+          237.64892578125,
+          23.25
+        ],
+        "blitz_ink_width": 235,
+        "reference_ink_width": null,
+        "blitz_ink_height": 14,
+        "reference_ink_height": null
+      },
+      {
+        "text": "CSS responsive",
+        "box_px": [
+          37.0,
+          162.381,
+          93.208984375,
+          15.600000381469727
+        ],
+        "blitz_ink_width": 92,
+        "reference_ink_width": 94,
+        "blitz_ink_height": 13,
+        "reference_ink_height": 13
+      },
+      {
+        "text": "Un enlace de varias palabras para ver el corte: ",
+        "box_px": [
+          25.0,
+          227.771,
+          315.16845703125,
+          23.25
+        ],
+        "blitz_ink_width": 309,
+        "reference_ink_width": 316,
+        "blitz_ink_height": 14,
+        "reference_ink_height": 25
+      },
+      {
+        "text": "documentación del diseño adaptable",
+        "box_px": [
+          25.0,
+          250.771,
+          244.3505859375,
+          23.25
+        ],
+        "blitz_ink_width": 245,
+        "reference_ink_width": 244,
+        "blitz_ink_height": 14,
+        "reference_ink_height": 25
+      },
+      {
+        "text": ".",
+        "box_px": [
+          269.351,
+          250.771,
+          4.16748046875,
+          23.25
+        ],
+        "blitz_ink_width": 3,
+        "reference_ink_width": 5,
+        "blitz_ink_height": 4,
+        "reference_ink_height": 4
+      }
+    ]
+  },
+  "tool": "mailrail-renderer-poc 0.1.0 compare (in-crate metrics: exact RGBA difference, SSIM over 8x8 luma windows, luma-threshold ink profiles)",
+  "acceptance": "no single number decides acceptance: SSIM and the pixel counts are inputs, and the layout, region and run-ink measurements decide what the difference is made of"
+}

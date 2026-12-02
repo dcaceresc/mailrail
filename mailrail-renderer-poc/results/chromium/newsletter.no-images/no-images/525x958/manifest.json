@@ -1,0 +1,61 @@
+{
+  "engine": "chromium",
+  "engine_version": "Chromium 158.0.8127.88 Omarchy (chromium of /usr/bin/chromium)",
+  "commit": "ca210814a89598a6d424ccada82fb4c5c9f3db67",
+  "fixture": "fixtures/variants/newsletter.no-images.html",
+  "fixture_sha256": "0416fb246d7bf8ddbef62062f83cd9360350a7a3216f9f980f640c9909507c07",
+  "document_sha256": "0416fb246d7bf8ddbef62062f83cd9360350a7a3216f9f980f640c9909507c07",
+  "render_sha256": "8b67d4e4513c01a69d268f33baaae169a78f8ac736a1d8d93ef7694ca55ec841",
+  "reference_sha256": "729afdb259cd181937b7765ddb3931ac591926370971a978c97cc5572ee4cf66",
+  "diff_sha256": "848406d2de65b063f4237c389bc34d992b0fad9bded01e32b72cf9bf9541c980",
+  "config": "no-images",
+  "config_policy": "the document has no <img> elements, so the image policy cannot influence either side",
+  "config_limitation": "none beyond the engines themselves: this is the closest pair of conditions the two engines can be given",
+  "viewport": {
+    "width": 525,
+    "height": 958
+  },
+  "offset_y": 0.0,
+  "os": "Omarchy (Linux 7.2.15-4-omarchy, x86_64)",
+  "hardware": "12th Gen Intel(R) Core(TM) i5-1235U, 12 threads, 31.0 GB RAM",
+  "command": "/usr/bin/chromium --headless=new --disable-gpu --force-device-scale-factor=1 --hide-scrollbars --window-size=525,958 --user-data-dir=/tmp/gpHzUpCP/gaw8y859/mailrail-renderer-poc-140378-compare-newsletter.no-images-no-images/profile \"--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1\" --disable-background-networking --disable-component-update --disable-default-apps --disable-sync --disable-extensions --disable-features=Translate,MediaRouter --no-first-run --no-default-browser-check --metrics-recording-only --safebrowsing-disable-auto-update --run-all-compositor-stages-before-draw --screenshot=/tmp/gpHzUpCP/gaw8y859/mailrail-renderer-poc-140378-compare-newsletter.no-images-no-images/work/reference.png http://127.0.0.1:44221/document.html",
+  "blitz_command": "render-poc render --blocked-images=none --resources=none fixtures/variants/newsletter.no-images.html 525x958 (in-process; no HTTP)",
+  "server_origin": "http://127.0.0.1:44221",
+  "resources": null,
+  "measured": {
+    "pixel_different": 30503,
+    "pixel_total": 502950,
+    "pixel_fraction": 0.06064817576299831,
+    "pixel_beyond_noise": 26216,
+    "ssim": 0.9391240586243634,
+    "ink_rows": 0.9894002551544551,
+    "ink_columns": 0.9593071297188654,
+    "ink_threshold": 160.0,
+    "images_available": 0,
+    "images_total": 0,
+    "markers_drawn": 0,
+    "text_runs": 18,
+    "document_height": 774,
+    "reference_render_ms": 333.287246,
+    "transparent_pixels_blitz": 0,
+    "transparent_pixels_reference": 0
+  },
+  "limitations": [
+    "none beyond the engines themselves: this is the closest pair of conditions the two engines can be given",
+    "Chromium cannot resolve `cid:` references, so a message that embeds its images is not an equal-policy pair for those images",
+    "Blitz exports layout geometry and Chromium does not: the reference side of a layout comparison is its raster, measured through ink profiles and per-run ink presence, not an exported box",
+    "glyph antialiasing differs between the two engines on every glyph, so the global pixel difference and SSIM are dominated by text rendering",
+    "ink is a luma threshold of 160 on both rasters; an area darker than that counts as ink on both sides"
+  ],
+  "evidence": [
+    "document.html",
+    "render.png",
+    "reference.png",
+    "diff.png",
+    "layout.json",
+    "metrics.json",
+    "capabilities.json",
+    "manifest.json",
+    "command.txt"
+  ]
+}

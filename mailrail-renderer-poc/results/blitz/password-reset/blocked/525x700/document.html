@@ -1,0 +1,64 @@
+<!doctype html>
+<!-- SYNTHETIC FIXTURE: written for the Mailrail renderer proof of concept, not a
+     real vendor email. It exercises a password-reset message: a table layout,
+     a verification code with letter spacing, a button, a remote logo that stays
+     blocked, and a footer with legal text. -->
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Restablecer la contraseña de la cuenta</title>
+<style>
+  body { margin: 0; padding: 0; background: #eef1f5; }
+  .wrapper { width: 100%; border-collapse: collapse; }
+  .card { width: 480px; background: #ffffff; border-collapse: collapse; }
+  .title { font-family: Arial, Helvetica, sans-serif; font-size: 22px; line-height: 130%; color: #14202b; }
+  .body { font-family: Arial, Helvetica, sans-serif; font-size: 15px; line-height: 150%; color: #344451; }
+  .code { font-family: "Courier New", monospace; font-size: 28px; letter-spacing: 6px; color: #14202b; }
+  .button { display: inline-block; padding: 12px 24px; background: #1b6feb; color: #ffffff; font-family: Arial, Helvetica, sans-serif; font-size: 15px; text-decoration: none; border-radius: 4px; }
+  .footer { font-family: Arial, Helvetica, sans-serif; font-size: 12px; line-height: 150%; color: #7a8896; }
+</style>
+</head>
+<body>
+<table class="wrapper" width="100%" cellpadding="0" cellspacing="0" role="presentation">
+  <tr><td align="center" style="padding: 24px 0;">
+    <table class="card" width="480" cellpadding="0" cellspacing="0" role="presentation">
+      <tr>
+        <td align="center" style="padding: 24px 24px 8px 24px;">
+          <!-- Remote logo: blocked at render time, never fetched. -->
+          <img src="https://cdn.example.invalid/brand/logo.png" width="120" height="32" alt="Mailrail" style="display: block; border: 0;">
+        </td>
+      </tr>
+      <tr>
+        <td style="padding: 8px 24px 0 24px;">
+          <h1 class="title" style="margin: 0;">Restablecer la contraseña</h1>
+          <p class="body">Recibimos una solicitud para restablecer la contraseña de la cuenta. Introduce este código en la aplicación para continuar:</p>
+        </td>
+      </tr>
+      <tr>
+        <td align="center" style="padding: 16px 24px;">
+          <table cellpadding="0" cellspacing="0" role="presentation" style="border: 1px solid #d7dde5; border-radius: 6px;">
+            <tr><td class="code" style="padding: 12px 28px;">418 902</td></tr>
+          </table>
+        </td>
+      </tr>
+      <tr>
+        <td align="center" style="padding: 8px 24px 24px 24px;">
+          <a class="button" href="https://example.invalid/reset?token=SYNTHETIC">Elegir una contraseña nueva</a>
+        </td>
+      </tr>
+      <tr>
+        <td style="padding: 0 24px 24px 24px;">
+          <p class="body">El código caduca en 30 minutos. Si no solicitaste el cambio, puedes ignorar este mensaje y tu contraseña seguirá siendo la misma.</p>
+        </td>
+      </tr>
+      <tr>
+        <td class="footer" style="padding: 0 24px 28px 24px; border-top: 1px solid #e3e8ee;">
+          Mailrail · Ejemplo sintético · Calle Falsa 123 · <a href="https://example.invalid/privacy" style="color: #7a8896;">Privacidad</a>
+        </td>
+      </tr>
+    </table>
+  </td></tr>
+</table>
+</body>
+</html>

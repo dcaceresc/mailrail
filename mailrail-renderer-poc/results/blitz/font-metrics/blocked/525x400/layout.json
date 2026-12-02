@@ -1,0 +1,149 @@
+{
+  "engine": "blitz",
+  "fixture": "fixtures/font-metrics.html",
+  "fixture_kind": "html",
+  "viewport": {
+    "width": 525,
+    "height": 400
+  },
+  "scroll": {
+    "requested": 0.0,
+    "applied": 0.0
+  },
+  "document": {
+    "width": 525,
+    "height": 321
+  },
+  "text_runs": [
+    {
+      "text": "AVAVAVAVAWMW 0123 arial",
+      "x": 16.0,
+      "y": 13.652,
+      "width": 357.35546875,
+      "height": 36.39999771118164,
+      "font_size": 28.0,
+      "color": "#000000",
+      "href": null,
+      "in_viewport": true
+    },
+    {
+      "text": "AVAVAVAVAWMW 0123 helvetica",
+      "x": 16.0,
+      "y": 56.052,
+      "width": 414.955078125,
+      "height": 36.39999771118164,
+      "font_size": 28.0,
+      "color": "#000000",
+      "href": null,
+      "in_viewport": true
+    },
+    {
+      "text": "AVAVAVAVAWMW 0123 sans-serif",
+      "x": 16.0,
+      "y": 98.452,
+      "width": 425.810546875,
+      "height": 36.39999771118164,
+      "font_size": 28.0,
+      "color": "#000000",
+      "href": null,
+      "in_viewport": true
+    },
+    {
+      "text": "AVAVAVAVAWMW 0123 georgia",
+      "x": 16.0,
+      "y": 141.249,
+      "width": 381.568359375,
+      "height": 36.39999771118164,
+      "font_size": 28.0,
+      "color": "#000000",
+      "href": null,
+      "in_viewport": true
+    },
+    {
+      "text": "AVAVAVAVAWMW 0123 serif",
+      "x": 16.0,
+      "y": 183.649,
+      "width": 347.8671875,
+      "height": 36.39999771118164,
+      "font_size": 28.0,
+      "color": "#000000",
+      "href": null,
+      "in_viewport": true
+    },
+    {
+      "text": "AVAVAVAVAWMW 0123 monospace",
+      "x": 16.0,
+      "y": 223.44,
+      "width": 453.5998840332031,
+      "height": 36.39999771118164,
+      "font_size": 28.0,
+      "color": "#000000",
+      "href": null,
+      "in_viewport": true
+    },
+    {
+      "text": "AVAVAVAVAWMW 0123 arial bold",
+      "x": 16.0,
+      "y": 268.052,
+      "width": 436.1328125,
+      "height": 36.39999771118164,
+      "font_size": 28.0,
+      "color": "#000000",
+      "href": null,
+      "in_viewport": true
+    }
+  ],
+  "links": [],
+  "images": [],
+  "network": {
+    "requests": [],
+    "bytes_delivered": 0,
+    "deliveries": [],
+    "local_bytes_delivered": 0,
+    "failures": [],
+    "resource_map": null,
+    "provider": "mailrail-renderer-poc LocalNetProvider (fixture-local bytes only, no network)"
+  },
+  "script": {
+    "enabled": false,
+    "parser_scripting": false
+  },
+  "blocked_images": {
+    "policy": "none",
+    "markers": 0,
+    "hidden": 0,
+    "details": []
+  },
+  "field_sources": [
+    {
+      "field": "text_runs[].x/y/width/height",
+      "available": true,
+      "source": "parley glyph run offset/advance plus line metrics",
+      "reason": "taffy stores text boxes per inline root, so per-run boxes come from parley."
+    },
+    {
+      "field": "text_runs[].font_size",
+      "available": true,
+      "source": "computed style font-size of the run's element",
+      "reason": "parley's Style carries no font size; the brush id names the element."
+    },
+    {
+      "field": "text_runs[].color",
+      "available": true,
+      "source": "computed style color of the run's element",
+      "reason": "null only when the element has no computed style."
+    },
+    {
+      "field": "links[].x/y/width/height",
+      "available": false,
+      "source": "union of the text runs and image boxes of the anchor",
+      "reason": "Blitz keeps final_layout for block-level boxes only; an inline <a> reports a zero-size box, so no link box exists to read."
+    },
+    {
+      "field": "images[].available",
+      "available": true,
+      "source": "Blitz ImageData plus the fixture's own bytes",
+      "reason": "true only when the fixture carried the bytes; remote images stay blocked and report blocked_reason."
+    }
+  ]
+}

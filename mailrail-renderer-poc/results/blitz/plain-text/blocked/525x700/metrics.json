@@ -1,0 +1,282 @@
+{
+  "engine_note": "the same measurements are written in both engine directories",
+  "render_engine": "blitz",
+  "reference_engine": "Chromium 158.0.8127.88 Omarchy",
+  "composite": {
+    "background": "white",
+    "note": "both rasters are composited over opaque white before any measurement: Blitz leaves the canvas transparent where the document declares no background, Chromium paints it white, and a reader sees the composite",
+    "transparent_pixels_blitz": 123375,
+    "transparent_pixels_reference": 0
+  },
+  "pixel": {
+    "different": 19296,
+    "total": 367500,
+    "fraction": 0.05250612244897959,
+    "beyond_noise": 16001,
+    "bounds": [
+      16,
+      18,
+      490,
+      427
+    ]
+  },
+  "ssim": 0.9440528383134271,
+  "ink": {
+    "rows": 0.8630005885928324,
+    "columns": 0.9886887673905206,
+    "best_row_shift": 1,
+    "rows_at_best_shift": 0.8695130118176247,
+    "best_column_shift": 0,
+    "columns_at_best_shift": 0.9886887673905206,
+    "threshold": 160.0,
+    "ink_blitz": 10775.0,
+    "ink_reference": 9631.0
+  },
+  "images": [],
+  "text_run_ink": {
+    "runs": 17,
+    "runs_with_reference_ink": 17,
+    "fraction": 1.0,
+    "mean_ink_blitz": 0.12268013541483096,
+    "mean_ink_reference": 0.11045533387002116,
+    "mean_ink_difference": 0.012224801544809802,
+    "widest_run": {
+      "text": "SYNTHETIC FIXTURE: written for the Mailrail renderer proof of ",
+      "box_px": [
+        16.0,
+        15.74,
+        483.5997009277344,
+        18.850000381469727
+      ],
+      "blitz_ink_width": 474,
+      "reference_ink_width": 474,
+      "blitz_ink_height": 14,
+      "reference_ink_height": 11
+    },
+    "extents": [
+      {
+        "text": "SYNTHETIC FIXTURE: written for the Mailrail renderer proof of ",
+        "box_px": [
+          16.0,
+          15.74,
+          483.5997009277344,
+          18.850000381469727
+        ],
+        "blitz_ink_width": 474,
+        "reference_ink_width": 474,
+        "blitz_ink_height": 14,
+        "reference_ink_height": 11
+      },
+      {
+        "text": "concept, not a",
+        "box_px": [
+          16.0,
+          34.74,
+          109.20001220703125,
+          18.850000381469727
+        ],
+        "blitz_ink_width": 107,
+        "reference_ink_width": 107,
+        "blitz_ink_height": 13,
+        "reference_ink_height": 11
+      },
+      {
+        "text": "real vendor message.",
+        "box_px": [
+          16.0,
+          53.74,
+          156.00003051757812,
+          18.850000381469727
+        ],
+        "blitz_ink_width": 152,
+        "reference_ink_width": 152,
+        "blitz_ink_height": 13,
+        "reference_ink_height": 11
+      },
+      {
+        "text": "Este mensaje no tiene parte text/html: es un correo de solo ",
+        "box_px": [
+          16.0,
+          90.74,
+          467.9997253417969,
+          18.850000381469727
+        ],
+        "blitz_ink_width": 458,
+        "reference_ink_width": 458,
+        "blitz_ink_height": 15,
+        "reference_ink_height": 13
+      },
+      {
+        "text": "texto.",
+        "box_px": [
+          16.0,
+          109.74,
+          46.79999923706055,
+          18.850000381469727
+        ],
+        "blitz_ink_width": 43,
+        "reference_ink_width": 43,
+        "blitz_ink_height": 10,
+        "reference_ink_height": 9
+      },
+      {
+        "text": "El visor debe representarlo sin inventar maquetación, ",
+        "box_px": [
+          16.0,
+          147.74,
+          421.1997985839844,
+          18.850000381469727
+        ],
+        "blitz_ink_width": 409,
+        "reference_ink_width": 409,
+        "blitz_ink_height": 14,
+        "reference_ink_height": 12
+      },
+      {
+        "text": "conservando los saltos",
+        "box_px": [
+          16.0,
+          166.74,
+          171.60003662109375,
+          18.850000381469727
+        ],
+        "blitz_ink_width": 169,
+        "reference_ink_width": 169,
+        "blitz_ink_height": 10,
+        "reference_ink_height": 9
+      },
+      {
+        "text": "de línea y sin convertir nada en HTML activo. Una línea muy ",
+        "box_px": [
+          16.0,
+          185.74,
+          467.9997253417969,
+          18.850000381469727
+        ],
+        "blitz_ink_width": 458,
+        "reference_ink_width": 458,
+        "blitz_ink_height": 14,
+        "reference_ink_height": 12
+      },
+      {
+        "text": "larga como esta sirve",
+        "box_px": [
+          16.0,
+          204.74,
+          163.80003356933594,
+          18.850000381469727
+        ],
+        "blitz_ink_width": 163,
+        "reference_ink_width": 163,
+        "blitz_ink_height": 14,
+        "reference_ink_height": 11
+      },
+      {
+        "text": "para comprobar que el texto se ajusta al ancho del lienzo.",
+        "box_px": [
+          16.0,
+          222.74,
+          452.3997497558594,
+          18.850000381469727
+        ],
+        "blitz_ink_width": 448,
+        "reference_ink_width": 448,
+        "blitz_ink_height": 14,
+        "reference_ink_height": 11
+      },
+      {
+        "text": "  - una lista con sangría",
+        "box_px": [
+          16.0,
+          260.74,
+          195.0000457763672,
+          18.850000381469727
+        ],
+        "blitz_ink_width": 177,
+        "reference_ink_width": 177,
+        "blitz_ink_height": 14,
+        "reference_ink_height": 12
+      },
+      {
+        "text": "  - un segundo elemento",
+        "box_px": [
+          16.0,
+          279.74,
+          179.40003967285156,
+          18.850000381469727
+        ],
+        "blitz_ink_width": 161,
+        "reference_ink_width": 161,
+        "blitz_ink_height": 13,
+        "reference_ink_height": 11
+      },
+      {
+        "text": "  - y un tercero con acentos: acción, señal, niño",
+        "box_px": [
+          16.0,
+          298.74,
+          382.1998596191406,
+          18.850000381469727
+        ],
+        "blitz_ink_width": 364,
+        "reference_ink_width": 364,
+        "blitz_ink_height": 14,
+        "reference_ink_height": 12
+      },
+      {
+        "text": "Un enlace escrito tal cual: https://example.invalid/reset?",
+        "box_px": [
+          16.0,
+          335.74,
+          452.3997497558594,
+          18.850000381469727
+        ],
+        "blitz_ink_width": 450,
+        "reference_ink_width": 450,
+        "blitz_ink_height": 15,
+        "reference_ink_height": 13
+      },
+      {
+        "text": "token=SYNTHETIC",
+        "box_px": [
+          16.0,
+          354.74,
+          117.00001525878906,
+          18.850000381469727
+        ],
+        "blitz_ink_width": 115,
+        "reference_ink_width": 115,
+        "blitz_ink_height": 10,
+        "reference_ink_height": 9
+      },
+      {
+        "text": "Saludos,",
+        "box_px": [
+          16.0,
+          392.74,
+          62.39999771118164,
+          18.850000381469727
+        ],
+        "blitz_ink_width": 58,
+        "reference_ink_width": 58,
+        "blitz_ink_height": 13,
+        "reference_ink_height": 11
+      },
+      {
+        "text": "El equipo de ejemplo",
+        "box_px": [
+          16.0,
+          411.74,
+          156.00003051757812,
+          18.850000381469727
+        ],
+        "blitz_ink_width": 154,
+        "reference_ink_width": 154,
+        "blitz_ink_height": 14,
+        "reference_ink_height": 11
+      }
+    ]
+  },
+  "tool": "mailrail-renderer-poc 0.1.0 compare (in-crate metrics: exact RGBA difference, SSIM over 8x8 luma windows, luma-threshold ink profiles)",
+  "acceptance": "no single number decides acceptance: SSIM and the pixel counts are inputs, and the layout, region and run-ink measurements decide what the difference is made of"
+}

@@ -1,0 +1,58 @@
+<!doctype html>
+<!-- SYNTHETIC FIXTURE: written for the Mailrail renderer proof of concept, not a
+     real vendor email. It exercises responsive CSS: media queries, max-width,
+     percentage widths, a fluid image, and a two-column block that must stack
+     when the viewport is narrow. The same file is rendered at two viewports, so
+     the pair shows how each engine treats the queries. -->
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Diseño responsive</title>
+<style>
+  body { margin: 0; background: #eef2f6; font-family: Arial, Helvetica, sans-serif; color: #1f2a35; }
+  .shell { width: 100%; max-width: 520px; margin: 0 auto; background: #ffffff; }
+  .pad { padding: 20px 6.25%; }
+  .hero { width: 100%; max-width: 520px; height: auto; display: block; border: 0; }
+  .columns { width: 100%; border-collapse: collapse; }
+  .column { width: 50%; vertical-align: top; padding: 12px 16px; }
+  .headline { font-size: 24px; line-height: 125%; margin: 0 0 8px 0; }
+  .copy { font-size: 15px; line-height: 155%; margin: 0 0 12px 0; }
+  .badge { display: inline-block; padding: 6px 12px; background: #e7f0fd; color: #1b4f9c; font-size: 13px; border-radius: 999px; }
+  @media only screen and (max-width: 480px) {
+    .column { display: block; width: 100%; padding: 8px 12px; }
+    .headline { font-size: 19px; }
+    .hero { max-height: 140px; object-fit: cover; }
+  }
+  @media (min-width: 700px) {
+    .shell { max-width: 640px; }
+    .headline { font-size: 30px; }
+  }
+</style>
+</head>
+<body>
+<div class="shell">
+  <img class="hero" src="https://cdn.example.invalid/landing/hero.jpg" width="520" height="180" alt="Ilustración sintética de cabecera">
+  <div class="pad">
+    <h1 class="headline">Un boletín que se adapta al ancho</h1>
+    <p class="copy">El ancho de la tabla, el tamaño del titular y la disposición de las columnas cambian con la ventana. Los dos medios anteriores declaran reglas distintas para 480 px y para 700 px.</p>
+    <span class="badge">CSS responsive</span>
+  </div>
+  <table class="columns" role="presentation">
+    <tr>
+      <td class="column">
+        <h2 style="font-size: 17px; margin: 0 0 6px 0;">Columna izquierda</h2>
+        <p class="copy">Un párrafo con suficiente texto para envolver varias líneas y mostrar el interlineado real de la columna.</p>
+      </td>
+      <td class="column">
+        <h2 style="font-size: 17px; margin: 0 0 6px 0;">Columna derecha</h2>
+        <p class="copy">Debe apilarse debajo de la izquierda por debajo de 480 px, y mantenerse en dos columnas por encima.</p>
+      </td>
+    </tr>
+  </table>
+  <div class="pad">
+    <p class="copy">Un enlace de varias palabras para ver el corte: <a href="https://example.invalid/responsive/destino">documentación del diseño adaptable</a>.</p>
+  </div>
+</div>
+</body>
+</html>

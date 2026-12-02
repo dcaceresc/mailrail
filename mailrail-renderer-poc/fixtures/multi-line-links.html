@@ -1,0 +1,35 @@
+<!doctype html>
+<!-- SYNTHETIC FIXTURE: written for the Mailrail renderer proof of concept, not a
+     real vendor email. It exercises links that wrap over more than one line, a
+     link that contains a block image, and a link whose runs are split by an
+     inline element, which is where derived link rectangles are hardest. -->
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>Enlaces de varias líneas</title>
+<style>
+  body { margin: 0; background: #f5f6f8; font-family: Georgia, "Times New Roman", serif; color: #20262c; }
+  .sheet { width: 100%; max-width: 420px; margin: 0 auto; background: #ffffff; padding: 22px; box-sizing: border-box; }
+  p { font-size: 15px; line-height: 165%; margin: 0 0 16px 0; }
+  a { color: #14508f; text-decoration: underline; }
+  .small { font-size: 12px; color: #6b7681; }
+</style>
+</head>
+<body>
+<div class="sheet">
+  <h1 style="font-size: 19px; margin: 0 0 14px 0;">Enlaces que ocupan varias líneas</h1>
+
+  <p>Un enlace largo que debe envolver: <a href="https://example.invalid/terminos-y-condiciones-del-servicio-sintetico">términos y condiciones completos del servicio sintético, incluida la política de cancelación y el procedimiento de reclamación</a>, escrito para que la caja del enlace no sea un rectángulo de una sola línea.</p>
+
+  <p>Un enlace con <b>negrita</b> y <i>cursiva</i> en medio: <a href="https://example.invalid/mixto">texto normal que sigue en <b>negrita</b> y termina en <i>cursiva</i> antes del punto</a>.</p>
+
+  <p>Un enlace que envuelve una imagen de bloque:<br>
+    <a href="https://example.invalid/banner"><img src="https://cdn.example.invalid/banner/banner.png" width="360" height="90" alt="Banner sintético del enlace" style="display: block; border: 0;"></a>
+  </p>
+
+  <p>Y dos enlaces seguidos en el mismo párrafo: <a href="https://example.invalid/uno">primero</a> y <a href="mailto:ejemplo@example.invalid">segundo por correo</a>, separados por texto normal.</p>
+
+  <p class="small">Fin del fixture sintético de enlaces.</p>
+</div>
+</body>
+</html>

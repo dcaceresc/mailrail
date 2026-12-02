@@ -1,0 +1,62 @@
+{
+  "engine": "chromium",
+  "engine_version": "Chromium 158.0.8127.88 Omarchy (chromium of /usr/bin/chromium)",
+  "commit": "ca210814a89598a6d424ccada82fb4c5c9f3db67",
+  "fixture": "fixtures/password-reset.html",
+  "fixture_sha256": "6355cbd0b99858781e826c1b181144296a0298577d1b2359d7ce26eb2d26b82f",
+  "document_sha256": "6355cbd0b99858781e826c1b181144296a0298577d1b2359d7ce26eb2d26b82f",
+  "render_sha256": "63e910b1e8b57297566aaba827fa2fdf4f0008cdd557178c2540f43825eb7b5b",
+  "reference_sha256": "45d847f20195d1245b9e8db249ac938df9cbe684b0de80d26b3124addf492da5",
+  "diff_sha256": "2ac3fc64e1d8ff3a68269d411ae317c230014d559ed14dcf45ef9400950a399b",
+  "config": "blocked",
+  "config_policy": "the document keeps its remote URLs; Blitz delivers no bytes and Chromium is told not to load images (profile.default_content_setting_values.images = 2), and no host resolves except the local server",
+  "config_limitation": "Blitz reserves the declared box and leaves it empty; Chromium draws its own broken-image indicator and the alt text in that box. The indicator is Chromium's policy, not a fidelity defect.",
+  "viewport": {
+    "width": 525,
+    "height": 700
+  },
+  "offset_y": 0.0,
+  "os": "Omarchy (Linux 7.2.15-4-omarchy, x86_64)",
+  "hardware": "12th Gen Intel(R) Core(TM) i5-1235U, 12 threads, 31.0 GB RAM",
+  "command": "/usr/bin/chromium --headless=new --disable-gpu --force-device-scale-factor=1 --hide-scrollbars --window-size=525,700 --user-data-dir=/tmp/gpHzUpCP/gaw8y859/mailrail-renderer-poc-129359-compare-password-reset-blocked/profile \"--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1\" --disable-background-networking --disable-component-update --disable-default-apps --disable-sync --disable-extensions --disable-features=Translate,MediaRouter --no-first-run --no-default-browser-check --metrics-recording-only --safebrowsing-disable-auto-update --run-all-compositor-stages-before-draw --screenshot=/tmp/gpHzUpCP/gaw8y859/mailrail-renderer-poc-129359-compare-password-reset-blocked/work/reference.png http://127.0.0.1:39903/document.html",
+  "blitz_command": "render-poc render --blocked-images=none --resources=none fixtures/password-reset.html 525x700 (in-process; no HTTP)",
+  "server_origin": "http://127.0.0.1:39903",
+  "resources": null,
+  "measured": {
+    "pixel_different": 58159,
+    "pixel_total": 367500,
+    "pixel_fraction": 0.15825578231292517,
+    "pixel_beyond_noise": 55503,
+    "ssim": 0.7398592825635426,
+    "ink_rows": 0.1423771825970666,
+    "ink_columns": 0.9942329127434001,
+    "ink_threshold": 160.0,
+    "images_available": 0,
+    "images_total": 1,
+    "markers_drawn": 0,
+    "text_runs": 10,
+    "document_height": 526,
+    "reference_render_ms": 322.992147,
+    "transparent_pixels_blitz": 0,
+    "transparent_pixels_reference": 0
+  },
+  "limitations": [
+    "Blitz reserves the declared box and leaves it empty; Chromium draws its own broken-image indicator and the alt text in that box. The indicator is Chromium's policy, not a fidelity defect.",
+    "Chromium cannot resolve `cid:` references, so a message that embeds its images is not an equal-policy pair for those images",
+    "Blitz exports layout geometry and Chromium does not: the reference side of a layout comparison is its raster, measured through ink profiles and per-run ink presence, not an exported box",
+    "glyph antialiasing differs between the two engines on every glyph, so the global pixel difference and SSIM are dominated by text rendering",
+    "ink is a luma threshold of 160 on both rasters; an area darker than that counts as ink on both sides",
+    "a blocked image keeps the box the markup declares; an image with no declared size collapses in both engines, which is measured rather than corrected"
+  ],
+  "evidence": [
+    "document.html",
+    "render.png",
+    "reference.png",
+    "diff.png",
+    "layout.json",
+    "metrics.json",
+    "capabilities.json",
+    "manifest.json",
+    "command.txt"
+  ]
+}

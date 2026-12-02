@@ -1,0 +1,35 @@
+<!doctype html>
+<!-- SYNTHETIC FIXTURE: written for the Mailrail renderer proof of concept, not a
+     real vendor email. It exercises Unicode coverage and direction: Latin
+     accents, Greek, Cyrillic, Hebrew (right-to-left), Arabic (right-to-left),
+     CJK, combining marks, emoji, and a zero-width joiner sequence. A renderer
+     either finds a glyph or draws a fallback box; both are acceptable as long as
+     the text is not lost. -->
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>Unicode y emoji</title>
+<style>
+  body { margin: 0; background: #ffffff; font-family: Arial, Helvetica, sans-serif; color: #1c242c; }
+  .sheet { width: 100%; max-width: 460px; margin: 0 auto; padding: 20px; box-sizing: border-box; }
+  h1 { font-size: 19px; margin: 0 0 12px 0; }
+  p { font-size: 15px; line-height: 165%; margin: 0 0 12px 0; }
+  .rtl { direction: rtl; unicode-bidi: embed; }
+  .mono { font-family: "DejaVu Sans Mono", monospace; font-size: 14px; }
+</style>
+</head>
+<body>
+<div class="sheet">
+  <h1>Unicode, acentos y emoji</h1>
+  <p>Español: acción, señal, niño, cigüeña, ¿qué?, ¡hola! — «comillas» y guion — largo.</p>
+  <p>Griego: Καλημέρα κόσμε. Cirílico: Доброе утро, мир. Alemán: Größe, Straße.</p>
+  <p class="rtl">עברית: שלום עולם, טקסט מימין לשמאל.</p>
+  <p class="rtl">العربية: مرحبا بالعالم، نص من اليمين إلى اليسار.</p>
+  <p>CJK: 日本語のテキスト, 中文文本, 한국어 텍스트.</p>
+  <p>Combinantes: e&#769; (e + acento), a&#776; (a + diéresis), n&#771; (n + virgulilla).</p>
+  <p>Emoji: 😀 🎉 ✅ 🔒 📬 👩‍💻 🏳️‍🌈 (secuencia con ZWJ).</p>
+  <p class="mono">Ancho fijo: 0123456789 · abcdef · αβγδε · אבגד · 0123456789</p>
+  <p>Un enlace con emoji: <a href="https://example.invalid/emoji">abrir 🎉 el boletín</a>.</p>
+</div>
+</body>
+</html>

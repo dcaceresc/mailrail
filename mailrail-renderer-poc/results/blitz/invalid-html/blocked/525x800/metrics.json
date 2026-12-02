@@ -1,0 +1,282 @@
+{
+  "engine_note": "the same measurements are written in both engine directories",
+  "render_engine": "blitz",
+  "reference_engine": "Chromium 158.0.8127.88 Omarchy",
+  "composite": {
+    "background": "white",
+    "note": "both rasters are composited over opaque white before any measurement: Blitz leaves the canvas transparent where the document declares no background, Chromium paints it white, and a reader sees the composite",
+    "transparent_pixels_blitz": 411794,
+    "transparent_pixels_reference": 0
+  },
+  "pixel": {
+    "different": 34782,
+    "total": 420000,
+    "fraction": 0.08281428571428572,
+    "beyond_noise": 33066,
+    "bounds": [
+      8,
+      8,
+      516,
+      466
+    ]
+  },
+  "ssim": 0.8048900038076808,
+  "ink": {
+    "rows": 0.35037195000368243,
+    "columns": 0.9743325388338249,
+    "best_row_shift": -5,
+    "rows_at_best_shift": 0.5125301004174755,
+    "best_column_shift": 0,
+    "columns_at_best_shift": 0.9743325388338249,
+    "threshold": 160.0,
+    "ink_blitz": 14006.0,
+    "ink_reference": 14441.0
+  },
+  "images": [],
+  "text_run_ink": {
+    "runs": 17,
+    "runs_with_reference_ink": 15,
+    "fraction": 0.8823529411764706,
+    "mean_ink_blitz": 0.22074788029437845,
+    "mean_ink_reference": 0.12059196299323215,
+    "mean_ink_difference": 0.1001559173011463,
+    "widest_run": {
+      "text": "Recuperación de HTML ",
+      "box_px": [
+        21.0,
+        43.471,
+        363.921875,
+        38.400001525878906
+      ],
+      "blitz_ink_width": 353,
+      "reference_ink_width": 353,
+      "blitz_ink_height": 31,
+      "reference_ink_height": 30
+    },
+    "extents": [
+      {
+        "text": "Recuperación de HTML ",
+        "box_px": [
+          21.0,
+          43.471,
+          363.921875,
+          38.400001525878906
+        ],
+        "blitz_ink_width": 353,
+        "reference_ink_width": 353,
+        "blitz_ink_height": 31,
+        "reference_ink_height": 30
+      },
+      {
+        "text": "inválido",
+        "box_px": [
+          21.0,
+          81.471,
+          120.90625,
+          38.400001525878906
+        ],
+        "blitz_ink_width": 118,
+        "reference_ink_width": 118,
+        "blitz_ink_height": 24,
+        "reference_ink_height": 23
+      },
+      {
+        "text": "Primer párrafo sin cerrar",
+        "box_px": [
+          21.0,
+          141.196,
+          173.375,
+          19.200000762939453
+        ],
+        "blitz_ink_width": 172,
+        "reference_ink_width": 172,
+        "blitz_ink_height": 16,
+        "reference_ink_height": 14
+      },
+      {
+        "text": "Segundo párrafo anidado dentro del anterior ",
+        "box_px": [
+          21.0,
+          176.396,
+          319.34375,
+          19.200000762939453
+        ],
+        "blitz_ink_width": 314,
+        "reference_ink_width": 319,
+        "blitz_ink_height": 16,
+        "reference_ink_height": 20
+      },
+      {
+        "text": "Un span que tampoco ",
+        "box_px": [
+          340.344,
+          176.396,
+          160.9921875,
+          19.200000762939453
+        ],
+        "blitz_ink_width": 154,
+        "reference_ink_width": 156,
+        "blitz_ink_height": 15,
+        "reference_ink_height": 20
+      },
+      {
+        "text": "cierra ",
+        "box_px": [
+          21.0,
+          195.396,
+          44.453125,
+          19.200000762939453
+        ],
+        "blitz_ink_width": 39,
+        "reference_ink_width": 39,
+        "blitz_ink_height": 12,
+        "reference_ink_height": 9
+      },
+      {
+        "text": "Texto en negrita ",
+        "box_px": [
+          65.453,
+          195.396,
+          126.8359375,
+          19.200000762939453
+        ],
+        "blitz_ink_width": 122,
+        "reference_ink_width": 119,
+        "blitz_ink_height": 15,
+        "reference_ink_height": 12
+      },
+      {
+        "text": "con cursiva sin cerrar",
+        "box_px": [
+          192.289,
+          195.396,
+          166.3125,
+          19.200000762939453
+        ],
+        "blitz_ink_width": 166,
+        "reference_ink_width": 166,
+        "blitz_ink_height": 12,
+        "reference_ink_height": 9
+      },
+      {
+        "text": "Celda con atributo sin comillas",
+        "box_px": [
+          22.0,
+          269.796,
+          236.4921875,
+          19.200000762939453
+        ],
+        "blitz_ink_width": 235,
+        "reference_ink_width": 237,
+        "blitz_ink_height": 12,
+        "reference_ink_height": 20
+      },
+      {
+        "text": "Dos",
+        "box_px": [
+          22.0,
+          290.996,
+          30.2265625,
+          19.200000762939453
+        ],
+        "blitz_ink_width": 29,
+        "reference_ink_width": 28,
+        "blitz_ink_height": 12,
+        "reference_ink_height": 4
+      },
+      {
+        "text": "Tres",
+        "box_px": [
+          275.0,
+          290.996,
+          33.5078125,
+          19.200000762939453
+        ],
+        "blitz_ink_width": 32,
+        "reference_ink_width": 8,
+        "blitz_ink_height": 12,
+        "reference_ink_height": 4
+      },
+      {
+        "text": "Un párrafo con ",
+        "box_px": [
+          21.0,
+          327.196,
+          118.234375,
+          19.200000762939453
+        ],
+        "blitz_ink_width": 118,
+        "reference_ink_width": 116,
+        "blitz_ink_height": 16,
+        "reference_ink_height": 4
+      },
+      {
+        "text": "un enlace",
+        "box_px": [
+          139.234,
+          327.196,
+          73.8046875,
+          19.200000762939453
+        ],
+        "blitz_ink_width": 75,
+        "reference_ink_width": 74,
+        "blitz_ink_height": 13,
+        "reference_ink_height": 3
+      },
+      {
+        "text": " y un cierre sobrante",
+        "box_px": [
+          213.039,
+          327.196,
+          157.390625,
+          19.200000762939453
+        ],
+        "blitz_ink_width": 157,
+        "reference_ink_width": 151,
+        "blitz_ink_height": 15,
+        "reference_ink_height": 4
+      },
+      {
+        "text": "Elemento desconocido: ",
+        "box_px": [
+          21.0,
+          362.396,
+          184.9140625,
+          19.200000762939453
+        ],
+        "blitz_ink_width": 180,
+        "reference_ink_width": null,
+        "blitz_ink_height": 12,
+        "reference_ink_height": null
+      },
+      {
+        "text": "contenido",
+        "box_px": [
+          205.914,
+          362.396,
+          76.4375,
+          19.200000762939453
+        ],
+        "blitz_ink_width": 76,
+        "reference_ink_width": null,
+        "blitz_ink_height": 12,
+        "reference_ink_height": null
+      },
+      {
+        "text": "Un div que no cierra antes del final del cuerpo.",
+        "box_px": [
+          21.0,
+          397.596,
+          354.75,
+          19.200000762939453
+        ],
+        "blitz_ink_width": 352,
+        "reference_ink_width": 23,
+        "blitz_ink_height": 15,
+        "reference_ink_height": 12
+      }
+    ]
+  },
+  "tool": "mailrail-renderer-poc 0.1.0 compare (in-crate metrics: exact RGBA difference, SSIM over 8x8 luma windows, luma-threshold ink profiles)",
+  "acceptance": "no single number decides acceptance: SSIM and the pixel counts are inputs, and the layout, region and run-ink measurements decide what the difference is made of"
+}

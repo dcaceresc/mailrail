@@ -1,0 +1,62 @@
+{
+  "engine": "blitz",
+  "engine_version": "blitz-dom 0.2.4, blitz-html 0.2.0, blitz-paint 0.2.1, anyrender_vello_cpu 0.8.1, parley 0.6.0 (crate 0.1.0, rustc 1.100.1 (20ddd0171 2026-11-25))",
+  "commit": "ca210814a89598a6d424ccada82fb4c5c9f3db67",
+  "fixture": "fixtures/responsive-css.html",
+  "fixture_sha256": "2239b068a32cb587b1c2067e098e84da1f0da5e1dc0f231d701156492f874d06",
+  "document_sha256": "2239b068a32cb587b1c2067e098e84da1f0da5e1dc0f231d701156492f874d06",
+  "render_sha256": "6091bef94c3f35bfb89c52a4cce53bf424c881fbd996409ca03b635ee1df1fd8",
+  "reference_sha256": "126ef150d53498a4c8734db65eda01d34a157168786e115e5474dbf66e816c70",
+  "diff_sha256": "306a4c52df2d4a69e3bf929e787ded0090934a22283e2f9e8481886b6101fc37",
+  "config": "blocked",
+  "config_policy": "the document keeps its remote URLs; Blitz delivers no bytes and Chromium is told not to load images (profile.default_content_setting_values.images = 2), and no host resolves except the local server",
+  "config_limitation": "Blitz reserves the declared box and leaves it empty; Chromium draws its own broken-image indicator and the alt text in that box. The indicator is Chromium's policy, not a fidelity defect.",
+  "viewport": {
+    "width": 400,
+    "height": 700
+  },
+  "offset_y": 0.0,
+  "os": "Omarchy (Linux 7.2.15-4-omarchy, x86_64)",
+  "hardware": "12th Gen Intel(R) Core(TM) i5-1235U, 12 threads, 31.0 GB RAM",
+  "command": "/usr/bin/chromium --headless=new --disable-gpu --force-device-scale-factor=1 --hide-scrollbars --window-size=400,700 --user-data-dir=/tmp/gpHzUpCP/gaw8y859/mailrail-renderer-poc-130566-compare-responsive-css-blocked/profile \"--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1\" --disable-background-networking --disable-component-update --disable-default-apps --disable-sync --disable-extensions --disable-features=Translate,MediaRouter --no-first-run --no-default-browser-check --metrics-recording-only --safebrowsing-disable-auto-update --run-all-compositor-stages-before-draw --screenshot=/tmp/gpHzUpCP/gaw8y859/mailrail-renderer-poc-130566-compare-responsive-css-blocked/work/reference.png http://127.0.0.1:36761/document.html",
+  "blitz_command": "render-poc render --blocked-images=none --resources=none fixtures/responsive-css.html 400x700 (in-process; no HTTP)",
+  "server_origin": "http://127.0.0.1:36761",
+  "resources": null,
+  "measured": {
+    "pixel_different": 160754,
+    "pixel_total": 280000,
+    "pixel_fraction": 0.5741214285714286,
+    "pixel_beyond_noise": 156925,
+    "ssim": 0.653819827249118,
+    "ink_rows": -0.11205884927119225,
+    "ink_columns": 0.8633299552475714,
+    "ink_threshold": 160.0,
+    "images_available": 0,
+    "images_total": 1,
+    "markers_drawn": 0,
+    "text_runs": 9,
+    "document_height": 303,
+    "reference_render_ms": 343.367391,
+    "transparent_pixels_blitz": 0,
+    "transparent_pixels_reference": 0
+  },
+  "limitations": [
+    "Blitz reserves the declared box and leaves it empty; Chromium draws its own broken-image indicator and the alt text in that box. The indicator is Chromium's policy, not a fidelity defect.",
+    "Chromium cannot resolve `cid:` references, so a message that embeds its images is not an equal-policy pair for those images",
+    "Blitz exports layout geometry and Chromium does not: the reference side of a layout comparison is its raster, measured through ink profiles and per-run ink presence, not an exported box",
+    "glyph antialiasing differs between the two engines on every glyph, so the global pixel difference and SSIM are dominated by text rendering",
+    "ink is a luma threshold of 160 on both rasters; an area darker than that counts as ink on both sides",
+    "a blocked image keeps the box the markup declares; an image with no declared size collapses in both engines, which is measured rather than corrected"
+  ],
+  "evidence": [
+    "document.html",
+    "render.png",
+    "reference.png",
+    "diff.png",
+    "layout.json",
+    "metrics.json",
+    "capabilities.json",
+    "manifest.json",
+    "command.txt"
+  ]
+}

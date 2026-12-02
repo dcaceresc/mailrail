@@ -1,0 +1,212 @@
+{
+  "engine_note": "the same measurements are written in both engine directories",
+  "render_engine": "blitz",
+  "reference_engine": "Chromium 158.0.8127.88 Omarchy",
+  "composite": {
+    "background": "white",
+    "note": "both rasters are composited over opaque white before any measurement: Blitz leaves the canvas transparent where the document declares no background, Chromium paints it white, and a reader sees the composite",
+    "transparent_pixels_blitz": 0,
+    "transparent_pixels_reference": 0
+  },
+  "pixel": {
+    "different": 33511,
+    "total": 262500,
+    "fraction": 0.12766095238095237,
+    "beyond_noise": 30388,
+    "bounds": [
+      8,
+      16,
+      516,
+      336
+    ]
+  },
+  "ssim": 0.8655674016151543,
+  "ink": {
+    "rows": 0.6973912902163943,
+    "columns": 0.9767406482893631,
+    "best_row_shift": -1,
+    "rows_at_best_shift": 0.7601819681073592,
+    "best_column_shift": 0,
+    "columns_at_best_shift": 0.9767406482893631,
+    "threshold": 160.0,
+    "ink_blitz": 7527.0,
+    "ink_reference": 7602.0
+  },
+  "images": [
+    {
+      "src": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABgAAAAYCAIAAABvFaqvAAAAH0lEQVR42mNQ6IqhCmIYNWjUoFGDRg0aNWjUoIE3CAAoB02fKzu1JQAAAABJRU5ErkJggg==",
+      "box_px": [
+        32.5,
+        130.0,
+        24.0,
+        24.0
+      ],
+      "available_to_blitz": true,
+      "blocked_reason": null,
+      "blitz_mean_rgb": [
+        45.36,
+        144.96,
+        101.76
+      ],
+      "reference_mean_rgb": [
+        49.84,
+        147.36,
+        105.04
+      ],
+      "mean_absolute_difference": 9.746666666666666,
+      "reference_ink": 0.92
+    },
+    {
+      "src": "data:image/png;base64,@@no-es-base64@@",
+      "box_px": [
+        32.5,
+        189.2,
+        24.0,
+        24.0
+      ],
+      "available_to_blitz": false,
+      "blocked_reason": "image-undecodable",
+      "blitz_mean_rgb": [
+        255.0,
+        255.0,
+        255.0
+      ],
+      "reference_mean_rgb": [
+        221.4496,
+        229.176,
+        226.6016
+      ],
+      "mean_absolute_difference": 21.9432,
+      "reference_ink": 0.1328
+    }
+  ],
+  "text_run_ink": {
+    "runs": 8,
+    "runs_with_reference_ink": 7,
+    "fraction": 0.875,
+    "mean_ink_blitz": 0.13813112778467884,
+    "mean_ink_reference": 0.11122321095770216,
+    "mean_ink_difference": 0.026907916826976686,
+    "widest_run": {
+      "text": "El primer recurso viaja dentro del HTML como data: URI. El segundo declara un ",
+      "box_px": [
+        32.5,
+        79.231,
+        463.39794921875,
+        19.5
+      ],
+      "blitz_ink_width": 457,
+      "reference_ink_width": 457,
+      "blitz_ink_height": 13,
+      "reference_ink_height": 12
+    },
+    "extents": [
+      {
+        "text": "Imagen incrustada en base64",
+        "box_px": [
+          32.5,
+          40.895,
+          279.00390625,
+          24.0
+        ],
+        "blitz_ink_width": 277,
+        "reference_ink_width": 278,
+        "blitz_ink_height": 19,
+        "reference_ink_height": 19
+      },
+      {
+        "text": "El primer recurso viaja dentro del HTML como data: URI. El segundo declara un ",
+        "box_px": [
+          32.5,
+          79.231,
+          463.39794921875,
+          19.5
+        ],
+        "blitz_ink_width": 457,
+        "reference_ink_width": 457,
+        "blitz_ink_height": 13,
+        "reference_ink_height": 12
+      },
+      {
+        "text": "payload que no es base64 y debe informarse como no decodificable.",
+        "box_px": [
+          32.5,
+          99.231,
+          396.76025390625,
+          19.5
+        ],
+        "blitz_ink_width": 394,
+        "reference_ink_width": 394,
+        "blitz_ink_height": 13,
+        "reference_ink_height": 12
+      },
+      {
+        "text": "Marca de la empresa, 24 x 24, dibujada desde el propio ",
+        "box_px": [
+          60.945,
+          130.0,
+          399.359375,
+          24.0
+        ],
+        "blitz_ink_width": 393,
+        "reference_ink_width": 393,
+        "blitz_ink_height": 12,
+        "reference_ink_height": 11
+      },
+      {
+        "text": "documento.",
+        "box_px": [
+          32.5,
+          156.516,
+          83.609375,
+          19.200000762939453
+        ],
+        "blitz_ink_width": 82,
+        "reference_ink_width": 82,
+        "blitz_ink_height": 12,
+        "reference_ink_height": 12
+      },
+      {
+        "text": "Marcador de un data: URI inválido.",
+        "box_px": [
+          60.945,
+          189.2,
+          247.2421875,
+          24.0
+        ],
+        "blitz_ink_width": 245,
+        "reference_ink_width": null,
+        "blitz_ink_height": 13,
+        "reference_ink_height": null
+      },
+      {
+        "text": "Fin del fixture sintético. Sin solicitudes de red: los dos recursos están en el ",
+        "box_px": [
+          32.5,
+          233.431,
+          432.82763671875,
+          19.5
+        ],
+        "blitz_ink_width": 427,
+        "reference_ink_width": 245,
+        "blitz_ink_height": 10,
+        "reference_ink_height": 8
+      },
+      {
+        "text": "documento.",
+        "box_px": [
+          32.5,
+          253.431,
+          67.9326171875,
+          19.5
+        ],
+        "blitz_ink_width": 66,
+        "reference_ink_width": 67,
+        "blitz_ink_height": 10,
+        "reference_ink_height": 7
+      }
+    ]
+  },
+  "tool": "mailrail-renderer-poc 0.1.0 compare (in-crate metrics: exact RGBA difference, SSIM over 8x8 luma windows, luma-threshold ink profiles)",
+  "acceptance": "no single number decides acceptance: SSIM and the pixel counts are inputs, and the layout, region and run-ink measurements decide what the difference is made of"
+}

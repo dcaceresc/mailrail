@@ -1,0 +1,8 @@
+{
+  "engine": "chromium",
+  "geometry": {
+    "available": false,
+    "reason": "headless screenshot mode exports a raster, not a layout: no text runs, link boxes or image boxes can be read back, and this file does not invent them"
+  },
+  "reference_png": "reference.png"
+}

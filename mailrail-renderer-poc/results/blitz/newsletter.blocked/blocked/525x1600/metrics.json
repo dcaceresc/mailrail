@@ -1,0 +1,427 @@
+{
+  "engine_note": "the same measurements are written in both engine directories",
+  "render_engine": "blitz",
+  "reference_engine": "Chromium 158.0.8127.88 Omarchy",
+  "composite": {
+    "background": "white",
+    "note": "both rasters are composited over opaque white before any measurement: Blitz leaves the canvas transparent where the document declares no background, Chromium paints it white, and a reader sees the composite",
+    "transparent_pixels_blitz": 0,
+    "transparent_pixels_reference": 0
+  },
+  "pixel": {
+    "different": 68917,
+    "total": 840000,
+    "fraction": 0.08204404761904761,
+    "beyond_noise": 65603,
+    "bounds": [
+      0,
+      20,
+      524,
+      844
+    ]
+  },
+  "ssim": 0.8297501630249039,
+  "ink": {
+    "rows": 0.39336077394166064,
+    "columns": 0.9576356303924897,
+    "best_row_shift": 16,
+    "rows_at_best_shift": 0.520485797911717,
+    "best_column_shift": -1,
+    "columns_at_best_shift": 0.9632598730523345,
+    "threshold": 160.0,
+    "ink_blitz": 22376.0,
+    "ink_reference": 23807.0
+  },
+  "images": [
+    {
+      "src": "https://raw.githubusercontent.com/konsav/email-templates/master/images/logo-black.png",
+      "box_px": [
+        218.75,
+        20.0,
+        87.0,
+        0.0
+      ],
+      "available_to_blitz": false,
+      "blocked_reason": "remote-blocked",
+      "blitz_mean_rgb": null,
+      "reference_mean_rgb": null,
+      "mean_absolute_difference": null,
+      "reference_ink": null
+    },
+    {
+      "src": "https://raw.githubusercontent.com/konsav/email-templates/master/images/hero-wide.png",
+      "box_px": [
+        0.0,
+        181.2,
+        525.0,
+        0.0
+      ],
+      "available_to_blitz": false,
+      "blocked_reason": "remote-blocked",
+      "blitz_mean_rgb": null,
+      "reference_mean_rgb": null,
+      "mean_absolute_difference": null,
+      "reference_ink": null
+    },
+    {
+      "src": "https://raw.githubusercontent.com/konsav/email-templates/master/images/list-item.png",
+      "box_px": [
+        33.813,
+        418.2,
+        50.0,
+        50.0
+      ],
+      "available_to_blitz": false,
+      "blocked_reason": "remote-blocked",
+      "blitz_mean_rgb": [
+        255.0,
+        255.0,
+        255.0
+      ],
+      "reference_mean_rgb": [
+        241.34217608612073,
+        243.1422529796232,
+        242.4713571703191
+      ],
+      "mean_absolute_difference": 9.511053440984236,
+      "reference_ink": 0.04844290657439446
+    },
+    {
+      "src": "https://raw.githubusercontent.com/konsav/email-templates/master/images/list-item.png",
+      "box_px": [
+        33.813,
+        524.8,
+        50.0,
+        50.0
+      ],
+      "available_to_blitz": false,
+      "blocked_reason": "remote-blocked",
+      "blitz_mean_rgb": [
+        255.0,
+        255.0,
+        255.0
+      ],
+      "reference_mean_rgb": [
+        241.62668204536718,
+        243.42675893886965,
+        242.75586312956554
+      ],
+      "mean_absolute_difference": 9.297673971549404,
+      "reference_ink": 0.04690503652441369
+    },
+    {
+      "src": "https://raw.githubusercontent.com/konsav/email-templates/master/images/social-icons/facebook.png",
+      "box_px": [
+        144.5,
+        724.6,
+        44.0,
+        44.0
+      ],
+      "available_to_blitz": false,
+      "blocked_reason": "remote-blocked",
+      "blitz_mean_rgb": [
+        240.0,
+        240.0,
+        240.0
+      ],
+      "reference_mean_rgb": [
+        227.42074074074074,
+        229.73283950617284,
+        228.8711111111111
+      ],
+      "mean_absolute_difference": 8.782469135802469,
+      "reference_ink": 0.047407407407407405
+    },
+    {
+      "src": "https://raw.githubusercontent.com/konsav/email-templates/master/images/social-icons/twitter.png",
+      "box_px": [
+        208.5,
+        724.6,
+        44.0,
+        44.0
+      ],
+      "available_to_blitz": false,
+      "blocked_reason": "remote-blocked",
+      "blitz_mean_rgb": [
+        240.0,
+        240.0,
+        240.0
+      ],
+      "reference_mean_rgb": [
+        227.61283950617283,
+        229.92493827160493,
+        229.0632098765432
+      ],
+      "mean_absolute_difference": 8.638395061728396,
+      "reference_ink": 0.0508641975308642
+    },
+    {
+      "src": "https://raw.githubusercontent.com/konsav/email-templates/master/images/social-icons/googleplus.png",
+      "box_px": [
+        272.5,
+        724.6,
+        44.0,
+        44.0
+      ],
+      "available_to_blitz": false,
+      "blocked_reason": "remote-blocked",
+      "blitz_mean_rgb": [
+        240.0,
+        240.0,
+        240.0
+      ],
+      "reference_mean_rgb": [
+        227.22518518518518,
+        229.53728395061728,
+        228.67555555555555
+      ],
+      "mean_absolute_difference": 8.929135802469135,
+      "reference_ink": 0.05333333333333334
+    },
+    {
+      "src": "https://raw.githubusercontent.com/konsav/email-templates/master/images/social-icons/instagram.png",
+      "box_px": [
+        336.5,
+        724.6,
+        44.0,
+        44.0
+      ],
+      "available_to_blitz": false,
+      "blocked_reason": "remote-blocked",
+      "blitz_mean_rgb": [
+        240.0,
+        240.0,
+        240.0
+      ],
+      "reference_mean_rgb": [
+        228.4562962962963,
+        230.7683950617284,
+        229.90666666666667
+      ],
+      "mean_absolute_difference": 8.005802469135803,
+      "reference_ink": 0.04246913580246914
+    },
+    {
+      "src": "https://raw.githubusercontent.com/konsav/email-templates/master/images/tracker.png",
+      "box_px": [
+        32.813,
+        827.6,
+        459.0,
+        0.0
+      ],
+      "available_to_blitz": false,
+      "blocked_reason": "remote-blocked",
+      "blitz_mean_rgb": null,
+      "reference_mean_rgb": null,
+      "mean_absolute_difference": null,
+      "reference_ink": null
+    }
+  ],
+  "text_run_ink": {
+    "runs": 14,
+    "runs_with_reference_ink": 14,
+    "fraction": 1.0,
+    "mean_ink_blitz": 0.18280827973993327,
+    "mean_ink_reference": 0.13597495924717554,
+    "mean_ink_difference": 0.046833320492757735,
+    "widest_run": {
+      "text": "More than 50% of total email opens occurred on a mobile ",
+      "box_px": [
+        47.045,
+        209.81,
+        435.63330078125,
+        27.200000762939453
+      ],
+      "blitz_ink_width": 429,
+      "reference_ink_width": 428,
+      "blitz_ink_height": 16,
+      "reference_ink_height": 5
+    },
+    "extents": [
+      {
+        "text": "Get this responsive email template",
+        "box_px": [
+          64.43,
+          97.273,
+          396.140625,
+          31.19999885559082
+        ],
+        "blitz_ink_width": 394,
+        "reference_ink_width": 395,
+        "blitz_ink_height": 22,
+        "reference_ink_height": 23
+      },
+      {
+        "text": "Available on GitHub and CodePen",
+        "box_px": [
+          125.571,
+          133.905,
+          273.8583984375,
+          27.0
+        ],
+        "blitz_ink_width": 273,
+        "reference_ink_width": 272,
+        "blitz_ink_height": 13,
+        "reference_ink_height": 13
+      },
+      {
+        "text": "More than 50% of total email opens occurred on a mobile ",
+        "box_px": [
+          47.045,
+          209.81,
+          435.63330078125,
+          27.200000762939453
+        ],
+        "blitz_ink_width": 429,
+        "reference_ink_width": 428,
+        "blitz_ink_height": 16,
+        "reference_ink_height": 5
+      },
+      {
+        "text": "device — a mobile-friendly design is a must for email ",
+        "box_px": [
+          63.613,
+          236.81,
+          402.49658203125,
+          27.200000762939453
+        ],
+        "blitz_ink_width": 397,
+        "reference_ink_width": 404,
+        "blitz_ink_height": 16,
+        "reference_ink_height": 29
+      },
+      {
+        "text": "campaigns.",
+        "box_px": [
+          219.033,
+          263.81,
+          86.93408203125,
+          27.200000762939453
+        ],
+        "blitz_ink_width": 85,
+        "reference_ink_width": 85,
+        "blitz_ink_height": 16,
+        "reference_ink_height": 29
+      },
+      {
+        "text": "Get the template",
+        "box_px": [
+          199.659,
+          324.41,
+          125.68212890625,
+          20.400001525878906
+        ],
+        "blitz_ink_width": 127,
+        "reference_ink_width": 127,
+        "blitz_ink_height": 21,
+        "reference_ink_height": 12
+      },
+      {
+        "text": "Highly compatible",
+        "box_px": [
+          103.813,
+          416.81,
+          146.4091796875,
+          27.200000762939453
+        ],
+        "blitz_ink_width": 145,
+        "reference_ink_width": 144,
+        "blitz_ink_height": 16,
+        "reference_ink_height": 5
+      },
+      {
+        "text": "Tested on the most popular email clients for web, ",
+        "box_px": [
+          103.813,
+          443.81,
+          373.24462890625,
+          27.200000762939453
+        ],
+        "blitz_ink_width": 367,
+        "reference_ink_width": 363,
+        "blitz_ink_height": 16,
+        "reference_ink_height": 29
+      },
+      {
+        "text": "desktop and mobile. Checklist included.",
+        "box_px": [
+          103.813,
+          470.81,
+          298.6123046875,
+          27.200000762939453
+        ],
+        "blitz_ink_width": 297,
+        "reference_ink_width": 298,
+        "blitz_ink_height": 16,
+        "reference_ink_height": 29
+      },
+      {
+        "text": "Designer friendly",
+        "box_px": [
+          103.813,
+          523.41,
+          138.8720703125,
+          27.200000762939453
+        ],
+        "blitz_ink_width": 137,
+        "reference_ink_width": 137,
+        "blitz_ink_height": 16,
+        "reference_ink_height": 4
+      },
+      {
+        "text": "Sketch app resource file and a bunch of social ",
+        "box_px": [
+          103.813,
+          550.41,
+          352.49267578125,
+          27.200000762939453
+        ],
+        "blitz_ink_width": 346,
+        "reference_ink_width": 346,
+        "blitz_ink_height": 16,
+        "reference_ink_height": 28
+      },
+      {
+        "text": "media icons are also included in GitHub repository.",
+        "box_px": [
+          103.813,
+          577.41,
+          382.37548828125,
+          27.200000762939453
+        ],
+        "blitz_ink_width": 380,
+        "reference_ink_width": 378,
+        "blitz_ink_height": 16,
+        "reference_ink_height": 28
+      },
+      {
+        "text": "Have a question? ",
+        "box_px": [
+          107.4,
+          651.01,
+          137.03759765625,
+          27.200000762939453
+        ],
+        "blitz_ink_width": 136,
+        "reference_ink_width": 130,
+        "blitz_ink_height": 16,
+        "reference_ink_height": 5
+      },
+      {
+        "text": "support@ourteam.com",
+        "box_px": [
+          244.438,
+          651.01,
+          173.16259765625,
+          27.200000762939453
+        ],
+        "blitz_ink_width": 174,
+        "reference_ink_width": 170,
+        "blitz_ink_height": 16,
+        "reference_ink_height": 5
+      }
+    ]
+  },
+  "tool": "mailrail-renderer-poc 0.1.0 compare (in-crate metrics: exact RGBA difference, SSIM over 8x8 luma windows, luma-threshold ink profiles)",
+  "acceptance": "no single number decides acceptance: SSIM and the pixel counts are inputs, and the layout, region and run-ink measurements decide what the difference is made of"
+}

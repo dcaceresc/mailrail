@@ -26,12 +26,23 @@
 //! the README states the difference per engine.
 
 pub mod bench;
+pub mod compare;
 pub mod fixture;
 pub mod geometry;
+pub mod markers;
+pub mod metrics;
 pub mod mime;
+pub mod reference;
 pub mod render;
+pub mod resources;
+pub mod server;
+pub mod sha256;
 pub mod servo;
+pub mod variants;
 
 pub use fixture::{Fixture, FixtureKind};
 pub use geometry::Outline;
-pub use render::{RenderOptions, Raster, Scene, Size};
+pub use markers::{Marker, MarkerSizing, MarkedDocument};
+pub use render::{BlockedImages, RenderOptions, Raster, Scene, Size};
+pub use resources::{ResourceMap, ResourceOrigin};
+pub use server::Server;

@@ -1,0 +1,43 @@
+{
+  "engine": "blitz",
+  "engine_version": "blitz-dom 0.2.4",
+  "javascript": {
+    "available": false,
+    "detail": "no script engine is linked into the renderer",
+    "method": "the dependency graph contains no JavaScript engine, so a <script> is parsed as an element"
+  },
+  "network": {
+    "available": false,
+    "detail": "3 request(s), 0 local byte(s), 0 network byte(s)",
+    "method": "the renderer's own net provider records every request and answers only from local bytes"
+  },
+  "images": {
+    "available": true,
+    "detail": "policy none: 0 available of 2 image boxes",
+    "method": "a local source (resource map, data: URI or cid: part) is decoded by Blitz; anything else keeps its declared box and reports a reason"
+  },
+  "alt_text": {
+    "available": false,
+    "detail": "the alt text of a blocked image is not drawn by the engine",
+    "method": "only with --blocked-images=markers, which prepares the document before layout"
+  },
+  "geometry": {
+    "available": true,
+    "detail": "text runs, derived link rectangles, image boxes and document size as JSON",
+    "method": "parley glyph runs and taffy layout read back from the laid-out document"
+  },
+  "scroll": {
+    "available": true,
+    "detail": "offset-y scrolls the viewport before painting",
+    "method": "BaseDocument::scroll_viewport_by, clamped to the document"
+  },
+  "fonts": {
+    "available": true,
+    "detail": "system fonts, no remote font is fetched on either side",
+    "method": "both engines read the same font collection on Omarchy (Linux 7.2.15-4-omarchy, x86_64)"
+  },
+  "notes": [
+    "reference command: /usr/bin/chromium --headless=new --disable-gpu --force-device-scale-factor=1 --hide-scrollbars --window-size=525,958 --user-data-dir=/tmp/gpHzUpCP/gaw8y859/mailrail-renderer-poc-129120-compare-complex-tables-blocked/profile \"--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1\" --disable-background-networking --disable-component-update --disable-default-apps --disable-sync --disable-extensions --disable-features=Translate,MediaRouter --no-first-run --no-default-browser-check --metrics-recording-only --safebrowsing-disable-auto-update --run-all-compositor-stages-before-draw --screenshot=/tmp/gpHzUpCP/gaw8y859/mailrail-renderer-poc-129120-compare-complex-tables-blocked/work/reference.png http://127.0.0.1:40445/document.html",
+    "reference duration: 333.5 ms, exit code 0"
+  ]
+}

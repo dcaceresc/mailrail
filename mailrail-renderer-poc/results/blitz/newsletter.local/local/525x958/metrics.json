@@ -1,0 +1,411 @@
+{
+  "engine_note": "the same measurements are written in both engine directories",
+  "render_engine": "blitz",
+  "reference_engine": "Chromium 158.0.8127.88 Omarchy",
+  "composite": {
+    "background": "white",
+    "note": "both rasters are composited over opaque white before any measurement: Blitz leaves the canvas transparent where the document declares no background, Chromium paints it white, and a reader sees the composite",
+    "transparent_pixels_blitz": 0,
+    "transparent_pixels_reference": 0
+  },
+  "pixel": {
+    "different": 31425,
+    "total": 502950,
+    "fraction": 0.06248135997614077,
+    "beyond_noise": 28371,
+    "bounds": [
+      0,
+      20,
+      524,
+      932
+    ]
+  },
+  "ssim": 0.9378658781698654,
+  "ink": {
+    "rows": 0.9948880754129757,
+    "columns": 0.950131818920392,
+    "best_row_shift": 0,
+    "rows_at_best_shift": 0.9948880754129757,
+    "best_column_shift": -1,
+    "columns_at_best_shift": 0.9679719444391124,
+    "threshold": 160.0,
+    "ink_blitz": 163116.0,
+    "ink_reference": 164502.0
+  },
+  "images": [
+    {
+      "src": "http://127.0.0.1:44167/img/logo-black.png",
+      "box_px": [
+        218.75,
+        20.0,
+        87.0,
+        26.0
+      ],
+      "available_to_blitz": true,
+      "blocked_reason": null,
+      "blitz_mean_rgb": [
+        121.77447552447552,
+        98.60358391608392,
+        128.2652972027972
+      ],
+      "reference_mean_rgb": [
+        128.96153846153845,
+        104.61538461538461,
+        135.76923076923077
+      ],
+      "mean_absolute_difference": 7.420454545454546,
+      "reference_ink": 1.0
+    },
+    {
+      "src": "http://127.0.0.1:44167/img/hero-wide.png",
+      "box_px": [
+        0.0,
+        181.2,
+        525.0,
+        263.0
+      ],
+      "available_to_blitz": true,
+      "blocked_reason": null,
+      "blitz_mean_rgb": [
+        161.87236652236652,
+        126.41417027417027,
+        79.13282106782107
+      ],
+      "reference_mean_rgb": [
+        161.30099567099566,
+        125.70249639249639,
+        78.23594516594517
+      ],
+      "mean_absolute_difference": 0.9230429292929293,
+      "reference_ink": 0.9962121212121212
+    },
+    {
+      "src": "http://127.0.0.1:44167/img/list-item.png",
+      "box_px": [
+        33.813,
+        680.7,
+        50.0,
+        50.0
+      ],
+      "available_to_blitz": true,
+      "blocked_reason": null,
+      "blitz_mean_rgb": [
+        107.2725874663591,
+        179.7520184544406,
+        101.79392541330257
+      ],
+      "reference_mean_rgb": [
+        104.1518646674356,
+        177.05151864667437,
+        98.68627450980392
+      ],
+      "mean_absolute_difference": 9.226643598615917,
+      "reference_ink": 0.27835447904652055
+    },
+    {
+      "src": "http://127.0.0.1:44167/img/list-item.png",
+      "box_px": [
+        33.813,
+        787.3,
+        50.0,
+        50.0
+      ],
+      "available_to_blitz": true,
+      "blocked_reason": null,
+      "blitz_mean_rgb": [
+        107.27297193387159,
+        179.75048058439063,
+        101.81199538638985
+      ],
+      "reference_mean_rgb": [
+        104.1518646674356,
+        177.05151864667437,
+        98.68627450980392
+      ],
+      "mean_absolute_difference": 9.257208765859286,
+      "reference_ink": 0.27835447904652055
+    },
+    {
+      "src": "http://127.0.0.1:44167/img/social-icons/facebook.png",
+      "box_px": [
+        144.5,
+        987.1,
+        44.0,
+        44.0
+      ],
+      "available_to_blitz": true,
+      "blocked_reason": null,
+      "blitz_mean_rgb": null,
+      "reference_mean_rgb": null,
+      "mean_absolute_difference": null,
+      "reference_ink": null
+    },
+    {
+      "src": "http://127.0.0.1:44167/img/social-icons/twitter.png",
+      "box_px": [
+        208.5,
+        987.1,
+        44.0,
+        44.0
+      ],
+      "available_to_blitz": true,
+      "blocked_reason": null,
+      "blitz_mean_rgb": null,
+      "reference_mean_rgb": null,
+      "mean_absolute_difference": null,
+      "reference_ink": null
+    },
+    {
+      "src": "http://127.0.0.1:44167/img/social-icons/googleplus.png",
+      "box_px": [
+        272.5,
+        987.1,
+        44.0,
+        44.0
+      ],
+      "available_to_blitz": true,
+      "blocked_reason": null,
+      "blitz_mean_rgb": null,
+      "reference_mean_rgb": null,
+      "mean_absolute_difference": null,
+      "reference_ink": null
+    },
+    {
+      "src": "http://127.0.0.1:44167/img/social-icons/instagram.png",
+      "box_px": [
+        336.5,
+        987.1,
+        44.0,
+        44.0
+      ],
+      "available_to_blitz": true,
+      "blocked_reason": null,
+      "blitz_mean_rgb": null,
+      "reference_mean_rgb": null,
+      "mean_absolute_difference": null,
+      "reference_ink": null
+    },
+    {
+      "src": "http://127.0.0.1:44167/img/tracker.png",
+      "box_px": [
+        32.813,
+        1090.1,
+        459.0,
+        459.0
+      ],
+      "available_to_blitz": true,
+      "blocked_reason": null,
+      "blitz_mean_rgb": null,
+      "reference_mean_rgb": null,
+      "mean_absolute_difference": null,
+      "reference_ink": null
+    }
+  ],
+  "text_run_ink": {
+    "runs": 14,
+    "runs_with_reference_ink": 14,
+    "fraction": 1.0,
+    "mean_ink_blitz": 0.1880952904773238,
+    "mean_ink_reference": 0.18658356787420974,
+    "mean_ink_difference": 0.0015117226031140518,
+    "widest_run": {
+      "text": "More than 50% of total email opens occurred on a mobile ",
+      "box_px": [
+        47.045,
+        472.31,
+        435.63330078125,
+        27.200000762939453
+      ],
+      "blitz_ink_width": 429,
+      "reference_ink_width": 429,
+      "blitz_ink_height": 16,
+      "reference_ink_height": 15
+    },
+    "extents": [
+      {
+        "text": "Get this responsive email template",
+        "box_px": [
+          64.43,
+          97.273,
+          396.140625,
+          31.19999885559082
+        ],
+        "blitz_ink_width": 394,
+        "reference_ink_width": 395,
+        "blitz_ink_height": 22,
+        "reference_ink_height": 23
+      },
+      {
+        "text": "Available on GitHub and CodePen",
+        "box_px": [
+          125.571,
+          133.905,
+          273.8583984375,
+          27.0
+        ],
+        "blitz_ink_width": 273,
+        "reference_ink_width": 272,
+        "blitz_ink_height": 13,
+        "reference_ink_height": 13
+      },
+      {
+        "text": "More than 50% of total email opens occurred on a mobile ",
+        "box_px": [
+          47.045,
+          472.31,
+          435.63330078125,
+          27.200000762939453
+        ],
+        "blitz_ink_width": 429,
+        "reference_ink_width": 429,
+        "blitz_ink_height": 16,
+        "reference_ink_height": 15
+      },
+      {
+        "text": "device — a mobile-friendly design is a must for email ",
+        "box_px": [
+          63.613,
+          499.31,
+          402.49658203125,
+          27.200000762939453
+        ],
+        "blitz_ink_width": 397,
+        "reference_ink_width": 396,
+        "blitz_ink_height": 16,
+        "reference_ink_height": 15
+      },
+      {
+        "text": "campaigns.",
+        "box_px": [
+          219.033,
+          526.31,
+          86.93408203125,
+          27.200000762939453
+        ],
+        "blitz_ink_width": 85,
+        "reference_ink_width": 85,
+        "blitz_ink_height": 16,
+        "reference_ink_height": 15
+      },
+      {
+        "text": "Get the template",
+        "box_px": [
+          199.659,
+          586.91,
+          125.68212890625,
+          20.400001525878906
+        ],
+        "blitz_ink_width": 127,
+        "reference_ink_width": 127,
+        "blitz_ink_height": 22,
+        "reference_ink_height": 22
+      },
+      {
+        "text": "Highly compatible",
+        "box_px": [
+          103.813,
+          679.31,
+          146.4091796875,
+          27.200000762939453
+        ],
+        "blitz_ink_width": 145,
+        "reference_ink_width": 145,
+        "blitz_ink_height": 16,
+        "reference_ink_height": 15
+      },
+      {
+        "text": "Tested on the most popular email clients for web, ",
+        "box_px": [
+          103.813,
+          706.31,
+          373.24462890625,
+          27.200000762939453
+        ],
+        "blitz_ink_width": 367,
+        "reference_ink_width": 367,
+        "blitz_ink_height": 16,
+        "reference_ink_height": 15
+      },
+      {
+        "text": "desktop and mobile. Checklist included.",
+        "box_px": [
+          103.813,
+          733.31,
+          298.6123046875,
+          27.200000762939453
+        ],
+        "blitz_ink_width": 297,
+        "reference_ink_width": 297,
+        "blitz_ink_height": 16,
+        "reference_ink_height": 15
+      },
+      {
+        "text": "Designer friendly",
+        "box_px": [
+          103.813,
+          785.91,
+          138.8720703125,
+          27.200000762939453
+        ],
+        "blitz_ink_width": 137,
+        "reference_ink_width": 137,
+        "blitz_ink_height": 16,
+        "reference_ink_height": 15
+      },
+      {
+        "text": "Sketch app resource file and a bunch of social ",
+        "box_px": [
+          103.813,
+          812.91,
+          352.49267578125,
+          27.200000762939453
+        ],
+        "blitz_ink_width": 346,
+        "reference_ink_width": 346,
+        "blitz_ink_height": 16,
+        "reference_ink_height": 15
+      },
+      {
+        "text": "media icons are also included in GitHub repository.",
+        "box_px": [
+          103.813,
+          839.91,
+          382.37548828125,
+          27.200000762939453
+        ],
+        "blitz_ink_width": 380,
+        "reference_ink_width": 380,
+        "blitz_ink_height": 16,
+        "reference_ink_height": 15
+      },
+      {
+        "text": "Have a question? ",
+        "box_px": [
+          107.4,
+          913.51,
+          137.03759765625,
+          27.200000762939453
+        ],
+        "blitz_ink_width": 130,
+        "reference_ink_width": 130,
+        "blitz_ink_height": 16,
+        "reference_ink_height": 15
+      },
+      {
+        "text": "support@ourteam.com",
+        "box_px": [
+          244.438,
+          913.51,
+          173.16259765625,
+          27.200000762939453
+        ],
+        "blitz_ink_width": 173,
+        "reference_ink_width": 172,
+        "blitz_ink_height": 16,
+        "reference_ink_height": 15
+      }
+    ]
+  },
+  "tool": "mailrail-renderer-poc 0.1.0 compare (in-crate metrics: exact RGBA difference, SSIM over 8x8 luma windows, luma-threshold ink profiles)",
+  "acceptance": "no single number decides acceptance: SSIM and the pixel counts are inputs, and the layout, region and run-ink measurements decide what the difference is made of"
+}

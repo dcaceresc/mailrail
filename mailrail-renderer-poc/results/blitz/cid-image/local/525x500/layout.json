@@ -1,0 +1,523 @@
+{
+  "engine": "blitz",
+  "fixture": "fixtures/cid-image.eml",
+  "fixture_kind": "eml",
+  "viewport": {
+    "width": 525,
+    "height": 500
+  },
+  "scroll": {
+    "requested": 0.0,
+    "applied": 0.0
+  },
+  "document": {
+    "width": 525,
+    "height": 689
+  },
+  "text_runs": [
+    {
+      "text": "Mailrail test receipt",
+      "x": 16.0,
+      "y": 17.031,
+      "width": 289.890625,
+      "height": 38.400001525878906,
+      "font_size": 32.0,
+      "color": "#222222",
+      "href": null,
+      "in_viewport": true
+    },
+    {
+      "text": "This route diagram is embedded in the MIME message.",
+      "x": 16.0,
+      "y": 62.916,
+      "width": 393.0703125,
+      "height": 19.200000762939453,
+      "font_size": 16.0,
+      "color": "#222222",
+      "href": null,
+      "in_viewport": true
+    },
+    {
+      "text": "Receipt summary",
+      "x": 17.0,
+      "y": 167.116,
+      "width": 133.390625,
+      "height": 19.200000762939453,
+      "font_size": 16.0,
+      "color": "#222222",
+      "href": null,
+      "in_viewport": true
+    },
+    {
+      "text": "Test item 0",
+      "x": 17.0,
+      "y": 188.316,
+      "width": 77.359375,
+      "height": 19.200000762939453,
+      "font_size": 16.0,
+      "color": "#222222",
+      "href": null,
+      "in_viewport": true
+    },
+    {
+      "text": "0.00",
+      "x": 247.75,
+      "y": 188.316,
+      "width": 31.140625,
+      "height": 19.200000762939453,
+      "font_size": 16.0,
+      "color": "#222222",
+      "href": null,
+      "in_viewport": true
+    },
+    {
+      "text": "Test item 1",
+      "x": 17.0,
+      "y": 215.316,
+      "width": 77.359375,
+      "height": 19.200000762939453,
+      "font_size": 16.0,
+      "color": "#222222",
+      "href": null,
+      "in_viewport": true
+    },
+    {
+      "text": "0.00",
+      "x": 247.75,
+      "y": 215.316,
+      "width": 31.140625,
+      "height": 19.200000762939453,
+      "font_size": 16.0,
+      "color": "#222222",
+      "href": null,
+      "in_viewport": true
+    },
+    {
+      "text": "Test item 2",
+      "x": 17.0,
+      "y": 242.316,
+      "width": 77.359375,
+      "height": 19.200000762939453,
+      "font_size": 16.0,
+      "color": "#222222",
+      "href": null,
+      "in_viewport": true
+    },
+    {
+      "text": "0.00",
+      "x": 247.75,
+      "y": 242.316,
+      "width": 31.140625,
+      "height": 19.200000762939453,
+      "font_size": 16.0,
+      "color": "#222222",
+      "href": null,
+      "in_viewport": true
+    },
+    {
+      "text": "Test item 3",
+      "x": 17.0,
+      "y": 269.316,
+      "width": 77.359375,
+      "height": 19.200000762939453,
+      "font_size": 16.0,
+      "color": "#222222",
+      "href": null,
+      "in_viewport": true
+    },
+    {
+      "text": "0.00",
+      "x": 247.75,
+      "y": 269.316,
+      "width": 31.140625,
+      "height": 19.200000762939453,
+      "font_size": 16.0,
+      "color": "#222222",
+      "href": null,
+      "in_viewport": true
+    },
+    {
+      "text": "Test item 4",
+      "x": 17.0,
+      "y": 296.316,
+      "width": 77.359375,
+      "height": 19.200000762939453,
+      "font_size": 16.0,
+      "color": "#222222",
+      "href": null,
+      "in_viewport": true
+    },
+    {
+      "text": "0.00",
+      "x": 247.75,
+      "y": 296.316,
+      "width": 31.140625,
+      "height": 19.200000762939453,
+      "font_size": 16.0,
+      "color": "#222222",
+      "href": null,
+      "in_viewport": true
+    },
+    {
+      "text": "Test item 5",
+      "x": 17.0,
+      "y": 323.316,
+      "width": 77.359375,
+      "height": 19.200000762939453,
+      "font_size": 16.0,
+      "color": "#222222",
+      "href": null,
+      "in_viewport": true
+    },
+    {
+      "text": "0.00",
+      "x": 247.75,
+      "y": 323.316,
+      "width": 31.140625,
+      "height": 19.200000762939453,
+      "font_size": 16.0,
+      "color": "#222222",
+      "href": null,
+      "in_viewport": true
+    },
+    {
+      "text": "Test item 6",
+      "x": 17.0,
+      "y": 350.316,
+      "width": 77.359375,
+      "height": 19.200000762939453,
+      "font_size": 16.0,
+      "color": "#222222",
+      "href": null,
+      "in_viewport": true
+    },
+    {
+      "text": "0.00",
+      "x": 247.75,
+      "y": 350.316,
+      "width": 31.140625,
+      "height": 19.200000762939453,
+      "font_size": 16.0,
+      "color": "#222222",
+      "href": null,
+      "in_viewport": true
+    },
+    {
+      "text": "Test item 7",
+      "x": 17.0,
+      "y": 377.316,
+      "width": 77.359375,
+      "height": 19.200000762939453,
+      "font_size": 16.0,
+      "color": "#222222",
+      "href": null,
+      "in_viewport": true
+    },
+    {
+      "text": "0.00",
+      "x": 247.75,
+      "y": 377.316,
+      "width": 31.140625,
+      "height": 19.200000762939453,
+      "font_size": 16.0,
+      "color": "#222222",
+      "href": null,
+      "in_viewport": true
+    },
+    {
+      "text": "Test item 8",
+      "x": 17.0,
+      "y": 404.316,
+      "width": 77.359375,
+      "height": 19.200000762939453,
+      "font_size": 16.0,
+      "color": "#222222",
+      "href": null,
+      "in_viewport": true
+    },
+    {
+      "text": "0.00",
+      "x": 247.75,
+      "y": 404.316,
+      "width": 31.140625,
+      "height": 19.200000762939453,
+      "font_size": 16.0,
+      "color": "#222222",
+      "href": null,
+      "in_viewport": true
+    },
+    {
+      "text": "Test item 9",
+      "x": 17.0,
+      "y": 431.316,
+      "width": 77.359375,
+      "height": 19.200000762939453,
+      "font_size": 16.0,
+      "color": "#222222",
+      "href": null,
+      "in_viewport": true
+    },
+    {
+      "text": "0.00",
+      "x": 247.75,
+      "y": 431.316,
+      "width": 31.140625,
+      "height": 19.200000762939453,
+      "font_size": 16.0,
+      "color": "#222222",
+      "href": null,
+      "in_viewport": true
+    },
+    {
+      "text": "Test item 10",
+      "x": 17.0,
+      "y": 458.316,
+      "width": 86.2578125,
+      "height": 19.200000762939453,
+      "font_size": 16.0,
+      "color": "#222222",
+      "href": null,
+      "in_viewport": true
+    },
+    {
+      "text": "0.00",
+      "x": 247.75,
+      "y": 458.316,
+      "width": 31.140625,
+      "height": 19.200000762939453,
+      "font_size": 16.0,
+      "color": "#222222",
+      "href": null,
+      "in_viewport": true
+    },
+    {
+      "text": "Test item 11",
+      "x": 17.0,
+      "y": 485.316,
+      "width": 85.0703125,
+      "height": 19.200000762939453,
+      "font_size": 16.0,
+      "color": "#222222",
+      "href": null,
+      "in_viewport": true
+    },
+    {
+      "text": "0.00",
+      "x": 247.75,
+      "y": 485.316,
+      "width": 31.140625,
+      "height": 19.200000762939453,
+      "font_size": 16.0,
+      "color": "#222222",
+      "href": null,
+      "in_viewport": true
+    },
+    {
+      "text": "Test item 12",
+      "x": 17.0,
+      "y": 512.316,
+      "width": 86.2578125,
+      "height": 19.200000762939453,
+      "font_size": 16.0,
+      "color": "#222222",
+      "href": null,
+      "in_viewport": false
+    },
+    {
+      "text": "0.00",
+      "x": 247.75,
+      "y": 512.316,
+      "width": 31.140625,
+      "height": 19.200000762939453,
+      "font_size": 16.0,
+      "color": "#222222",
+      "href": null,
+      "in_viewport": false
+    },
+    {
+      "text": "Test item 13",
+      "x": 17.0,
+      "y": 539.316,
+      "width": 86.2578125,
+      "height": 19.200000762939453,
+      "font_size": 16.0,
+      "color": "#222222",
+      "href": null,
+      "in_viewport": false
+    },
+    {
+      "text": "0.00",
+      "x": 247.75,
+      "y": 539.316,
+      "width": 31.140625,
+      "height": 19.200000762939453,
+      "font_size": 16.0,
+      "color": "#222222",
+      "href": null,
+      "in_viewport": false
+    },
+    {
+      "text": "Test item 14",
+      "x": 17.0,
+      "y": 566.316,
+      "width": 86.2578125,
+      "height": 19.200000762939453,
+      "font_size": 16.0,
+      "color": "#222222",
+      "href": null,
+      "in_viewport": false
+    },
+    {
+      "text": "0.00",
+      "x": 247.75,
+      "y": 566.316,
+      "width": 31.140625,
+      "height": 19.200000762939453,
+      "font_size": 16.0,
+      "color": "#222222",
+      "href": null,
+      "in_viewport": false
+    },
+    {
+      "text": "Test item 15",
+      "x": 17.0,
+      "y": 593.316,
+      "width": 86.2578125,
+      "height": 19.200000762939453,
+      "font_size": 16.0,
+      "color": "#222222",
+      "href": null,
+      "in_viewport": false
+    },
+    {
+      "text": "0.00",
+      "x": 247.75,
+      "y": 593.316,
+      "width": 31.140625,
+      "height": 19.200000762939453,
+      "font_size": 16.0,
+      "color": "#222222",
+      "href": null,
+      "in_viewport": false
+    },
+    {
+      "text": "Test item 16",
+      "x": 17.0,
+      "y": 620.316,
+      "width": 86.2578125,
+      "height": 19.200000762939453,
+      "font_size": 16.0,
+      "color": "#222222",
+      "href": null,
+      "in_viewport": false
+    },
+    {
+      "text": "0.00",
+      "x": 247.75,
+      "y": 620.316,
+      "width": 31.140625,
+      "height": 19.200000762939453,
+      "font_size": 16.0,
+      "color": "#222222",
+      "href": null,
+      "in_viewport": false
+    },
+    {
+      "text": "Test item 17",
+      "x": 17.0,
+      "y": 647.316,
+      "width": 86.2578125,
+      "height": 19.200000762939453,
+      "font_size": 16.0,
+      "color": "#222222",
+      "href": null,
+      "in_viewport": false
+    },
+    {
+      "text": "0.00",
+      "x": 247.75,
+      "y": 647.316,
+      "width": 31.140625,
+      "height": 19.200000762939453,
+      "font_size": 16.0,
+      "color": "#222222",
+      "href": null,
+      "in_viewport": false
+    }
+  ],
+  "links": [],
+  "images": [
+    {
+      "src": "cid:rail-map@example.invalid",
+      "x": 16.0,
+      "y": 89.6,
+      "width": 180.0,
+      "height": 54.0,
+      "available": true,
+      "bytes": 331,
+      "media_type": "image/png",
+      "blocked_reason": null,
+      "in_viewport": true
+    }
+  ],
+  "network": {
+    "requests": [
+      "cid:rail-map@example.invalid"
+    ],
+    "bytes_delivered": 0,
+    "deliveries": [
+      {
+        "url": "cid:rail-map@example.invalid",
+        "bytes": 331,
+        "media_type": "image/png",
+        "origin": "fixture-cid"
+      }
+    ],
+    "local_bytes_delivered": 331,
+    "failures": [],
+    "resource_map": null,
+    "provider": "mailrail-renderer-poc LocalNetProvider (fixture-local bytes only, no network)"
+  },
+  "script": {
+    "enabled": false,
+    "parser_scripting": false
+  },
+  "blocked_images": {
+    "policy": "none",
+    "markers": 0,
+    "hidden": 0,
+    "details": []
+  },
+  "field_sources": [
+    {
+      "field": "text_runs[].x/y/width/height",
+      "available": true,
+      "source": "parley glyph run offset/advance plus line metrics",
+      "reason": "taffy stores text boxes per inline root, so per-run boxes come from parley."
+    },
+    {
+      "field": "text_runs[].font_size",
+      "available": true,
+      "source": "computed style font-size of the run's element",
+      "reason": "parley's Style carries no font size; the brush id names the element."
+    },
+    {
+      "field": "text_runs[].color",
+      "available": true,
+      "source": "computed style color of the run's element",
+      "reason": "null only when the element has no computed style."
+    },
+    {
+      "field": "links[].x/y/width/height",
+      "available": false,
+      "source": "union of the text runs and image boxes of the anchor",
+      "reason": "Blitz keeps final_layout for block-level boxes only; an inline <a> reports a zero-size box, so no link box exists to read."
+    },
+    {
+      "field": "images[].available",
+      "available": true,
+      "source": "Blitz ImageData plus the fixture's own bytes",
+      "reason": "true only when the fixture carried the bytes; remote images stay blocked and report blocked_reason."
+    }
+  ]
+}

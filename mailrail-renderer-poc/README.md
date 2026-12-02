@@ -13,6 +13,15 @@ It renders the Mailrail fixture corpus with **two backends**:
   inventing it, and it runs scripts and fetches remote resources as a browser
   does.
 
+It also runs a **controlled comparison** against **Chromium** as the visual
+reference: one document, the same local bytes on both sides, no network, the same
+image policy and JavaScript disabled. Each run writes the full evidence set
+(`render.png`, `reference.png`, `diff.png`, `layout.json`, `metrics.json`,
+`capabilities.json`, `manifest.json`, `command.txt`) under `results/blitz/` and
+`results/chromium/`. The findings, the measurements and the separation between
+engine defects and deliberate decisions are in
+[`docs/renderer/visual-fidelity.md`](../docs/renderer/visual-fidelity.md).
+
 Both are measured against the S3 targets; the comparison table below is
 measured, not estimated. The application stays in Go: this crate is its own
 package, is not a workspace member of the repository, and nothing in `main.go`,
@@ -27,26 +36,69 @@ mise exec rust@latest -- cargo test
 ```
 
 ```text
-render-poc render  [--engine blitz|servo] <fixture> <out.png> [width] [height] [offset-y]
-render-poc outline [--engine blitz|servo] <fixture> [width] [height] [offset-y]
-render-poc bench   [--engine blitz|servo] <fixture> [width] [height]
+render-poc render   [--engine blitz|servo] [--resources <dir>|--map <file>]
+                    [--blocked-images none|markers] <fixture> <out.png> [width] [height] [offset-y]
+render-poc outline  [--engine blitz|servo] [--resources <dir>|--map <file>]
+                    [--blocked-images none|markers] <fixture> [width] [height] [offset-y]
+render-poc bench    [--engine blitz|servo] <fixture> [width] [height]
+render-poc compare  [--resources <dir>|--map <file>] [--results <dir>] [--port <n>]
+                    [--chromium <path>] <fixture> <config> [width] [height]
+render-poc variants [--out <dir>] [--resources <dir>] [<source>]
+render-poc serve    [--resources <dir>|--map <file>] [--document <file>] [--port <n>]
+render-poc probe    [--chromium <path>]
 ```
 
 - `--engine` defaults to `blitz`, so every command behaves as it did before
   Servo existed. `--engine=servo` is accepted too.
+- `--resources <dir>` or `--map <file>` supply the document's URLs from local
+  bytes: a directory keyed by path (`/img/logo.png` for `img/logo.png`) or a
+  mapping file of `<url-or-path>` TAB `<local path>` (comments with `#`). A URL
+  matched by its whole string first, then by its path, so one map serves both
+  `https://cdn.example/x.png` and `http://127.0.0.1:8787/x.png`. Nothing is
+  fetched: Blitz reads the file, and `compare`/`serve` hand the same bytes to
+  Chromium from a local HTTP server.
+- `--blocked-images none|markers`: Mailrail's own policy for images without local
+  bytes. `none` (the default) keeps the engine's behaviour — a reserved box with
+  nothing in it. `markers` replaces each such image, before layout, with a
+  placeholder that keeps the declared pixel dimensions, shows the alt text, marks
+  the resource as blocked and keeps the original URL in
+  `data-mailrail-blocked-src`. No request is made to learn a size. The policy is
+  documented in `src/markers.rs`.
+- `compare` renders one document with Blitz and with Chromium under the same
+  policy and writes the evidence. Configs: `blocked`, `local`, `placeholders`,
+  `no-images`.
+- `variants` regenerates `fixtures/variants/` and `fixtures/resources/` from
+  `fixtures/newsletter.html`; `cargo test` fails if a committed byte changed.
+- `serve` binds `127.0.0.1` and prints one JSON line with its origin, then answers
+  until the process is stopped. It is the server `compare` uses, exposed so a
+  caller can drive Chromium by hand.
+- `probe` measures the JavaScript policy on both engines with the control fixture
+  and prints the pixels it observed.
 - `<fixture>` is a `.html` file or an `.eml` message. Blitz resolves an `.eml`'s
   `cid:` images from the message; Servo does not resolve `cid:` at all.
 - `width`/`height` are the viewport in CSS pixels, default `525 958`.
 - `offset-y` is the document-space y of the first visible row. It is Blitz-only:
   `servoshell` has no scroll offset argument, and passing one is a usage error.
 - Exit codes: `0` success, `1` runtime failure (unreadable fixture, impossible
-  viewport, Servo unavailable or timed out), `2` bad usage.
+  viewport, Servo or Chromium unavailable or timed out, a reference screenshot
+  that is not a usable PNG), `2` bad usage.
 
 ```sh
 ./target/release/render-poc render fixtures/newsletter.html out/newsletter.png 525 958
 ./target/release/render-poc render --engine servo fixtures/newsletter.html out/servo.png 525 958
 ./target/release/render-poc outline --engine servo fixtures/newsletter.html
 ./target/release/render-poc bench --engine servo fixtures/complex-tables.html
+
+# Local bytes for a document whose images are on the internet
+./target/release/render-poc render --map fixtures/resources/newsletter.tsv \
+    fixtures/variants/newsletter.local.html out/local.png 525 958
+
+# Mailrail's markers for the images that stay blocked
+./target/release/render-poc outline --blocked-images markers fixtures/newsletter.html | tail -1 | jq .blocked_images
+
+# The comparison, and the evidence it writes
+./target/release/render-poc compare fixtures/variants/newsletter.local.html local \
+    --map fixtures/resources/newsletter.tsv
 ```
 
 `outline` and `bench` print JSON. `bench` prints it alone; with the Blitz engine
@@ -65,6 +117,17 @@ HTML5 parse diagnostics to stdout with `println!` (see [Blitz finding](#blitz-fi
 | `fixtures/cid-image.eml` | copied from `testdata/renderer/receipt.eml` | `multipart/related` with one embedded `cid:` PNG |
 | `fixtures/complex-tables.html` | **synthetic** | three table levels, remote and relative images, remote CSS, links, hidden and `opacity: 0` content, a `<script>`, a document taller than the viewport |
 | `fixtures/js-control.html` | **synthetic** | JavaScript control: a green div a script turns red |
+| `fixtures/password-reset.html` | **synthetic** | password reset: code with `letter-spacing`, button, footer border, remote logo |
+| `fixtures/plain-text.eml` | **synthetic** | a message with no `text/html` part: `text/plain` becomes escaped preformatted text |
+| `fixtures/base64-images.html` | **synthetic** | inline `data:` images, one valid and one reported `image-undecodable` |
+| `fixtures/invalid-html.html` | **synthetic** | malformed HTML 5, recovered without running its `<script>` |
+| `fixtures/responsive-css.html` | **synthetic** | two media queries, percentage widths, a fluid image, stacking columns |
+| `fixtures/long-message.html` | **synthetic**, generated | forty sections, far taller than a viewport |
+| `fixtures/multi-line-links.html` | **synthetic** | links that wrap, links split by inline elements, a link around a block image |
+| `fixtures/unicode-emoji.html` | **synthetic** | accents, Greek, Cyrillic, Hebrew, Arabic, CJK, combining marks, emoji |
+| `fixtures/font-metrics.html` | **synthetic** | the same string in seven families, to measure per-family glyph extents |
+| `fixtures/variants/newsletter.*.html` | **generated** by `render-poc variants` | the four comparison variants of the corpus newsletter |
+| `fixtures/resources/newsletter/` | **generated** by `render-poc variants` | the local bytes for the `local` variant, plus `newsletter.tsv` |
 
 `cargo test` re-checks that the two copies are byte-identical to the repository
 corpus when `../testdata/renderer/` is present. See `fixtures/README.md`.
@@ -137,6 +200,34 @@ would be guessing, so the JSON says so instead.
 - **No scroll offset.** There is no argument for it, so Servo always renders
   from the top of the document.
 - **Linux x86_64 only.** The release archive above is the Linux build.
+
+## The Chromium reference
+
+`compare` answers a different question from the bench: not "how fast" but "how
+faithful, when both engines are given the same conditions". The rules it
+enforces are in `src/reference.rs`:
+
+- **Same document**: one HTML text, written to `document.html` in both evidence
+  directories. An `.eml` goes through the fixture layer first, so Chromium gets
+  the markup and not the raw message.
+- **Same bytes**: Blitz reads them from the resource map; Chromium fetches them
+  from a local HTTP server built from the same map. `--host-resolver-rules="MAP *
+  ~NOTFOUND, EXCLUDE 127.0.0.1"` means no other host can resolve, so nothing
+  reaches the internet even if the document asks.
+- **JavaScript disabled**: `profile.default_content_setting_values.javascript = 2`
+  in the reference profile. Not `--blink-settings=scriptEnabled=false`: that flag
+  makes headless Chromium exit `0` without writing a screenshot at all.
+  `render-poc probe` measures the difference: green div under Blitz and under the
+  reference policy, red when the policy is flipped, which is the control that
+  proves the probe detects scripts.
+- **Same image policy**: `profile.default_content_setting_values.images` is `1`
+  where the bytes exist and `2` where they are blocked.
+- **Same size and scale**: `--window-size=W,H`, `--hide-scrollbars`,
+  `--force-device-scale-factor=1`. A screenshot that comes back at another size
+  is an error, not a comparison of two crops.
+
+The exact command line is recorded in `command.txt` and in `manifest.json` of
+every run. `results/README.md` describes the evidence tree.
 
 ## Engine comparison
 
@@ -295,6 +386,49 @@ Verified against `blitz-dom` 0.2.4, `blitz-html` 0.2.0, `blitz-paint` 0.2.1,
   `unrounded_layout`, which is what the painter uses, so boxes and pixels agree
   to sub-pixel.
 
+### Fidelity, measured against Chromium
+
+`docs/renderer/visual-fidelity.md` holds the numbers and the method. The findings
+that belong to the engine, with the evidence that isolates them:
+
+- **`<hr>` is not painted.** The newsletter's two `<hr color="#E0E0E0" size="1">`
+  rules are absent: in the `local` variant they are at rows 650 and 889 and in
+  `no-images` at 357 and 596, white in Blitz and `#E0E0E0` across 461 px in
+  Chromium. Borders do paint: the code box and the footer rule of
+  `password-reset.html` appear on both sides.
+- **A block image without bytes loses its height.** In `blocked`, the logo is
+  `87x0` for a declared `100x30`, the hero `525x0`, the tracker `459x0`; inline
+  images (`50x50`, `44x44`) keep both dimensions. Chromium reserves the declared
+  box in every case, which is why the whole document shifts by 16 px and the row
+  profile correlation falls to 0.341.
+- **A `1x1` image with bytes is drawn at `459x459`.** The tracker becomes a block
+  that fills the container width and keeps its 1:1 ratio, and it is the single
+  largest difference in the whole corpus: region mean 49,67,27 against the
+  background's 240 and a mean absolute difference of 144,28, which is why `local`
+  scores 29,65 % at 1600 px and 6,25 % at 958 px, where the tracker is below the
+  fold.
+- **A nested table is 16 px wider.** In `complex-tables.html` the inner table's
+  right border sits at x=208 where Chromium puts it at x=192, so the sibling
+  description cell wraps at a different width; the column profile correlation of
+  that fixture (0.880) is the lowest of the corpus.
+- **`display:block` on a `<td>` inside a media query removes the cell's content.**
+  At 400 px `responsive-css.html` renders 9 text runs instead of 15: both column
+  headings and their paragraphs vanish. Isolated by trimming the fixture: removing
+  `display:block` restores the content, removing only `width:100%` does not.
+- **Line spacing drifts by a fraction of a pixel per block.** In `long-message.html`
+  the vertical offset grows −1 px, −3, −4, −5, −6, −8 over 900 px, while the ink
+  density inside Blitz's own text boxes differs by 0.0013: the glyphs land where
+  the geometry says, the blocks accumulate a rounding difference.
+- **Font metrics agree when the family exists.** `font-metrics.html` draws the same
+  strings in seven families and the ink width matches exactly on all seven
+  (SSIM 0.9971, row correlation 0.999); both engines resolve `Arial` to
+  `Liberation Sans` here.
+
+A deliberate decision rather than a defect: Blitz leaves the canvas transparent
+where the document declares no background, and Chromium paints it white
+(411.794 transparent pixels in `invalid-html.html`, 123.375 in `plain-text.eml`,
+zero elsewhere). The comparison composites both over white and records the counts.
+
 ### Not available
 
 - **Inline link boxes.** Taffy maintains `final_layout` for block-level boxes
@@ -329,11 +463,17 @@ Verified against `blitz-dom` 0.2.4, `blitz-html` 0.2.0, `blitz-paint` 0.2.1,
 
 ## Tests
 
-`mise exec rust@latest -- cargo test` runs 59 tests:
+`mise exec rust@latest -- cargo test` runs 118 tests:
 
-- 13 unit tests: MIME decoding (quoted-printable, base64, boundaries, header
-  folding, errors), the target comparison helper, and Servo helpers (CID
-  counting, binary validation, process tree).
+- 50 unit tests: MIME decoding (quoted-printable, base64, boundaries, header
+  folding, errors), the target comparison helper, Servo helpers (CID counting,
+  binary validation, process tree), the resource map (directory and mapping file,
+  path lookup, `data:` decoding, the origin token), the local HTTP server (routes,
+  404, traversal, a taken port), the marker policy (declared dimensions, fallbacks,
+  hidden images, escaped values), the metrics (pixel difference, SSIM, ink
+  profiles and shifts, regions, the white composite), SHA-256 against the standard
+  vectors, Chromium command-line construction and preferences, and the variant
+  generator (four documents, eight stand-ins, determinism).
 - 14 CLI tests: JSON on the last stdout line, offset argument, PNG output, bench
   JSON, usage errors, missing fixture, help text, `--engine` parsing, unknown
   engine, Servo-only restrictions, and `MAILRAIL_SERVOSHELL` end-to-end with a
@@ -350,9 +490,25 @@ Verified against `blitz-dom` 0.2.4, `blitz-html` 0.2.0, `blitz-paint` 0.2.1,
   memory comes from the process, copied fixtures are byte-identical, the
   synthetic fixtures say they are synthetic.
 - 3 raster tests: requested PNG size, determinism, scroll changes pixels.
+- 8 corpus tests: plain text without an HTML part, `data:` images (one decoded,
+  one reported undecodable), malformed HTML recovered without running its script,
+  responsive reflow (including the measured `display:block` cell loss), a long
+  document that scrolls, a wrapping link and a zero-height link around a blocked
+  block image, Unicode and RTL characters, and that every new fixture labels
+  itself synthetic.
+- 8 variant tests: the committed variants and resources are byte-identical to the
+  generator, the mapping and the directory form are interchangeable, the `local`
+  variant resolves all nine images, the blocked one blocks all nine, the
+  placeholder one shows the alt texts, the no-images one requests nothing, and the
+  marker policy is off by default.
+- 5 comparison tests: the whole evidence set for both engines with the manifest
+  fields, the same document and bytes on both sides, determinism of the renderer,
+  a missing browser is an error, an unknown config is rejected.
 
 Tests that need the real `servoshell` skip with an explanation when neither
-`MAILRAIL_SERVOSHELL` nor the cache is present; everything else runs everywhere.
+`MAILRAIL_SERVOSHELL` nor the cache is present, and the comparison tests skip the
+same way when no Chromium is found (`MAILRAIL_CHROMIUM` or `PATH`); everything
+else runs everywhere.
 Rendering is serialised in the test suite for the `blitz-paint` reason above.
 
 ## Dependencies
@@ -361,5 +517,16 @@ Rendering is serialised in the test suite for the `blitz-paint` reason above.
 `anyrender_vello_cpu`, `parley`, `style` (Blitz's Stylo, already in the graph,
 used to read computed font size, colour and visibility), `png`, `serde`,
 `serde_json` and `base64`. No networking, no windowing, no scripting engine.
+
+`image` is declared with the PNG codec on for one reason: `blitz-dom` depends on
+it with `default-features = false`, so its own decoder cannot read any format and
+every local image would be `image-undecodable`. Pinning the same version with the
+`png` feature enables the codec Blitz already tries to use; no crate is added (it
+is the same version already in `Cargo.lock`), and a JPEG or GIF part is still
+reported as `image-undecodable` instead of being guessed at.
+
 Servo adds no dependency: it is an external prebuilt binary driven through
-`std::process`, `curl` and `tar`.
+`std::process`, `curl` and `tar`. Chromium adds no dependency either: it is an
+external binary driven through `std::process`, with a profile preference file
+written into a temporary directory and a small HTTP server written here with
+`std::net`.

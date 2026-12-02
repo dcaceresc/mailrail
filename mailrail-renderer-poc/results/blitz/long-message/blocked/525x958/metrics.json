@@ -1,0 +1,542 @@
+{
+  "engine_note": "the same measurements are written in both engine directories",
+  "render_engine": "blitz",
+  "reference_engine": "Chromium 158.0.8127.88 Omarchy",
+  "composite": {
+    "background": "white",
+    "note": "both rasters are composited over opaque white before any measurement: Blitz leaves the canvas transparent where the document declares no background, Chromium paints it white, and a reader sees the composite",
+    "transparent_pixels_blitz": 0,
+    "transparent_pixels_reference": 0
+  },
+  "pixel": {
+    "different": 126632,
+    "total": 502950,
+    "fraction": 0.25177850680982206,
+    "beyond_noise": 115665,
+    "bounds": [
+      2,
+      0,
+      522,
+      957
+    ]
+  },
+  "ssim": 0.46737801304424265,
+  "ink": {
+    "rows": 0.793187702256549,
+    "columns": 0.9651686782821273,
+    "best_row_shift": -5,
+    "rows_at_best_shift": 0.8849136354572041,
+    "best_column_shift": 0,
+    "columns_at_best_shift": 0.9651686782821273,
+    "threshold": 160.0,
+    "ink_blitz": 82674.0,
+    "ink_reference": 83943.0
+  },
+  "images": [],
+  "text_run_ink": {
+    "runs": 37,
+    "runs_with_reference_ink": 37,
+    "fraction": 1.0,
+    "mean_ink_blitz": 0.1919364354082281,
+    "mean_ink_reference": 0.19323952243975548,
+    "mean_ink_difference": 0.0013030870315273724,
+    "widest_run": {
+      "text": "Párrafo 7. El documento supera ampliamente la altura de la ventana, así que ",
+      "box_px": [
+        20.5,
+        883.326,
+        480.9560546875,
+        21.0
+      ],
+      "blitz_ink_width": 475,
+      "reference_ink_width": 476,
+      "blitz_ink_height": 13,
+      "reference_ink_height": 22
+    },
+    "extents": [
+      {
+        "text": "Mensaje largo sintético",
+        "box_px": [
+          20.5,
+          18.895,
+          221.171875,
+          24.0
+        ],
+        "blitz_ink_width": 222,
+        "reference_ink_width": 222,
+        "blitz_ink_height": 25,
+        "reference_ink_height": 25
+      },
+      {
+        "text": "Cuarenta secciones para medir un documento que no cabe en la ventana.",
+        "box_px": [
+          20.5,
+          50.326,
+          459.9697265625,
+          21.0
+        ],
+        "blitz_ink_width": 461,
+        "reference_ink_width": 461,
+        "blitz_ink_height": 22,
+        "reference_ink_height": 22
+      },
+      {
+        "text": "Sección 1 del mensaje largo",
+        "box_px": [
+          20.5,
+          97.421,
+          200.91796875,
+          18.0
+        ],
+        "blitz_ink_width": 200,
+        "reference_ink_width": 200,
+        "blitz_ink_height": 15,
+        "reference_ink_height": 14
+      },
+      {
+        "text": "Párrafo 1. El documento supera ampliamente la altura de la ventana, así que ",
+        "box_px": [
+          20.5,
+          121.326,
+          480.9560546875,
+          21.0
+        ],
+        "blitz_ink_width": 475,
+        "reference_ink_width": 475,
+        "blitz_ink_height": 13,
+        "reference_ink_height": 22
+      },
+      {
+        "text": "el desplazamiento vertical y el tamaño total del documento son parte de la ",
+        "box_px": [
+          20.5,
+          142.326,
+          463.8251953125,
+          21.0
+        ],
+        "blitz_ink_width": 459,
+        "reference_ink_width": 460,
+        "blitz_ink_height": 13,
+        "reference_ink_height": 22
+      },
+      {
+        "text": "prueba. El texto se repite con variaciones mínimas para que el motor no ",
+        "box_px": [
+          20.5,
+          163.326,
+          450.5703125,
+          21.0
+        ],
+        "blitz_ink_width": 446,
+        "reference_ink_width": 446,
+        "blitz_ink_height": 13,
+        "reference_ink_height": 22
+      },
+      {
+        "text": "pueda optimizarlo por duplicados exactos.",
+        "box_px": [
+          20.5,
+          184.326,
+          261.48828125,
+          21.0
+        ],
+        "blitz_ink_width": 260,
+        "reference_ink_width": 260,
+        "blitz_ink_height": 13,
+        "reference_ink_height": 14
+      },
+      {
+        "text": "Sección 2 del mensaje largo",
+        "box_px": [
+          20.5,
+          224.421,
+          200.91796875,
+          18.0
+        ],
+        "blitz_ink_width": 200,
+        "reference_ink_width": 200,
+        "blitz_ink_height": 15,
+        "reference_ink_height": 14
+      },
+      {
+        "text": "Párrafo 2. El documento supera ampliamente la altura de la ventana, así que ",
+        "box_px": [
+          20.5,
+          248.326,
+          480.9560546875,
+          21.0
+        ],
+        "blitz_ink_width": 475,
+        "reference_ink_width": 475,
+        "blitz_ink_height": 13,
+        "reference_ink_height": 22
+      },
+      {
+        "text": "el desplazamiento vertical y el tamaño total del documento son parte de la ",
+        "box_px": [
+          20.5,
+          269.326,
+          463.8251953125,
+          21.0
+        ],
+        "blitz_ink_width": 459,
+        "reference_ink_width": 460,
+        "blitz_ink_height": 13,
+        "reference_ink_height": 22
+      },
+      {
+        "text": "prueba. El texto se repite con variaciones mínimas para que el motor no ",
+        "box_px": [
+          20.5,
+          290.326,
+          450.5703125,
+          21.0
+        ],
+        "blitz_ink_width": 446,
+        "reference_ink_width": 446,
+        "blitz_ink_height": 13,
+        "reference_ink_height": 22
+      },
+      {
+        "text": "pueda optimizarlo por duplicados exactos.",
+        "box_px": [
+          20.5,
+          311.326,
+          261.48828125,
+          21.0
+        ],
+        "blitz_ink_width": 260,
+        "reference_ink_width": 260,
+        "blitz_ink_height": 13,
+        "reference_ink_height": 13
+      },
+      {
+        "text": "Sección 3 del mensaje largo",
+        "box_px": [
+          20.5,
+          351.421,
+          200.91796875,
+          18.0
+        ],
+        "blitz_ink_width": 200,
+        "reference_ink_width": 200,
+        "blitz_ink_height": 15,
+        "reference_ink_height": 14
+      },
+      {
+        "text": "Párrafo 3. El documento supera ampliamente la altura de la ventana, así que ",
+        "box_px": [
+          20.5,
+          375.326,
+          480.9560546875,
+          21.0
+        ],
+        "blitz_ink_width": 475,
+        "reference_ink_width": 475,
+        "blitz_ink_height": 13,
+        "reference_ink_height": 22
+      },
+      {
+        "text": "el desplazamiento vertical y el tamaño total del documento son parte de la ",
+        "box_px": [
+          20.5,
+          396.326,
+          463.8251953125,
+          21.0
+        ],
+        "blitz_ink_width": 459,
+        "reference_ink_width": 460,
+        "blitz_ink_height": 13,
+        "reference_ink_height": 22
+      },
+      {
+        "text": "prueba. El texto se repite con variaciones mínimas para que el motor no ",
+        "box_px": [
+          20.5,
+          417.326,
+          450.5703125,
+          21.0
+        ],
+        "blitz_ink_width": 446,
+        "reference_ink_width": 446,
+        "blitz_ink_height": 13,
+        "reference_ink_height": 22
+      },
+      {
+        "text": "pueda optimizarlo por duplicados exactos.",
+        "box_px": [
+          20.5,
+          438.326,
+          261.48828125,
+          21.0
+        ],
+        "blitz_ink_width": 260,
+        "reference_ink_width": 260,
+        "blitz_ink_height": 13,
+        "reference_ink_height": 12
+      },
+      {
+        "text": "Sección 4 del mensaje largo",
+        "box_px": [
+          20.5,
+          478.421,
+          200.91796875,
+          18.0
+        ],
+        "blitz_ink_width": 200,
+        "reference_ink_width": 200,
+        "blitz_ink_height": 15,
+        "reference_ink_height": 13
+      },
+      {
+        "text": "Párrafo 4. El documento supera ampliamente la altura de la ventana, así que ",
+        "box_px": [
+          20.5,
+          502.326,
+          480.9560546875,
+          21.0
+        ],
+        "blitz_ink_width": 475,
+        "reference_ink_width": 475,
+        "blitz_ink_height": 13,
+        "reference_ink_height": 22
+      },
+      {
+        "text": "el desplazamiento vertical y el tamaño total del documento son parte de la ",
+        "box_px": [
+          20.5,
+          523.326,
+          463.8251953125,
+          21.0
+        ],
+        "blitz_ink_width": 459,
+        "reference_ink_width": 460,
+        "blitz_ink_height": 13,
+        "reference_ink_height": 22
+      },
+      {
+        "text": "prueba. El texto se repite con variaciones mínimas para que el motor no ",
+        "box_px": [
+          20.5,
+          544.326,
+          450.5703125,
+          21.0
+        ],
+        "blitz_ink_width": 446,
+        "reference_ink_width": 446,
+        "blitz_ink_height": 13,
+        "reference_ink_height": 22
+      },
+      {
+        "text": "pueda optimizarlo por duplicados exactos.",
+        "box_px": [
+          20.5,
+          565.326,
+          261.48828125,
+          21.0
+        ],
+        "blitz_ink_width": 260,
+        "reference_ink_width": 260,
+        "blitz_ink_height": 13,
+        "reference_ink_height": 11
+      },
+      {
+        "text": "Sección 5 del mensaje largo",
+        "box_px": [
+          20.5,
+          605.421,
+          200.91796875,
+          18.0
+        ],
+        "blitz_ink_width": 200,
+        "reference_ink_width": 200,
+        "blitz_ink_height": 15,
+        "reference_ink_height": 12
+      },
+      {
+        "text": "Párrafo 5. El documento supera ampliamente la altura de la ventana, así que ",
+        "box_px": [
+          20.5,
+          629.326,
+          480.9560546875,
+          21.0
+        ],
+        "blitz_ink_width": 475,
+        "reference_ink_width": 475,
+        "blitz_ink_height": 13,
+        "reference_ink_height": 22
+      },
+      {
+        "text": "el desplazamiento vertical y el tamaño total del documento son parte de la ",
+        "box_px": [
+          20.5,
+          650.326,
+          463.8251953125,
+          21.0
+        ],
+        "blitz_ink_width": 459,
+        "reference_ink_width": 460,
+        "blitz_ink_height": 13,
+        "reference_ink_height": 22
+      },
+      {
+        "text": "prueba. El texto se repite con variaciones mínimas para que el motor no ",
+        "box_px": [
+          20.5,
+          671.326,
+          450.5703125,
+          21.0
+        ],
+        "blitz_ink_width": 446,
+        "reference_ink_width": 446,
+        "blitz_ink_height": 13,
+        "reference_ink_height": 22
+      },
+      {
+        "text": "pueda optimizarlo por duplicados exactos.",
+        "box_px": [
+          20.5,
+          692.326,
+          261.48828125,
+          21.0
+        ],
+        "blitz_ink_width": 260,
+        "reference_ink_width": 260,
+        "blitz_ink_height": 13,
+        "reference_ink_height": 10
+      },
+      {
+        "text": "Sección 6 del mensaje largo",
+        "box_px": [
+          20.5,
+          732.421,
+          200.91796875,
+          18.0
+        ],
+        "blitz_ink_width": 200,
+        "reference_ink_width": 200,
+        "blitz_ink_height": 15,
+        "reference_ink_height": 11
+      },
+      {
+        "text": "Párrafo 6. El documento supera ampliamente la altura de la ventana, así que ",
+        "box_px": [
+          20.5,
+          756.326,
+          480.9560546875,
+          21.0
+        ],
+        "blitz_ink_width": 475,
+        "reference_ink_width": 476,
+        "blitz_ink_height": 13,
+        "reference_ink_height": 22
+      },
+      {
+        "text": "el desplazamiento vertical y el tamaño total del documento son parte de la ",
+        "box_px": [
+          20.5,
+          777.326,
+          463.8251953125,
+          21.0
+        ],
+        "blitz_ink_width": 459,
+        "reference_ink_width": 460,
+        "blitz_ink_height": 13,
+        "reference_ink_height": 22
+      },
+      {
+        "text": "prueba. El texto se repite con variaciones mínimas para que el motor no ",
+        "box_px": [
+          20.5,
+          798.326,
+          450.5703125,
+          21.0
+        ],
+        "blitz_ink_width": 446,
+        "reference_ink_width": 446,
+        "blitz_ink_height": 13,
+        "reference_ink_height": 22
+      },
+      {
+        "text": "pueda optimizarlo por duplicados exactos.",
+        "box_px": [
+          20.5,
+          819.326,
+          261.48828125,
+          21.0
+        ],
+        "blitz_ink_width": 260,
+        "reference_ink_width": 260,
+        "blitz_ink_height": 13,
+        "reference_ink_height": 9
+      },
+      {
+        "text": "Sección 7 del mensaje largo",
+        "box_px": [
+          20.5,
+          859.421,
+          200.91796875,
+          18.0
+        ],
+        "blitz_ink_width": 200,
+        "reference_ink_width": 200,
+        "blitz_ink_height": 15,
+        "reference_ink_height": 19
+      },
+      {
+        "text": "Párrafo 7. El documento supera ampliamente la altura de la ventana, así que ",
+        "box_px": [
+          20.5,
+          883.326,
+          480.9560546875,
+          21.0
+        ],
+        "blitz_ink_width": 475,
+        "reference_ink_width": 476,
+        "blitz_ink_height": 13,
+        "reference_ink_height": 22
+      },
+      {
+        "text": "el desplazamiento vertical y el tamaño total del documento son parte de la ",
+        "box_px": [
+          20.5,
+          904.326,
+          463.8251953125,
+          21.0
+        ],
+        "blitz_ink_width": 459,
+        "reference_ink_width": 460,
+        "blitz_ink_height": 13,
+        "reference_ink_height": 22
+      },
+      {
+        "text": "prueba. El texto se repite con variaciones mínimas para que el motor no ",
+        "box_px": [
+          20.5,
+          925.326,
+          450.5703125,
+          21.0
+        ],
+        "blitz_ink_width": 446,
+        "reference_ink_width": 446,
+        "blitz_ink_height": 13,
+        "reference_ink_height": 22
+      },
+      {
+        "text": "pueda optimizarlo por duplicados exactos.",
+        "box_px": [
+          20.5,
+          946.326,
+          261.48828125,
+          21.0
+        ],
+        "blitz_ink_width": 257,
+        "reference_ink_width": 260,
+        "blitz_ink_height": 9,
+        "reference_ink_height": 8
+      }
+    ]
+  },
+  "tool": "mailrail-renderer-poc 0.1.0 compare (in-crate metrics: exact RGBA difference, SSIM over 8x8 luma windows, luma-threshold ink profiles)",
+  "acceptance": "no single number decides acceptance: SSIM and the pixel counts are inputs, and the layout, region and run-ink measurements decide what the difference is made of"
+}

@@ -1,0 +1,62 @@
+{
+  "engine": "blitz",
+  "engine_version": "blitz-dom 0.2.4, blitz-html 0.2.0, blitz-paint 0.2.1, anyrender_vello_cpu 0.8.1, parley 0.6.0 (crate 0.1.0, rustc 1.100.1 (20ddd0171 2026-11-25))",
+  "commit": "ca210814a89598a6d424ccada82fb4c5c9f3db67",
+  "fixture": "fixtures/cid-image.eml",
+  "fixture_sha256": "ef94c8dad9d9fbf48034759840187d778998833ee517474a90145da6c0052c37",
+  "document_sha256": "4d2b1cc479324e348916be9622465f7fc481a26a19626fe39384aeffd245e99e",
+  "render_sha256": "ee140950c2d88382a668fb3c9ceade41c783201ecb8b28d02ff4fb3b4bbdd964",
+  "reference_sha256": "c161ed7f92a1a6597274b51211c5fd99c3cfda5d6e64e02373f81cc42f945296",
+  "diff_sha256": "8ff4db2a2501ad746c60b4051ee26e343c6eb8ed03627ff9e71506b3fb5a0e98",
+  "config": "local",
+  "config_policy": "every remote src resolves to a local file through the resource map; Blitz reads the file and Chromium fetches the same bytes from the local server",
+  "config_limitation": "the corpus document points at images on the public internet, which this lab does not fetch: the local bytes are generated stand-ins with the declared dimensions, so the comparison measures box geometry, spacing and painting, not the artwork",
+  "viewport": {
+    "width": 525,
+    "height": 500
+  },
+  "offset_y": 0.0,
+  "os": "Omarchy (Linux 7.2.15-4-omarchy, x86_64)",
+  "hardware": "12th Gen Intel(R) Core(TM) i5-1235U, 12 threads, 31.0 GB RAM",
+  "command": "/usr/bin/chromium --headless=new --disable-gpu --force-device-scale-factor=1 --hide-scrollbars --window-size=525,500 --user-data-dir=/tmp/gpHzUpCP/gaw8y859/mailrail-renderer-poc-128887-compare-cid-image-local/profile \"--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1\" --disable-background-networking --disable-component-update --disable-default-apps --disable-sync --disable-extensions --disable-features=Translate,MediaRouter --no-first-run --no-default-browser-check --metrics-recording-only --safebrowsing-disable-auto-update --run-all-compositor-stages-before-draw --screenshot=/tmp/gpHzUpCP/gaw8y859/mailrail-renderer-poc-128887-compare-cid-image-local/work/reference.png http://127.0.0.1:45189/document.html",
+  "blitz_command": "render-poc render --blocked-images=none --resources=none fixtures/cid-image.eml 525x500 (in-process; no HTTP)",
+  "server_origin": "http://127.0.0.1:45189",
+  "resources": null,
+  "measured": {
+    "pixel_different": 44561,
+    "pixel_total": 262500,
+    "pixel_fraction": 0.16975619047619048,
+    "pixel_beyond_noise": 43043,
+    "ssim": 0.7539967305670482,
+    "ink_rows": 0.4369730758847901,
+    "ink_columns": 0.7108687150042572,
+    "ink_threshold": 160.0,
+    "images_available": 1,
+    "images_total": 1,
+    "markers_drawn": 0,
+    "text_runs": 39,
+    "document_height": 689,
+    "reference_render_ms": 333.283029,
+    "transparent_pixels_blitz": 0,
+    "transparent_pixels_reference": 0
+  },
+  "limitations": [
+    "the corpus document points at images on the public internet, which this lab does not fetch: the local bytes are generated stand-ins with the declared dimensions, so the comparison measures box geometry, spacing and painting, not the artwork",
+    "Chromium cannot resolve `cid:` references, so a message that embeds its images is not an equal-policy pair for those images",
+    "Blitz exports layout geometry and Chromium does not: the reference side of a layout comparison is its raster, measured through ink profiles and per-run ink presence, not an exported box",
+    "glyph antialiasing differs between the two engines on every glyph, so the global pixel difference and SSIM are dominated by text rendering",
+    "ink is a luma threshold of 160 on both rasters; an area darker than that counts as ink on both sides",
+    "the document is 689 px tall and the evidence covers the top 500 px (the viewport); nothing below it is compared"
+  ],
+  "evidence": [
+    "document.html",
+    "render.png",
+    "reference.png",
+    "diff.png",
+    "layout.json",
+    "metrics.json",
+    "capabilities.json",
+    "manifest.json",
+    "command.txt"
+  ]
+}

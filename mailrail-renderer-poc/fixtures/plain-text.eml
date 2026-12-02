@@ -1,0 +1,24 @@
+From: sender@example.invalid
+To: recipient@example.invalid
+Subject: Aviso sintético de solo texto
+MIME-Version: 1.0
+Content-Type: text/plain; charset="utf-8"
+Content-Transfer-Encoding: quoted-printable
+
+SYNTHETIC FIXTURE: written for the Mailrail renderer proof of concept, not a
+real vendor message.
+
+Este mensaje no tiene parte text/html: es un correo de solo texto.
+
+El visor debe representarlo sin inventar maquetaci=C3=B3n, conservando los saltos
+de l=C3=ADnea y sin convertir nada en HTML activo. Una l=C3=ADnea muy larga como esta sirve
+para comprobar que el texto se ajusta al ancho del lienzo.
+
+  - una lista con sangr=C3=ADa
+  - un segundo elemento
+  - y un tercero con acentos: acci=C3=B3n, se=C3=B1al, ni=C3=B1o
+
+Un enlace escrito tal cual: https://example.invalid/reset?token=SYNTHETIC
+
+Saludos,
+El equipo de ejemplo

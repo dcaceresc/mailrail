@@ -1,0 +1,732 @@
+{
+  "engine_note": "the same measurements are written in both engine directories",
+  "render_engine": "blitz",
+  "reference_engine": "Chromium 158.0.8127.88 Omarchy",
+  "composite": {
+    "background": "white",
+    "note": "both rasters are composited over opaque white before any measurement: Blitz leaves the canvas transparent where the document declares no background, Chromium paints it white, and a reader sees the composite",
+    "transparent_pixels_blitz": 0,
+    "transparent_pixels_reference": 0
+  },
+  "pixel": {
+    "different": 105578,
+    "total": 502950,
+    "fraction": 0.20991748682771647,
+    "beyond_noise": 100488,
+    "bounds": [
+      11,
+      16,
+      488,
+      957
+    ]
+  },
+  "ssim": 0.7000157819765801,
+  "ink": {
+    "rows": 0.31988272493067244,
+    "columns": 0.8799166370488924,
+    "best_row_shift": 0,
+    "rows_at_best_shift": 0.31988272493067244,
+    "best_column_shift": 0,
+    "columns_at_best_shift": 0.8799166370488924,
+    "threshold": 160.0,
+    "ink_blitz": 21417.0,
+    "ink_reference": 24385.0
+  },
+  "images": [
+    {
+      "src": "https://image.example.invalid/synthetic-banner.png",
+      "box_px": [
+        12.0,
+        130.4,
+        320.0,
+        48.0
+      ],
+      "available_to_blitz": false,
+      "blocked_reason": "remote-blocked",
+      "blitz_mean_rgb": [
+        255.0,
+        255.0,
+        255.0
+      ],
+      "reference_mean_rgb": [
+        213.28501275510203,
+        216.190943877551,
+        219.14942602040816
+      ],
+      "mean_absolute_difference": 29.093654336734694,
+      "reference_ink": 0.13737244897959183
+    },
+    {
+      "src": "synthetic-missing-local.png",
+      "box_px": [
+        336.445,
+        138.4,
+        40.0,
+        40.0
+      ],
+      "available_to_blitz": false,
+      "blocked_reason": "scheme-unsupported",
+      "blitz_mean_rgb": [
+        255.0,
+        255.0,
+        255.0
+      ],
+      "reference_mean_rgb": [
+        214.3521713265913,
+        217.1570493753718,
+        221.01070791195716
+      ],
+      "mean_absolute_difference": 28.12001784651993,
+      "reference_ink": 0.11600237953599048
+    }
+  ],
+  "text_run_ink": {
+    "runs": 71,
+    "runs_with_reference_ink": 58,
+    "fraction": 0.8169014084507042,
+    "mean_ink_blitz": 0.17818322009692153,
+    "mean_ink_reference": 0.07737775432207689,
+    "mean_ink_difference": 0.10080546577484464,
+    "widest_run": {
+      "text": "Three levels of tables, inline CSS, a price column, links and images ",
+      "box_px": [
+        12.0,
+        50.916,
+        481.1171875,
+        24.0
+      ],
+      "blitz_ink_width": 476,
+      "reference_ink_width": 476,
+      "blitz_ink_height": 15,
+      "reference_ink_height": 15
+    },
+    "extents": [
+      {
+        "text": "Synthetic nested tables",
+        "box_px": [
+          12.0,
+          12.084,
+          245.73828125,
+          26.400001525878906
+        ],
+        "blitz_ink_width": 244,
+        "reference_ink_width": 244,
+        "blitz_ink_height": 21,
+        "reference_ink_height": 21
+      },
+      {
+        "text": "Three levels of tables, inline CSS, a price column, links and images ",
+        "box_px": [
+          12.0,
+          50.916,
+          481.1171875,
+          24.0
+        ],
+        "blitz_ink_width": 476,
+        "reference_ink_width": 476,
+        "blitz_ink_height": 15,
+        "reference_ink_height": 15
+      },
+      {
+        "text": "that must stay blocked. Everything on this page is invented for the ",
+        "box_px": [
+          12.0,
+          74.916,
+          470.484375,
+          24.0
+        ],
+        "blitz_ink_width": 465,
+        "reference_ink_width": 465,
+        "blitz_ink_height": 15,
+        "reference_ink_height": 15
+      },
+      {
+        "text": "renderer proof of concept.",
+        "box_px": [
+          12.0,
+          98.916,
+          184.109375,
+          24.0
+        ],
+        "blitz_ink_width": 182,
+        "reference_ink_width": 182,
+        "blitz_ink_height": 15,
+        "reference_ink_height": 15
+      },
+      {
+        "text": "Order summary",
+        "box_px": [
+          21.0,
+          185.916,
+          119.1640625,
+          19.200000762939453
+        ],
+        "blitz_ink_width": 118,
+        "reference_ink_width": 29,
+        "blitz_ink_height": 15,
+        "reference_ink_height": 12
+      },
+      {
+        "text": "Line",
+        "box_px": [
+          29.0,
+          217.116,
+          30.25,
+          19.200000762939453
+        ],
+        "blitz_ink_width": 29,
+        "reference_ink_width": 21,
+        "blitz_ink_height": 12,
+        "reference_ink_height": 12
+      },
+      {
+        "text": "Nested A",
+        "box_px": [
+          38.0,
+          249.316,
+          64.9296875,
+          19.200000762939453
+        ],
+        "blitz_ink_width": 64,
+        "reference_ink_width": 64,
+        "blitz_ink_height": 12,
+        "reference_ink_height": 7
+      },
+      {
+        "text": "Nested B",
+        "box_px": [
+          38.0,
+          276.516,
+          65.8125,
+          19.200000762939453
+        ],
+        "blitz_ink_width": 64,
+        "reference_ink_width": 66,
+        "blitz_ink_height": 12,
+        "reference_ink_height": 12
+      },
+      {
+        "text": "Synthetic description column with a ",
+        "box_px": [
+          201.0,
+          212.831,
+          206.654296875,
+          15.600000381469727
+        ],
+        "blitz_ink_width": 202,
+        "reference_ink_width": 190,
+        "blitz_ink_height": 13,
+        "reference_ink_height": 17
+      },
+      {
+        "text": "narrow measure, so the line box has ",
+        "box_px": [
+          201.0,
+          228.831,
+          213.1669921875,
+          15.600000381469727
+        ],
+        "blitz_ink_width": 208,
+        "reference_ink_width": 194,
+        "blitz_ink_height": 12,
+        "reference_ink_height": 17
+      },
+      {
+        "text": "to wrap more than once.",
+        "box_px": [
+          201.0,
+          243.831,
+          140.18798828125,
+          15.600000381469727
+        ],
+        "blitz_ink_width": 139,
+        "reference_ink_width": 123,
+        "blitz_ink_height": 13,
+        "reference_ink_height": 5
+      },
+      {
+        "text": "0.00",
+        "box_px": [
+          433.806,
+          213.021,
+          29.1943359375,
+          18.0
+        ],
+        "blitz_ink_width": 28,
+        "reference_ink_width": 28,
+        "blitz_ink_height": 11,
+        "reference_ink_height": 10
+      },
+      {
+        "text": "Second row",
+        "box_px": [
+          21.0,
+          312.716,
+          84.4921875,
+          19.200000762939453
+        ],
+        "blitz_ink_width": 83,
+        "reference_ink_width": 85,
+        "blitz_ink_height": 12,
+        "reference_ink_height": 14
+      },
+      {
+        "text": "Second description",
+        "box_px": [
+          201.0,
+          312.431,
+          110.56982421875,
+          15.600000381469727
+        ],
+        "blitz_ink_width": 109,
+        "reference_ink_width": 108,
+        "blitz_ink_height": 13,
+        "reference_ink_height": 11
+      },
+      {
+        "text": "0.00",
+        "box_px": [
+          433.806,
+          312.621,
+          29.1943359375,
+          18.0
+        ],
+        "blitz_ink_width": 28,
+        "reference_ink_width": 31,
+        "blitz_ink_height": 11,
+        "reference_ink_height": 11
+      },
+      {
+        "text": "Synthetic report",
+        "box_px": [
+          12.0,
+          352.916,
+          112.0546875,
+          19.200000762939453
+        ],
+        "blitz_ink_width": 112,
+        "reference_ink_width": 86,
+        "blitz_ink_height": 15,
+        "reference_ink_height": 21
+      },
+      {
+        "text": " · ",
+        "box_px": [
+          124.055,
+          352.916,
+          14.21875,
+          19.200000762939453
+        ],
+        "blitz_ink_width": 9,
+        "reference_ink_width": null,
+        "blitz_ink_height": 8,
+        "reference_ink_height": null
+      },
+      {
+        "text": "synthetic@example.invalid",
+        "box_px": [
+          138.273,
+          352.916,
+          189.6640625,
+          19.200000762939453
+        ],
+        "blitz_ink_width": 190,
+        "reference_ink_width": 52,
+        "blitz_ink_height": 15,
+        "reference_ink_height": 7
+      },
+      {
+        "text": " · ",
+        "box_px": [
+          327.938,
+          352.916,
+          14.21875,
+          19.200000762939453
+        ],
+        "blitz_ink_width": 16,
+        "reference_ink_width": null,
+        "blitz_ink_height": 8,
+        "reference_ink_height": null
+      },
+      {
+        "text": "Jump to the bottom",
+        "box_px": [
+          342.156,
+          352.916,
+          136.9609375,
+          19.200000762939453
+        ],
+        "blitz_ink_width": 137,
+        "reference_ink_width": 105,
+        "blitz_ink_height": 15,
+        "reference_ink_height": 21
+      },
+      {
+        "text": "Row",
+        "box_px": [
+          74.947,
+          383.116,
+          33.7734375,
+          19.200000762939453
+        ],
+        "blitz_ink_width": 33,
+        "reference_ink_width": null,
+        "blitz_ink_height": 12,
+        "reference_ink_height": null
+      },
+      {
+        "text": "Nested",
+        "box_px": [
+          222.324,
+          383.116,
+          53.3515625,
+          19.200000762939453
+        ],
+        "blitz_ink_width": 52,
+        "reference_ink_width": null,
+        "blitz_ink_height": 12,
+        "reference_ink_height": null
+      },
+      {
+        "text": "Amount",
+        "box_px": [
+          368.952,
+          383.116,
+          60.4296875,
+          19.200000762939453
+        ],
+        "blitz_ink_width": 60,
+        "reference_ink_width": null,
+        "blitz_ink_height": 12,
+        "reference_ink_height": null
+      },
+      {
+        "text": "Row 01",
+        "box_px": [
+          21.0,
+          410.316,
+          54.25,
+          19.200000762939453
+        ],
+        "blitz_ink_width": 53,
+        "reference_ink_width": 52,
+        "blitz_ink_height": 12,
+        "reference_ink_height": 12
+      },
+      {
+        "text": "inner 01",
+        "box_px": [
+          186.667,
+          414.316,
+          57.8203125,
+          19.200000762939453
+        ],
+        "blitz_ink_width": 56,
+        "reference_ink_width": 35,
+        "blitz_ink_height": 12,
+        "reference_ink_height": 9
+      },
+      {
+        "text": "1.00",
+        "box_px": [
+          433.806,
+          410.221,
+          29.1943359375,
+          18.0
+        ],
+        "blitz_ink_width": 27,
+        "reference_ink_width": 28,
+        "blitz_ink_height": 11,
+        "reference_ink_height": 10
+      },
+      {
+        "text": "Row 02",
+        "box_px": [
+          21.0,
+          445.516,
+          54.25,
+          19.200000762939453
+        ],
+        "blitz_ink_width": 53,
+        "reference_ink_width": 53,
+        "blitz_ink_height": 12,
+        "reference_ink_height": 12
+      },
+      {
+        "text": "inner 02",
+        "box_px": [
+          186.667,
+          449.516,
+          57.8203125,
+          19.200000762939453
+        ],
+        "blitz_ink_width": 56,
+        "reference_ink_width": 36,
+        "blitz_ink_height": 12,
+        "reference_ink_height": 8
+      },
+      {
+        "text": "2.00",
+        "box_px": [
+          433.806,
+          445.421,
+          29.1943359375,
+          18.0
+        ],
+        "blitz_ink_width": 27,
+        "reference_ink_width": 27,
+        "blitz_ink_height": 11,
+        "reference_ink_height": 10
+      },
+      {
+        "text": "Row 03",
+        "box_px": [
+          21.0,
+          480.716,
+          54.25,
+          19.200000762939453
+        ],
+        "blitz_ink_width": 53,
+        "reference_ink_width": 53,
+        "blitz_ink_height": 12,
+        "reference_ink_height": 11
+      },
+      {
+        "text": "inner 03",
+        "box_px": [
+          186.667,
+          484.716,
+          57.8203125,
+          19.200000762939453
+        ],
+        "blitz_ink_width": 56,
+        "reference_ink_width": 36,
+        "blitz_ink_height": 12,
+        "reference_ink_height": 7
+      },
+      {
+        "text": "3.00",
+        "box_px": [
+          433.806,
+          480.621,
+          29.1943359375,
+          18.0
+        ],
+        "blitz_ink_width": 27,
+        "reference_ink_width": 28,
+        "blitz_ink_height": 11,
+        "reference_ink_height": 10
+      },
+      {
+        "text": "Row 04",
+        "box_px": [
+          21.0,
+          515.916,
+          54.25,
+          19.200000762939453
+        ],
+        "blitz_ink_width": 53,
+        "reference_ink_width": 53,
+        "blitz_ink_height": 12,
+        "reference_ink_height": 10
+      },
+      {
+        "text": "inner 04",
+        "box_px": [
+          186.667,
+          519.916,
+          57.8203125,
+          19.200000762939453
+        ],
+        "blitz_ink_width": 56,
+        "reference_ink_width": 36,
+        "blitz_ink_height": 12,
+        "reference_ink_height": 6
+      },
+      {
+        "text": "4.00",
+        "box_px": [
+          433.806,
+          515.821,
+          29.1943359375,
+          18.0
+        ],
+        "blitz_ink_width": 28,
+        "reference_ink_width": 27,
+        "blitz_ink_height": 11,
+        "reference_ink_height": 10
+      },
+      {
+        "text": "Row 05",
+        "box_px": [
+          21.0,
+          551.116,
+          54.25,
+          19.200000762939453
+        ],
+        "blitz_ink_width": 53,
+        "reference_ink_width": 52,
+        "blitz_ink_height": 12,
+        "reference_ink_height": 8
+      },
+      {
+        "text": "inner 05",
+        "box_px": [
+          186.667,
+          555.116,
+          57.8203125,
+          19.200000762939453
+        ],
+        "blitz_ink_width": 56,
+        "reference_ink_width": 35,
+        "blitz_ink_height": 12,
+        "reference_ink_height": 4
+      },
+      {
+        "text": "5.00",
+        "box_px": [
+          433.806,
+          551.021,
+          29.1943359375,
+          18.0
+        ],
+        "blitz_ink_width": 27,
+        "reference_ink_width": 27,
+        "blitz_ink_height": 11,
+        "reference_ink_height": 9
+      },
+      {
+        "text": "Row 06",
+        "box_px": [
+          21.0,
+          586.316,
+          54.25,
+          19.200000762939453
+        ],
+        "blitz_ink_width": 53,
+        "reference_ink_width": 50,
+        "blitz_ink_height": 12,
+        "reference_ink_height": 7
+      },
+      {
+        "text": "inner 06",
+        "box_px": [
+          186.667,
+          590.316,
+          57.8203125,
+          19.200000762939453
+        ],
+        "blitz_ink_width": 56,
+        "reference_ink_width": 32,
+        "blitz_ink_height": 12,
+        "reference_ink_height": 3
+      },
+      {
+        "text": "6.00",
+        "box_px": [
+          433.806,
+          586.221,
+          29.1943359375,
+          18.0
+        ],
+        "blitz_ink_width": 27,
+        "reference_ink_width": 26,
+        "blitz_ink_height": 11,
+        "reference_ink_height": 8
+      },
+      {
+        "text": "Row 07",
+        "box_px": [
+          21.0,
+          621.516,
+          54.25,
+          19.200000762939453
+        ],
+        "blitz_ink_width": 53,
+        "reference_ink_width": 53,
+        "blitz_ink_height": 12,
+        "reference_ink_height": 6
+      },
+      {
+        "text": "inner 07",
+        "box_px": [
+          186.667,
+          625.516,
+          57.8203125,
+          19.200000762939453
+        ],
+        "blitz_ink_width": 56,
+        "reference_ink_width": 34,
+        "blitz_ink_height": 12,
+        "reference_ink_height": 2
+      },
+      {
+        "text": "7.00",
+        "box_px": [
+          433.806,
+          621.421,
+          29.1943359375,
+          18.0
+        ],
+        "blitz_ink_width": 27,
+        "reference_ink_width": 28,
+        "blitz_ink_height": 11,
+        "reference_ink_height": 7
+      },
+      {
+        "text": "Row 08",
+        "box_px": [
+          21.0,
+          656.716,
+          54.25,
+          19.200000762939453
+        ],
+        "blitz_ink_width": 53,
+        "reference_ink_width": 52,
+        "blitz_ink_height": 12,
+        "reference_ink_height": 5
+      },
+      {
+        "text": "inner 08",
+        "box_px": [
+          186.667,
+          660.716,
+          57.8203125,
+          19.200000762939453
+        ],
+        "blitz_ink_width": 56,
+        "reference_ink_width": 31,
+        "blitz_ink_height": 12,
+        "reference_ink_height": 1
+      },
+      {
+        "text": "8.00",
+        "box_px": [
+          433.806,
+          656.621,
+          29.1943359375,
+          18.0
+        ],
+        "blitz_ink_width": 27,
+        "reference_ink_width": 27,
+        "blitz_ink_height": 11,
+        "reference_ink_height": 6
+      },
+      {
+        "text": "Row 09",
+        "box_px": [
+          21.0,
+          691.916,
+          54.25,
+          19.200000762939453
+        ],
+        "blitz_ink_width": 53,
+        "reference_ink_width": 52,
+        "blitz_ink_height": 12,
+        "reference_ink_height": 4
+      }
+    ]
+  },
+  "tool": "mailrail-renderer-poc 0.1.0 compare (in-crate metrics: exact RGBA difference, SSIM over 8x8 luma windows, luma-threshold ink profiles)",
+  "acceptance": "no single number decides acceptance: SSIM and the pixel counts are inputs, and the layout, region and run-ink measurements decide what the difference is made of"
+}

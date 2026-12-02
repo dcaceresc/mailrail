@@ -1,0 +1,408 @@
+{
+  "engine": "blitz",
+  "fixture": "fixtures/multi-line-links.html",
+  "fixture_kind": "html",
+  "viewport": {
+    "width": 420,
+    "height": 800
+  },
+  "scroll": {
+    "requested": 0.0,
+    "applied": 0.0
+  },
+  "document": {
+    "width": 420,
+    "height": 428
+  },
+  "text_runs": [
+    {
+      "text": "Enlaces que ocupan varias líneas",
+      "x": 22.0,
+      "y": 22.069,
+      "width": 266.037109375,
+      "height": 22.80000114440918,
+      "font_size": 19.0,
+      "color": "#20262c",
+      "href": null,
+      "in_viewport": true
+    },
+    {
+      "text": "Un enlace largo que debe envolver: ",
+      "x": 22.0,
+      "y": 62.433,
+      "width": 216.298828125,
+      "height": 24.75,
+      "font_size": 15.0,
+      "color": "#20262c",
+      "href": null,
+      "in_viewport": true
+    },
+    {
+      "text": "términos y condiciones ",
+      "x": 238.299,
+      "y": 62.433,
+      "width": 142.88818359375,
+      "height": 24.75,
+      "font_size": 15.0,
+      "color": "#14508f",
+      "href": "https://example.invalid/terminos-y-condiciones-del-servicio-sintetico",
+      "in_viewport": true
+    },
+    {
+      "text": "completos del servicio sintético, incluida la política de ",
+      "x": 22.0,
+      "y": 87.433,
+      "width": 330.322265625,
+      "height": 24.75,
+      "font_size": 15.0,
+      "color": "#14508f",
+      "href": "https://example.invalid/terminos-y-condiciones-del-servicio-sintetico",
+      "in_viewport": true
+    },
+    {
+      "text": "cancelación y el procedimiento de reclamación",
+      "x": 22.0,
+      "y": 112.433,
+      "width": 281.9384765625,
+      "height": 24.75,
+      "font_size": 15.0,
+      "color": "#14508f",
+      "href": "https://example.invalid/terminos-y-condiciones-del-servicio-sintetico",
+      "in_viewport": true
+    },
+    {
+      "text": ", escrito para ",
+      "x": 303.938,
+      "y": 112.433,
+      "width": 80.79345703125,
+      "height": 24.75,
+      "font_size": 15.0,
+      "color": "#20262c",
+      "href": null,
+      "in_viewport": true
+    },
+    {
+      "text": "que la caja del enlace no sea un rectángulo de una sola línea.",
+      "x": 22.0,
+      "y": 136.433,
+      "width": 363.58154296875,
+      "height": 24.75,
+      "font_size": 15.0,
+      "color": "#20262c",
+      "href": null,
+      "in_viewport": true
+    },
+    {
+      "text": "Un enlace con ",
+      "x": 22.0,
+      "y": 177.433,
+      "width": 89.53857421875,
+      "height": 24.75,
+      "font_size": 15.0,
+      "color": "#20262c",
+      "href": null,
+      "in_viewport": true
+    },
+    {
+      "text": "negrita",
+      "x": 111.539,
+      "y": 177.433,
+      "width": 45.8203125,
+      "height": 24.75,
+      "font_size": 15.0,
+      "color": "#20262c",
+      "href": null,
+      "in_viewport": true
+    },
+    {
+      "text": " y ",
+      "x": 157.359,
+      "y": 177.433,
+      "width": 15.0,
+      "height": 24.75,
+      "font_size": 15.0,
+      "color": "#20262c",
+      "href": null,
+      "in_viewport": true
+    },
+    {
+      "text": "cursiva",
+      "x": 172.359,
+      "y": 177.433,
+      "width": 44.15771484375,
+      "height": 24.75,
+      "font_size": 15.0,
+      "color": "#20262c",
+      "href": null,
+      "in_viewport": true
+    },
+    {
+      "text": " en medio: ",
+      "x": 216.517,
+      "y": 177.433,
+      "width": 67.06787109375,
+      "height": 24.75,
+      "font_size": 15.0,
+      "color": "#20262c",
+      "href": null,
+      "in_viewport": true
+    },
+    {
+      "text": "texto normal que ",
+      "x": 283.584,
+      "y": 177.433,
+      "width": 105.38818359375,
+      "height": 24.75,
+      "font_size": 15.0,
+      "color": "#14508f",
+      "href": "https://example.invalid/mixto",
+      "in_viewport": true
+    },
+    {
+      "text": "sigue en ",
+      "x": 22.0,
+      "y": 202.433,
+      "width": 53.3203125,
+      "height": 24.75,
+      "font_size": 15.0,
+      "color": "#14508f",
+      "href": "https://example.invalid/mixto",
+      "in_viewport": true
+    },
+    {
+      "text": "negrita",
+      "x": 75.32,
+      "y": 202.433,
+      "width": 45.8203125,
+      "height": 24.75,
+      "font_size": 15.0,
+      "color": "#14508f",
+      "href": "https://example.invalid/mixto",
+      "in_viewport": true
+    },
+    {
+      "text": " y termina en ",
+      "x": 121.141,
+      "y": 202.433,
+      "width": 82.470703125,
+      "height": 24.75,
+      "font_size": 15.0,
+      "color": "#14508f",
+      "href": "https://example.invalid/mixto",
+      "in_viewport": true
+    },
+    {
+      "text": "cursiva",
+      "x": 203.611,
+      "y": 202.433,
+      "width": 44.15771484375,
+      "height": 24.75,
+      "font_size": 15.0,
+      "color": "#14508f",
+      "href": "https://example.invalid/mixto",
+      "in_viewport": true
+    },
+    {
+      "text": " antes del punto",
+      "x": 247.769,
+      "y": 202.433,
+      "width": 94.56298828125,
+      "height": 24.75,
+      "font_size": 15.0,
+      "color": "#14508f",
+      "href": "https://example.invalid/mixto",
+      "in_viewport": true
+    },
+    {
+      "text": ".",
+      "x": 342.332,
+      "y": 202.433,
+      "width": 3.75,
+      "height": 24.75,
+      "font_size": 15.0,
+      "color": "#20262c",
+      "href": null,
+      "in_viewport": true
+    },
+    {
+      "text": "Y dos enlaces seguidos en el mismo párrafo: ",
+      "x": 22.0,
+      "y": 308.433,
+      "width": 271.0400390625,
+      "height": 24.75,
+      "font_size": 15.0,
+      "color": "#20262c",
+      "href": null,
+      "in_viewport": true
+    },
+    {
+      "text": "primero",
+      "x": 293.04,
+      "y": 308.433,
+      "width": 47.48291015625,
+      "height": 24.75,
+      "font_size": 15.0,
+      "color": "#14508f",
+      "href": "https://example.invalid/uno",
+      "in_viewport": true
+    },
+    {
+      "text": " y ",
+      "x": 340.523,
+      "y": 308.433,
+      "width": 15.0,
+      "height": 24.75,
+      "font_size": 15.0,
+      "color": "#20262c",
+      "href": null,
+      "in_viewport": true
+    },
+    {
+      "text": "segundo por correo",
+      "x": 22.0,
+      "y": 333.433,
+      "width": 115.7958984375,
+      "height": 24.75,
+      "font_size": 15.0,
+      "color": "#14508f",
+      "href": "mailto:ejemplo@example.invalid",
+      "in_viewport": true
+    },
+    {
+      "text": ", separados por texto normal.",
+      "x": 137.796,
+      "y": 333.433,
+      "width": 174.11865234375,
+      "height": 24.75,
+      "font_size": 15.0,
+      "color": "#20262c",
+      "href": null,
+      "in_viewport": true
+    },
+    {
+      "text": "Fin del fixture sintético de enlaces.",
+      "x": 22.0,
+      "y": 372.607,
+      "width": 167.947265625,
+      "height": 19.799999237060547,
+      "font_size": 12.0,
+      "color": "#6b7681",
+      "href": null,
+      "in_viewport": true
+    }
+  ],
+  "links": [
+    {
+      "href": "https://example.invalid/terminos-y-condiciones-del-servicio-sintetico",
+      "x": 22.0,
+      "y": 62.433,
+      "width": 359.18701171875,
+      "height": 74.75,
+      "source": "derived-from-text-runs-and-images",
+      "in_viewport": true
+    },
+    {
+      "href": "https://example.invalid/mixto",
+      "x": 22.0,
+      "y": 177.433,
+      "width": 366.97265625,
+      "height": 49.75,
+      "source": "derived-from-text-runs-and-images",
+      "in_viewport": true
+    },
+    {
+      "href": "https://example.invalid/banner",
+      "x": 22.0,
+      "y": 288.8,
+      "width": 376.0,
+      "height": 0.0,
+      "source": "derived-from-text-runs-and-images",
+      "in_viewport": true
+    },
+    {
+      "href": "https://example.invalid/uno",
+      "x": 293.04,
+      "y": 308.433,
+      "width": 47.48291015625,
+      "height": 24.75,
+      "source": "derived-from-text-runs-and-images",
+      "in_viewport": true
+    },
+    {
+      "href": "mailto:ejemplo@example.invalid",
+      "x": 22.0,
+      "y": 333.433,
+      "width": 115.7958984375,
+      "height": 24.75,
+      "source": "derived-from-text-runs-and-images",
+      "in_viewport": true
+    }
+  ],
+  "images": [
+    {
+      "src": "https://cdn.example.invalid/banner/banner.png",
+      "x": 22.0,
+      "y": 288.8,
+      "width": 376.0,
+      "height": 0.0,
+      "available": false,
+      "bytes": null,
+      "media_type": null,
+      "blocked_reason": "remote-blocked",
+      "in_viewport": true
+    }
+  ],
+  "network": {
+    "requests": [
+      "https://cdn.example.invalid/banner/banner.png"
+    ],
+    "bytes_delivered": 0,
+    "deliveries": [],
+    "local_bytes_delivered": 0,
+    "failures": [],
+    "resource_map": null,
+    "provider": "mailrail-renderer-poc LocalNetProvider (fixture-local bytes only, no network)"
+  },
+  "script": {
+    "enabled": false,
+    "parser_scripting": false
+  },
+  "blocked_images": {
+    "policy": "none",
+    "markers": 0,
+    "hidden": 0,
+    "details": []
+  },
+  "field_sources": [
+    {
+      "field": "text_runs[].x/y/width/height",
+      "available": true,
+      "source": "parley glyph run offset/advance plus line metrics",
+      "reason": "taffy stores text boxes per inline root, so per-run boxes come from parley."
+    },
+    {
+      "field": "text_runs[].font_size",
+      "available": true,
+      "source": "computed style font-size of the run's element",
+      "reason": "parley's Style carries no font size; the brush id names the element."
+    },
+    {
+      "field": "text_runs[].color",
+      "available": true,
+      "source": "computed style color of the run's element",
+      "reason": "null only when the element has no computed style."
+    },
+    {
+      "field": "links[].x/y/width/height",
+      "available": false,
+      "source": "union of the text runs and image boxes of the anchor",
+      "reason": "Blitz keeps final_layout for block-level boxes only; an inline <a> reports a zero-size box, so no link box exists to read."
+    },
+    {
+      "field": "images[].available",
+      "available": true,
+      "source": "Blitz ImageData plus the fixture's own bytes",
+      "reason": "true only when the fixture carried the bytes; remote images stay blocked and report blocked_reason."
+    }
+  ]
+}

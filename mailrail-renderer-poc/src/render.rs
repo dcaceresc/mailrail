@@ -1,28 +1,30 @@
 //! Blitz on the CPU: layout, local resources and rasterisation.
 //!
 //! No window, no display server, no GPU and no network. The document is built
-//! with a [`BlockingNetProvider`] that records every fetch Blitz attempts and
-//! delivers nothing, which is what makes "remote resources stay blocked" an
-//! observable fact instead of a promise. Embedded `cid:` images are attached
-//! from the fixture bytes after the first layout pass, so the renderer never has
-//! to open a URL.
+//! with a [`LocalNetProvider`] that records every resource Blitz attempts and
+//! answers from local bytes only: a `cid:` part the message carries, a `data:`
+//! URI the document carries, or a file listed in a [`ResourceMap`]. Anything
+//! else — a remote URL, an unsupported scheme — is refused, and the JSON says
+//! so. There is no HTTP client in this process, so "nothing is fetched" is an
+//! observable property, not a promise.
 //!
 //! JavaScript never runs: the dependency set contains no script engine. Blitz
 //! parses `<script>` as an element and stops there.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 use std::sync::{Arc, Mutex};
 
 use anyrender_vello_cpu::VelloCpuImageRenderer;
 use blitz_dom::net::Resource as BlitzResource;
-use blitz_dom::node::{ImageData, RasterImageData, SpecialElementData};
 use blitz_dom::{local_name, BaseDocument, DocumentConfig};
 use blitz_html::HtmlDocument;
-use blitz_traits::net::{BoxedHandler, NetProvider, Request, Url};
+use blitz_traits::net::{BoxedHandler, Bytes, NetCallback, NetProvider, Request, Url};
 use blitz_traits::shell::{ColorScheme, Viewport};
 
-use crate::fixture::{Fixture, FixtureKind};
+use crate::fixture::Fixture;
+use crate::markers::{self, Marker};
+use crate::resources::{decode_data_url, ResourceMap, ResourceOrigin};
 
 /// A viewport in CSS pixels.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -37,12 +39,41 @@ impl Size {
     }
 }
 
+/// What to do with an image that has no local bytes.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum BlockedImages {
+    /// Leave the engine's own behaviour: a reserved box with nothing in it.
+    #[default]
+    None,
+    /// Replace the image with a Mailrail marker before layout.
+    Markers,
+}
+
+impl BlockedImages {
+    pub fn parse(raw: &str) -> Option<Self> {
+        match raw {
+            "none" => Some(BlockedImages::None),
+            "markers" => Some(BlockedImages::Markers),
+            _ => None,
+        }
+    }
+
+    pub fn as_str(self) -> &'static str {
+        match self {
+            BlockedImages::None => "none",
+            BlockedImages::Markers => "markers",
+        }
+    }
+}
+
 /// How one document should be laid out.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct RenderOptions {
     pub viewport: Size,
     /// Requested document-space y of the first visible row, as a scroll offset.
     pub offset_y: f64,
+    /// Mailrail's own policy for images without local bytes.
+    pub blocked_images: BlockedImages,
 }
 
 impl RenderOptions {
@@ -50,6 +81,7 @@ impl RenderOptions {
         Self {
             viewport,
             offset_y: 0.0,
+            blocked_images: BlockedImages::None,
         }
     }
 
@@ -57,12 +89,31 @@ impl RenderOptions {
         self.offset_y = offset_y;
         self
     }
+
+    pub fn with_blocked_images(mut self, blocked_images: BlockedImages) -> Self {
+        self.blocked_images = blocked_images;
+        self
+    }
 }
 
-/// Every URL Blitz asked for, plus how many bytes this process delivered.
+/// One resource request and what this process answered with.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Delivery {
+    /// The URL Blitz resolved the reference to.
+    pub url: String,
+    /// Bytes the provider handed to the decoder.
+    pub bytes: usize,
+    /// Media type the local source declared.
+    pub media_type: String,
+    /// Where the bytes came from.
+    pub origin: ResourceOrigin,
+}
+
+/// Every URL Blitz asked for, and what this process delivered.
 ///
-/// The provider below never delivers any, so `bytes_delivered` is always zero;
-/// the field exists so the JSON can state that instead of implying it.
+/// `bytes_delivered` counts network bytes and is always zero: this process has
+/// no HTTP client. Local bytes are counted separately in `deliveries`, so a
+/// reader can tell "nothing was fetched" from "nothing was available".
 #[derive(Debug, Clone, Default)]
 pub struct NetworkLog {
     inner: Arc<Mutex<NetworkLogData>>,
@@ -72,6 +123,9 @@ pub struct NetworkLog {
 struct NetworkLogData {
     requests: Vec<String>,
     bytes_delivered: usize,
+    deliveries: Vec<Delivery>,
+    failures: Vec<(String, String)>,
+    map: Option<String>,
 }
 
 impl NetworkLog {
@@ -84,11 +138,48 @@ impl NetworkLog {
             .clone()
     }
 
+    /// Bytes delivered over the network: always zero.
     pub fn bytes_delivered(&self) -> usize {
         self.inner
             .lock()
             .expect("network log poisoned")
             .bytes_delivered
+    }
+
+    /// Local bytes handed to the renderer, per URL.
+    pub fn deliveries(&self) -> Vec<Delivery> {
+        self.inner
+            .lock()
+            .expect("network log poisoned")
+            .deliveries
+            .clone()
+    }
+
+    /// Requests that were answered with bytes the decoder rejected.
+    pub fn failures(&self) -> Vec<(String, String)> {
+        self.inner
+            .lock()
+            .expect("network log poisoned")
+            .failures
+            .clone()
+    }
+
+    /// How the resources were supplied, for the evidence.
+    pub fn map_source(&self) -> Option<String> {
+        self.inner
+            .lock()
+            .expect("network log poisoned")
+            .map
+            .clone()
+    }
+
+    /// The name of the provider that answered the requests.
+    pub fn provider(&self) -> &'static str {
+        if self.map_source().is_some() {
+            "mailrail-renderer-poc LocalNetProvider (local files only, no network)"
+        } else {
+            "mailrail-renderer-poc LocalNetProvider (fixture-local bytes only, no network)"
+        }
     }
 
     fn record(&self, url: String) {
@@ -98,39 +189,41 @@ impl NetworkLog {
             .requests
             .push(url);
     }
-}
 
-/// A net provider that records the request and delivers nothing.
-///
-/// The handler is dropped without being called, so Blitz keeps the reserved
-/// box and no image bytes exist. There is no HTTP client in this process.
-#[derive(Debug, Clone, Default)]
-pub struct BlockingNetProvider {
-    log: NetworkLog,
-}
-
-impl BlockingNetProvider {
-    pub fn new(log: NetworkLog) -> Self {
-        Self { log }
+    fn deliver(&self, delivery: Delivery) {
+        self.inner
+            .lock()
+            .expect("network log poisoned")
+            .deliveries
+            .push(delivery);
     }
-}
 
-impl NetProvider<BlitzResource> for BlockingNetProvider {
-    fn fetch(&self, _doc_id: usize, request: Request, _handler: BoxedHandler<BlitzResource>) {
-        self.log.record(request.url.to_string());
+    fn fail(&self, url: String, reason: String) {
+        self.inner
+            .lock()
+            .expect("network log poisoned")
+            .failures
+            .push((url, reason));
+    }
+
+    fn set_map(&self, source: String) {
+        self.inner
+            .lock()
+            .expect("network log poisoned")
+            .map = Some(source);
     }
 }
 
 /// Why an `<img>` has no bytes.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum BlockReason {
-    /// An `http`, `https` or protocol-relative URL: blocked by design.
+    /// An `http`, `https` or protocol-relative URL with no local entry.
     Remote,
     /// A `cid:` reference the fixture does not carry.
     UnresolvedCid,
     /// Bytes were attached but the decoder rejected them.
     Undecodable,
-    /// A URL scheme this proof of concept never resolves (`file:`, `data:`).
+    /// A URL scheme this proof of concept never resolves.
     UnsupportedScheme,
 }
 
@@ -156,6 +249,118 @@ pub struct ImageResource {
     pub block_reason: Option<BlockReason>,
 }
 
+/// A net provider that answers from local bytes and refuses everything else.
+///
+/// Every request is recorded. A `cid:` reference resolves from the message, a
+/// `data:` URI is decoded from the document, and anything else is looked up in
+/// the resource map. There is no HTTP client here, so a remote URL that has no
+/// map entry keeps its reserved box and gets no bytes.
+pub struct LocalNetProvider {
+    log: NetworkLog,
+    map: Option<Arc<ResourceMap>>,
+    cid: Arc<BTreeMap<String, crate::fixture::Resource>>,
+    sink: Arc<Mutex<Vec<BlitzResource>>>,
+}
+
+/// The provider the default engine has always used: the same one, with no map.
+pub type BlockingNetProvider = LocalNetProvider;
+
+impl LocalNetProvider {
+    pub fn new(log: NetworkLog) -> Self {
+        Self::with_resources(log, None, BTreeMap::new())
+    }
+
+    pub fn with_resources(
+        log: NetworkLog,
+        map: Option<Arc<ResourceMap>>,
+        cid: BTreeMap<String, crate::fixture::Resource>,
+    ) -> Self {
+        if let Some(source) = map.as_ref().and_then(|map| map.source()) {
+            log.set_map(source.to_string());
+        }
+        Self {
+            log,
+            map,
+            cid: Arc::new(cid),
+            sink: Arc::new(Mutex::new(Vec::new())),
+        }
+    }
+
+    fn sink(&self) -> Arc<Mutex<Vec<BlitzResource>>> {
+        Arc::clone(&self.sink)
+    }
+
+    /// What this local source offers for `url`, without touching the network.
+    fn resolve(&self, url: &str) -> Option<Result<(Vec<u8>, String, ResourceOrigin), String>> {
+        if let Some(key) = cid_key(url) {
+            return Some(match self.cid.get(&key) {
+                Some(resource) => Ok((
+                    resource.bytes.clone(),
+                    resource.content_type.clone(),
+                    ResourceOrigin::Cid,
+                )),
+                None => Err("cid-unresolved".to_string()),
+            });
+        }
+        let lower = url.trim().to_ascii_lowercase();
+        if lower.starts_with("data:") {
+            return Some(
+                decode_data_url(url)
+                    .map(|(bytes, media)| (bytes, media, ResourceOrigin::DataUri)),
+            );
+        }
+        match self.map.as_ref().and_then(|map| map.read(url).transpose()) {
+            Some(result) => Some(result.map(|(bytes, media)| (bytes, media, ResourceOrigin::Map))),
+            None => None,
+        }
+    }
+}
+
+impl NetProvider<BlitzResource> for LocalNetProvider {
+    fn fetch(&self, doc_id: usize, request: Request, handler: BoxedHandler<BlitzResource>) {
+        let url = request.url.to_string();
+        self.log.record(url.clone());
+
+        let Some(resolved) = self.resolve(&url) else {
+            // No local source: the handler is dropped, so no bytes exist and
+            // the element keeps whatever box its markup declared.
+            return;
+        };
+
+        match resolved {
+            Ok((bytes, media_type, origin)) => {
+                let delivered = Delivery {
+                    url: url.clone(),
+                    bytes: bytes.len(),
+                    media_type,
+                    origin,
+                };
+                self.log.deliver(delivered);
+
+                let sink = self.sink();
+                let log = self.log.clone();
+                let failing_url = url.clone();
+                let callback: Arc<dyn NetCallback<BlitzResource>> =
+                    Arc::new(move |_doc_id: usize, result: Result<BlitzResource, Option<String>>| {
+                        match result {
+                            Ok(resource) => {
+                                if let Ok(mut sink) = sink.lock() {
+                                    sink.push(resource);
+                                }
+                            }
+                            Err(reason) => log.fail(
+                                failing_url.clone(),
+                                reason.unwrap_or_else(|| "decoder rejected the bytes".to_string()),
+                            ),
+                        }
+                    });
+                handler.bytes(doc_id, Bytes::from(bytes), callback);
+            }
+            Err(reason) => self.log.fail(url.clone(), reason),
+        }
+    }
+}
+
 /// A laid-out document, ready to be inspected or painted.
 pub struct Scene {
     document: HtmlDocument,
@@ -169,6 +374,10 @@ pub struct Scene {
     pub network: NetworkLog,
     /// `src` of every `<img>`, keyed by node id.
     pub images: BTreeMap<usize, ImageResource>,
+    /// Markers Mailrail drew in place of blocked images.
+    pub markers: Vec<Marker>,
+    /// The blocked-image policy that ran.
+    pub blocked_images: BlockedImages,
 }
 
 impl Scene {
@@ -178,8 +387,22 @@ impl Scene {
     }
 }
 
-/// Lay out `fixture.at` `options.viewport`, attaching local `cid:` images.
+/// Lay out `fixture` at `options.viewport`, resolving only local resources.
 pub fn build(fixture: &Fixture, options: RenderOptions) -> Result<Scene, String> {
+    build_with_resources(fixture, options, None, crate::resources::DEFAULT_ORIGIN)
+}
+
+/// Lay out `fixture` with a resource map supplying the document's URLs locally.
+///
+/// `origin` replaces the [`crate::resources::ORIGIN_TOKEN`] a generated document
+/// carries, so the same derivative can be rendered offline or by the local
+/// server without rewriting it.
+pub fn build_with_resources(
+    fixture: &Fixture,
+    options: RenderOptions,
+    resources: Option<&ResourceMap>,
+    origin: &str,
+) -> Result<Scene, String> {
     let Size { width, height } = options.viewport;
     if width == 0 || height == 0 {
         return Err(format!(
@@ -194,27 +417,57 @@ pub fn build(fixture: &Fixture, options: RenderOptions) -> Result<Scene, String>
     }
 
     let network = NetworkLog::default();
-    let provider = BlockingNetProvider::new(network.clone());
+    let map = resources.map(|map| Arc::new(map.clone()));
+    let provider = LocalNetProvider::with_resources(
+        network.clone(),
+        map.clone(),
+        fixture.resources.clone(),
+    );
+    let sink = provider.sink();
     let base_url = base_url(fixture)?;
 
+    // Mailrail's own blocked-image policy is a document preparation step: it
+    // runs before parsing, so no engine change is involved.
+    let mut html = crate::resources::substitute_origin(&fixture.html, origin);
+    let mut markers = Vec::new();
+    if options.blocked_images == BlockedImages::Markers {
+        let fixture = fixture.clone();
+        let map = map.clone();
+        let marked = markers::apply(&html, &move |src: &str| {
+            locally_available(src, &fixture, map.as_deref())
+        });
+        html = marked.html;
+        markers = marked.markers;
+    }
+
     let mut document = HtmlDocument::from_html(
-        &fixture.html,
+        &html,
         DocumentConfig {
             viewport: Some(Viewport::new(width, height, 1.0, ColorScheme::Light)),
-            base_url: Some(base_url),
+            base_url: Some(base_url.clone()),
             net_provider: Some(Arc::new(provider)),
             ..Default::default()
         },
     );
 
-    // First pass: style, layout and shaping. Every remote resource is requested
-    // here and refused, so images keep their reserved box and no bytes.
+    // Style, layout and shaping. Every resource request happens here; the ones
+    // with local bytes land in the sink, the rest are refused.
     document.resolve(0.0);
 
-    // Second pass: attach the resources the fixture itself carries, then lay out
-    // again so intrinsic sizes take part in the result.
-    let images = attach_local_images(&mut document, fixture);
-    if images.values().any(|image| image.available) {
+    // Load what came back, then lay out again so intrinsic sizes, stylesheets
+    // and fonts take part in the result. Four passes is more than any fixture
+    // needs (a stylesheet can request a font, which is the deepest chain here).
+    for _ in 0..4 {
+        let pending = match sink.lock() {
+            Ok(mut sink) => std::mem::take(&mut *sink),
+            Err(poisoned) => std::mem::take(&mut *poisoned.into_inner()),
+        };
+        if pending.is_empty() {
+            break;
+        }
+        for resource in pending {
+            document.load_resource(resource);
+        }
         document.resolve(0.0);
     }
 
@@ -226,6 +479,8 @@ pub fn build(fixture: &Fixture, options: RenderOptions) -> Result<Scene, String>
     let scroll_y = document.viewport_scroll().y;
     let root_layout = document.root_element().final_layout.size;
 
+    let images = describe_images(&document, fixture, &network, &base_url);
+
     Ok(Scene {
         viewport: Size::new(width, height),
         requested_offset_y: options.offset_y,
@@ -236,69 +491,91 @@ pub fn build(fixture: &Fixture, options: RenderOptions) -> Result<Scene, String>
         ),
         network,
         images,
+        markers,
+        blocked_images: options.blocked_images,
         document,
     })
 }
 
-/// Attach every `cid:` image the fixture carries; leave the rest blocked.
-fn attach_local_images(
-    document: &mut HtmlDocument,
+/// Whether a document URL will have local bytes, used by the marker policy.
+fn locally_available(src: &str, fixture: &Fixture, map: Option<&ResourceMap>) -> bool {
+    let trimmed = src.trim();
+    if trimmed.is_empty() {
+        return false;
+    }
+    if let Some(key) = cid_key(trimmed) {
+        return fixture.resources.contains_key(&key);
+    }
+    if trimmed.to_ascii_lowercase().starts_with("data:") {
+        return decode_data_url(trimmed).is_ok();
+    }
+    map.is_some_and(|map| map.lookup(trimmed).is_some())
+}
+
+/// Per-image bookkeeping: which node asked for which URL and what it got.
+fn describe_images(
+    document: &BaseDocument,
     fixture: &Fixture,
+    network: &NetworkLog,
+    base_url: &str,
 ) -> BTreeMap<usize, ImageResource> {
-    let mut report = BTreeMap::new();
     let mut pending: Vec<(usize, String)> = Vec::new();
     collect_images(document, document.root_element().id, &mut pending);
 
+    let deliveries: BTreeSet<String> = network
+        .deliveries()
+        .into_iter()
+        .map(|delivery| delivery.url)
+        .collect();
+    let failures: BTreeMap<String, String> = network.failures().into_iter().collect();
+    let media_types: BTreeMap<String, (usize, String)> = network
+        .deliveries()
+        .into_iter()
+        .map(|delivery| (delivery.url, (delivery.bytes, delivery.media_type)))
+        .collect();
+
+    let mut report = BTreeMap::new();
     for (node_id, src) in pending {
-        let resource = if fixture.kind == FixtureKind::Eml {
-            cid_key(&src)
-        } else {
-            None
-        };
-        let entry = match resource {
-            Some(key) => match fixture.resources.get(&key) {
-                Some(resource) => match decode_rgba(&resource.bytes) {
-                    Ok(decoded) => {
-                        attach_raster(document, node_id, decoded);
-                        ImageResource {
-                            src: src.clone(),
-                            available: true,
-                            bytes: Some(resource.bytes.len()),
-                            media_type: Some(resource.content_type.clone()),
-                            block_reason: None,
-                        }
-                    }
-                    Err(_) => ImageResource {
-                        src: src.clone(),
-                        available: false,
-                        bytes: Some(resource.bytes.len()),
-                        media_type: Some(resource.content_type.clone()),
-                        block_reason: Some(BlockReason::Undecodable),
-                    },
+        let url = resolve_src(base_url, &src);
+        let entry = match deliveries.contains(&url) {
+            true => match failures.get(&url) {
+                Some(_) => ImageResource {
+                    src: src.clone(),
+                    available: false,
+                    bytes: media_types.get(&url).map(|(bytes, _)| *bytes),
+                    media_type: media_types.get(&url).map(|(_, media)| media.clone()),
+                    block_reason: Some(BlockReason::Undecodable),
                 },
                 None => ImageResource {
                     src: src.clone(),
-                    available: false,
-                    bytes: None,
-                    media_type: None,
-                    block_reason: Some(BlockReason::UnresolvedCid),
+                    available: true,
+                    bytes: media_types.get(&url).map(|(bytes, _)| *bytes),
+                    media_type: media_types.get(&url).map(|(_, media)| media.clone()),
+                    block_reason: None,
                 },
             },
-            None => ImageResource {
+            false => ImageResource {
                 src: src.clone(),
                 available: false,
                 bytes: None,
                 media_type: None,
-                block_reason: Some(block_reason_for(&src)),
+                block_reason: Some(block_reason_for(&src, fixture)),
             },
         };
         report.insert(node_id, entry);
     }
-
     report
 }
 
-fn block_reason_for(src: &str) -> BlockReason {
+/// Resolve an `src` the way Blitz does, so a request and a node agree.
+fn resolve_src(base_url: &str, src: &str) -> String {
+    match Url::parse(base_url).and_then(|base| base.join(src)) {
+        Ok(url) => url.to_string(),
+        Err(_) => src.trim().to_string(),
+    }
+}
+
+fn block_reason_for(src: &str, fixture: &Fixture) -> BlockReason {
     let lower = src.trim().to_ascii_lowercase();
     if lower.starts_with("http://")
         || lower.starts_with("https://")
@@ -307,7 +584,13 @@ fn block_reason_for(src: &str) -> BlockReason {
     {
         BlockReason::Remote
     } else if lower.starts_with("cid:") {
-        BlockReason::UnresolvedCid
+        if cid_key(src).is_some_and(|key| fixture.resources.contains_key(&key)) {
+            BlockReason::Undecodable
+        } else {
+            BlockReason::UnresolvedCid
+        }
+    } else if lower.starts_with("data:") {
+        BlockReason::Undecodable
     } else {
         BlockReason::UnsupportedScheme
     }
@@ -335,76 +618,8 @@ fn collect_images(document: &BaseDocument, node_id: usize, out: &mut Vec<(usize,
     }
 }
 
-struct Decoded {
-    width: u32,
-    height: u32,
-    rgba: Arc<Vec<u8>>,
-}
-
-/// Decode PNG bytes into straight RGBA8.
-///
-/// Only PNG is accepted: that is the format the corpus carries, and a widish
-/// decoder would be a dependency this proof of concept does not need. Any other
-/// format is reported as `image-undecodable` instead of being guessed at.
-fn decode_rgba(bytes: &[u8]) -> Result<Decoded, String> {
-    let decoder = png::Decoder::new(bytes);
-    let mut reader = decoder
-        .read_info()
-        .map_err(|error| format!("png: {error}"))?;
-    let mut buffer = vec![0; reader.output_buffer_size()];
-    let info = reader
-        .next_frame(&mut buffer)
-        .map_err(|error| format!("png: {error}"))?;
-    buffer.truncate(info.buffer_size());
-
-    let rgba = match info.color_type {
-        png::ColorType::Rgba => buffer,
-        png::ColorType::Rgb => expand(&buffer, 3),
-        png::ColorType::Grayscale => expand(&buffer, 1),
-        png::ColorType::GrayscaleAlpha => {
-            let mut out = Vec::with_capacity(buffer.len() / 2 * 4);
-            for pixel in buffer.chunks_exact(2) {
-                out.extend_from_slice(&[pixel[0], pixel[0], pixel[0], pixel[1]]);
-            }
-            out
-        }
-        png::ColorType::Indexed => {
-            return Err("png: indexed colour needs a palette expansion".to_string())
-        }
-    };
-
-    Ok(Decoded {
-        width: info.width,
-        height: info.height,
-        rgba: Arc::new(rgba),
-    })
-}
-
-fn expand(source: &[u8], channels: usize) -> Vec<u8> {
-    let mut out = Vec::with_capacity(source.len() / channels * 4);
-    for pixel in source.chunks_exact(channels) {
-        match channels {
-            1 => out.extend_from_slice(&[pixel[0], pixel[0], pixel[0], 0xff]),
-            3 => out.extend_from_slice(&[pixel[0], pixel[1], pixel[2], 0xff]),
-            _ => unreachable!("only greyscale and RGB are expanded"),
-        }
-    }
-    out
-}
-
-fn attach_raster(document: &mut HtmlDocument, node_id: usize, decoded: Decoded) {
-    let Some(node) = document.get_node_mut(node_id) else {
-        return;
-    };
-    let Some(element) = node.element_data_mut() else {
-        return;
-    };
-    element.special_data = SpecialElementData::Image(Box::new(ImageData::Raster(
-        RasterImageData::new(decoded.width, decoded.height, decoded.rgba),
-    )));
-}
-
 /// A rasterised document: straight (not premultiplied) RGBA8, top row first.
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Raster {
     pub width: u32,
     pub height: u32,
@@ -458,10 +673,75 @@ pub fn write_png(path: &Path, raster: &Raster) -> Result<(), String> {
         .map_err(|error| format!("render: cannot write {}: {error}", path.display()))
 }
 
+/// Decode PNG bytes into straight RGBA8 (used by the tests and by the
+/// comparison, which has no image decoder of its own).
+pub fn decode_png(bytes: &[u8]) -> Result<Raster, String> {
+    let mut reader = png::Decoder::new(bytes)
+        .read_info()
+        .map_err(|error| format!("png: {error}"))?;
+    let mut buffer = vec![0; reader.output_buffer_size()];
+    let info = reader
+        .next_frame(&mut buffer)
+        .map_err(|error| format!("png: {error}"))?;
+    buffer.truncate(info.buffer_size());
+
+    let rgba = match info.color_type {
+        png::ColorType::Rgba => buffer,
+        png::ColorType::Rgb => expand(&buffer, 3),
+        png::ColorType::Grayscale => expand(&buffer, 1),
+        png::ColorType::GrayscaleAlpha => {
+            let mut out = Vec::with_capacity(buffer.len() / 2 * 4);
+            for pixel in buffer.chunks_exact(2) {
+                out.extend_from_slice(&[pixel[0], pixel[0], pixel[0], pixel[1]]);
+            }
+            out
+        }
+        png::ColorType::Indexed => {
+            return Err("png: indexed colour needs a palette expansion".to_string())
+        }
+    };
+
+    Ok(Raster {
+        width: info.width,
+        height: info.height,
+        rgba,
+    })
+}
+
+/// Encode straight RGBA8 as PNG bytes in memory.
+pub fn encode_png(raster: &Raster) -> Result<Vec<u8>, String> {
+    let mut out = Vec::new();
+    {
+        let mut encoder = png::Encoder::new(&mut out, raster.width, raster.height);
+        encoder.set_color(png::ColorType::Rgba);
+        encoder.set_depth(png::BitDepth::Eight);
+        let mut writer = encoder
+            .write_header()
+            .map_err(|error| format!("png: cannot start the encoder: {error}"))?;
+        writer
+            .write_image_data(&raster.rgba)
+            .map_err(|error| format!("png: cannot encode: {error}"))?;
+    }
+    Ok(out)
+}
+
+fn expand(source: &[u8], channels: usize) -> Vec<u8> {
+    let mut out = Vec::with_capacity(source.len() / channels * 4);
+    for pixel in source.chunks_exact(channels) {
+        match channels {
+            1 => out.extend_from_slice(&[pixel[0], pixel[0], pixel[0], 0xff]),
+            3 => out.extend_from_slice(&[pixel[0], pixel[1], pixel[2], 0xff]),
+            _ => unreachable!("only greyscale and RGB are expanded"),
+        }
+    }
+    out
+}
+
 /// The base URL relative references resolve against.
 ///
 /// It is a `file:` directory so Blitz can resolve a relative `src` without
-/// panicking. Nothing is read through it: the net provider refuses every request.
+/// panicking. Nothing is read through it: the net provider answers from the
+/// resource map instead.
 fn base_url(fixture: &Fixture) -> Result<String, String> {
     let directory = fixture
         .path
@@ -478,4 +758,37 @@ fn base_url(fixture: &Fixture) -> Result<String, String> {
                 absolute.display()
             )
         })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_data_uri_is_decoded_without_a_network() {
+        assert!(decode_data_url("data:image/png;base64,aGVsbG8=").is_ok());
+        assert!(decode_data_url("data:image/png;base64,zzz").is_err());
+    }
+
+    #[test]
+    fn every_block_reason_has_a_stable_name() {
+        assert_eq!(BlockReason::Remote.as_str(), "remote-blocked");
+        assert_eq!(BlockReason::UnresolvedCid.as_str(), "cid-unresolved");
+        assert_eq!(BlockReason::Undecodable.as_str(), "image-undecodable");
+        assert_eq!(BlockReason::UnsupportedScheme.as_str(), "scheme-unsupported");
+    }
+
+    #[test]
+    fn a_src_is_resolved_against_the_document_base() {
+        let base = "file:///tmp/fixtures/";
+        assert_eq!(
+            resolve_src(base, "https://x.invalid/a.png"),
+            "https://x.invalid/a.png"
+        );
+        assert_eq!(
+            resolve_src(base, "cid:rail-map@example.invalid"),
+            "cid:rail-map@example.invalid"
+        );
+        assert_eq!(resolve_src(base, "images/a.png"), format!("{base}images/a.png"));
+    }
 }

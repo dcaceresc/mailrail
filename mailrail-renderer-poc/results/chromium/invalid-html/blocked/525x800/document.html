@@ -1,0 +1,42 @@
+<!doctype html>
+<!-- SYNTHETIC FIXTURE: written for the Mailrail renderer proof of concept, not a
+     real vendor email. It is deliberately malformed HTML 5: unclosed elements, a
+     stray end tag, an unquoted attribute with a slash, a `<table` without rows, a
+     `<p>` inside a `<p>`, a `<table>` without rows, and a `<script>` that must
+     never run. The stylesheet is well formed on purpose: an unclosed `<style>`
+     swallows the body, which tests nothing about recovery. A renderer must
+     recover like a browser or say so; it must not crash and must not execute.
+     Note: this file is why `render-poc` prints its JSON as the *last* stdout
+     line, because `blitz-html` writes its parse diagnostics to stdout. -->
+<html lang="es"
+<head>
+<title>HTML inválido</title>
+<style>
+  body { margin: 8px; font-family: Arial, Helvetica, sans-serif; color: #23292f; }
+  .box { border: 1px solid #cfd6dd; padding: 12px; margin-bottom: 12px }
+  .unclosed { color: #1b6feb; }
+</style>
+</head>
+<body>
+<div class=box>
+  <h1>Recuperación de HTML inválido</h1>
+  <p>Primer párrafo sin cerrar
+  <p>Segundo párrafo anidado dentro del anterior
+  <span>Un span que tampoco cierra
+  <b>Texto en negrita <i>con cursiva sin cerrar
+</div>
+<div class="box">
+  <table width="100%" cellpadding="0" cellspacing="0">
+  <tr><td colspan=2>Celda con atributo sin comillas
+  <tr><td>Dos<td>Tres
+</table>
+<p>Un párrafo con <a href="https://example.invalid/destino">un enlace</a> y un cierre sobrante</span></p>
+<p>Elemento desconocido: <mailrail-widget data-x="1">contenido</mailrail-widget></p>
+<table><caption>Tabla sin filas</table>
+<div class="unclosed">Un div que no cierra antes del final del cuerpo.
+</body>
+<script>
+  // Must never run: if it did, this marker would replace the heading text.
+  document.body.innerHTML = 'javascript-executed-marker';
+</script>
+</html>

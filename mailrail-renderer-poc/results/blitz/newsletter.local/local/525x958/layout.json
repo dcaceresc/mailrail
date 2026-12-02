@@ -1,0 +1,473 @@
+{
+  "engine": "blitz",
+  "fixture": "fixtures/variants/newsletter.local.html",
+  "fixture_kind": "html",
+  "viewport": {
+    "width": 525,
+    "height": 958
+  },
+  "scroll": {
+    "requested": 0.0,
+    "applied": 0.0
+  },
+  "document": {
+    "width": 525,
+    "height": 1569
+  },
+  "text_runs": [
+    {
+      "text": "Get this responsive email template",
+      "x": 64.43,
+      "y": 97.273,
+      "width": 396.140625,
+      "height": 31.19999885559082,
+      "font_size": 24.0,
+      "color": "#000000",
+      "href": null,
+      "in_viewport": true
+    },
+    {
+      "text": "Available on GitHub and CodePen",
+      "x": 125.571,
+      "y": 133.905,
+      "width": 273.8583984375,
+      "height": 27.0,
+      "font_size": 18.0,
+      "color": "#000000",
+      "href": null,
+      "in_viewport": true
+    },
+    {
+      "text": "More than 50% of total email opens occurred on a mobile ",
+      "x": 47.045,
+      "y": 472.31,
+      "width": 435.63330078125,
+      "height": 27.200000762939453,
+      "font_size": 17.0,
+      "color": "#000000",
+      "href": null,
+      "in_viewport": true
+    },
+    {
+      "text": "device — a mobile-friendly design is a must for email ",
+      "x": 63.613,
+      "y": 499.31,
+      "width": 402.49658203125,
+      "height": 27.200000762939453,
+      "font_size": 17.0,
+      "color": "#000000",
+      "href": null,
+      "in_viewport": true
+    },
+    {
+      "text": "campaigns.",
+      "x": 219.033,
+      "y": 526.31,
+      "width": 86.93408203125,
+      "height": 27.200000762939453,
+      "font_size": 17.0,
+      "color": "#000000",
+      "href": null,
+      "in_viewport": true
+    },
+    {
+      "text": "Get the template",
+      "x": 199.659,
+      "y": 586.91,
+      "width": 125.68212890625,
+      "height": 20.400001525878906,
+      "font_size": 17.0,
+      "color": "#ffffff",
+      "href": "https://github.com/konsav/email-templates/",
+      "in_viewport": true
+    },
+    {
+      "text": "Highly compatible",
+      "x": 103.813,
+      "y": 679.31,
+      "width": 146.4091796875,
+      "height": 27.200000762939453,
+      "font_size": 17.0,
+      "color": "#333333",
+      "href": null,
+      "in_viewport": true
+    },
+    {
+      "text": "Tested on the most popular email clients for web, ",
+      "x": 103.813,
+      "y": 706.31,
+      "width": 373.24462890625,
+      "height": 27.200000762939453,
+      "font_size": 17.0,
+      "color": "#000000",
+      "href": null,
+      "in_viewport": true
+    },
+    {
+      "text": "desktop and mobile. Checklist included.",
+      "x": 103.813,
+      "y": 733.31,
+      "width": 298.6123046875,
+      "height": 27.200000762939453,
+      "font_size": 17.0,
+      "color": "#000000",
+      "href": null,
+      "in_viewport": true
+    },
+    {
+      "text": "Designer friendly",
+      "x": 103.813,
+      "y": 785.91,
+      "width": 138.8720703125,
+      "height": 27.200000762939453,
+      "font_size": 17.0,
+      "color": "#333333",
+      "href": null,
+      "in_viewport": true
+    },
+    {
+      "text": "Sketch app resource file and a bunch of social ",
+      "x": 103.813,
+      "y": 812.91,
+      "width": 352.49267578125,
+      "height": 27.200000762939453,
+      "font_size": 17.0,
+      "color": "#000000",
+      "href": null,
+      "in_viewport": true
+    },
+    {
+      "text": "media icons are also included in GitHub repository.",
+      "x": 103.813,
+      "y": 839.91,
+      "width": 382.37548828125,
+      "height": 27.200000762939453,
+      "font_size": 17.0,
+      "color": "#000000",
+      "href": null,
+      "in_viewport": true
+    },
+    {
+      "text": "Have a question? ",
+      "x": 107.4,
+      "y": 913.51,
+      "width": 137.03759765625,
+      "height": 27.200000762939453,
+      "font_size": 17.0,
+      "color": "#000000",
+      "href": null,
+      "in_viewport": true
+    },
+    {
+      "text": "support@ourteam.com",
+      "x": 244.438,
+      "y": 913.51,
+      "width": 173.16259765625,
+      "height": 27.200000762939453,
+      "font_size": 17.0,
+      "color": "#127db3",
+      "href": "mailto:support@ourteam.com",
+      "in_viewport": true
+    }
+  ],
+  "links": [
+    {
+      "href": "https://github.com/konsav/email-templates/",
+      "x": 218.75,
+      "y": 20.0,
+      "width": 87.0,
+      "height": 26.0,
+      "source": "derived-from-text-runs-and-images",
+      "in_viewport": true
+    },
+    {
+      "href": "https://github.com/konsav/email-templates/",
+      "x": 0.0,
+      "y": 181.2,
+      "width": 525.0,
+      "height": 263.0,
+      "source": "derived-from-text-runs-and-images",
+      "in_viewport": true
+    },
+    {
+      "href": "https://github.com/konsav/email-templates/",
+      "x": 199.659,
+      "y": 586.91,
+      "width": 125.68212890625,
+      "height": 20.400001525878906,
+      "source": "derived-from-text-runs-and-images",
+      "in_viewport": true
+    },
+    {
+      "href": "mailto:support@ourteam.com",
+      "x": 244.438,
+      "y": 913.51,
+      "width": 173.16259765625,
+      "height": 27.200000762939453,
+      "source": "derived-from-text-runs-and-images",
+      "in_viewport": true
+    },
+    {
+      "href": "https://raw.githubusercontent.com/konsav/email-templates/",
+      "x": 144.5,
+      "y": 987.1,
+      "width": 44.0,
+      "height": 44.0,
+      "source": "derived-from-text-runs-and-images",
+      "in_viewport": false
+    },
+    {
+      "href": "https://raw.githubusercontent.com/konsav/email-templates/",
+      "x": 208.5,
+      "y": 987.1,
+      "width": 44.0,
+      "height": 44.0,
+      "source": "derived-from-text-runs-and-images",
+      "in_viewport": false
+    },
+    {
+      "href": "https://raw.githubusercontent.com/konsav/email-templates/",
+      "x": 272.5,
+      "y": 987.1,
+      "width": 44.0,
+      "height": 44.0,
+      "source": "derived-from-text-runs-and-images",
+      "in_viewport": false
+    },
+    {
+      "href": "https://raw.githubusercontent.com/konsav/email-templates/",
+      "x": 336.5,
+      "y": 987.1,
+      "width": 44.0,
+      "height": 44.0,
+      "source": "derived-from-text-runs-and-images",
+      "in_viewport": false
+    }
+  ],
+  "images": [
+    {
+      "src": "http://127.0.0.1:44167/img/logo-black.png",
+      "x": 218.75,
+      "y": 20.0,
+      "width": 87.0,
+      "height": 26.0,
+      "available": true,
+      "bytes": 631,
+      "media_type": "image/png",
+      "blocked_reason": null,
+      "in_viewport": true
+    },
+    {
+      "src": "http://127.0.0.1:44167/img/hero-wide.png",
+      "x": 0.0,
+      "y": 181.2,
+      "width": 525.0,
+      "height": 263.0,
+      "available": true,
+      "bytes": 7468,
+      "media_type": "image/png",
+      "blocked_reason": null,
+      "in_viewport": true
+    },
+    {
+      "src": "http://127.0.0.1:44167/img/list-item.png",
+      "x": 33.813,
+      "y": 680.7,
+      "width": 50.0,
+      "height": 50.0,
+      "available": true,
+      "bytes": 922,
+      "media_type": "image/png",
+      "blocked_reason": null,
+      "in_viewport": true
+    },
+    {
+      "src": "http://127.0.0.1:44167/img/list-item.png",
+      "x": 33.813,
+      "y": 787.3,
+      "width": 50.0,
+      "height": 50.0,
+      "available": true,
+      "bytes": 922,
+      "media_type": "image/png",
+      "blocked_reason": null,
+      "in_viewport": true
+    },
+    {
+      "src": "http://127.0.0.1:44167/img/social-icons/facebook.png",
+      "x": 144.5,
+      "y": 987.1,
+      "width": 44.0,
+      "height": 44.0,
+      "available": true,
+      "bytes": 798,
+      "media_type": "image/png",
+      "blocked_reason": null,
+      "in_viewport": false
+    },
+    {
+      "src": "http://127.0.0.1:44167/img/social-icons/twitter.png",
+      "x": 208.5,
+      "y": 987.1,
+      "width": 44.0,
+      "height": 44.0,
+      "available": true,
+      "bytes": 808,
+      "media_type": "image/png",
+      "blocked_reason": null,
+      "in_viewport": false
+    },
+    {
+      "src": "http://127.0.0.1:44167/img/social-icons/googleplus.png",
+      "x": 272.5,
+      "y": 987.1,
+      "width": 44.0,
+      "height": 44.0,
+      "available": true,
+      "bytes": 831,
+      "media_type": "image/png",
+      "blocked_reason": null,
+      "in_viewport": false
+    },
+    {
+      "src": "http://127.0.0.1:44167/img/social-icons/instagram.png",
+      "x": 336.5,
+      "y": 987.1,
+      "width": 44.0,
+      "height": 44.0,
+      "available": true,
+      "bytes": 805,
+      "media_type": "image/png",
+      "blocked_reason": null,
+      "in_viewport": false
+    },
+    {
+      "src": "http://127.0.0.1:44167/img/tracker.png",
+      "x": 32.813,
+      "y": 1090.1,
+      "width": 459.0,
+      "height": 459.0,
+      "available": true,
+      "bytes": 73,
+      "media_type": "image/png",
+      "blocked_reason": null,
+      "in_viewport": false
+    }
+  ],
+  "network": {
+    "requests": [
+      "http://127.0.0.1:44167/img/logo-black.png",
+      "http://127.0.0.1:44167/img/hero-wide.png",
+      "http://127.0.0.1:44167/img/list-item.png",
+      "http://127.0.0.1:44167/img/list-item.png",
+      "http://127.0.0.1:44167/img/social-icons/facebook.png",
+      "http://127.0.0.1:44167/img/social-icons/twitter.png",
+      "http://127.0.0.1:44167/img/social-icons/googleplus.png",
+      "http://127.0.0.1:44167/img/social-icons/instagram.png",
+      "http://127.0.0.1:44167/img/tracker.png"
+    ],
+    "bytes_delivered": 0,
+    "deliveries": [
+      {
+        "url": "http://127.0.0.1:44167/img/logo-black.png",
+        "bytes": 631,
+        "media_type": "image/png",
+        "origin": "resource-map"
+      },
+      {
+        "url": "http://127.0.0.1:44167/img/hero-wide.png",
+        "bytes": 7468,
+        "media_type": "image/png",
+        "origin": "resource-map"
+      },
+      {
+        "url": "http://127.0.0.1:44167/img/list-item.png",
+        "bytes": 922,
+        "media_type": "image/png",
+        "origin": "resource-map"
+      },
+      {
+        "url": "http://127.0.0.1:44167/img/list-item.png",
+        "bytes": 922,
+        "media_type": "image/png",
+        "origin": "resource-map"
+      },
+      {
+        "url": "http://127.0.0.1:44167/img/social-icons/facebook.png",
+        "bytes": 798,
+        "media_type": "image/png",
+        "origin": "resource-map"
+      },
+      {
+        "url": "http://127.0.0.1:44167/img/social-icons/twitter.png",
+        "bytes": 808,
+        "media_type": "image/png",
+        "origin": "resource-map"
+      },
+      {
+        "url": "http://127.0.0.1:44167/img/social-icons/googleplus.png",
+        "bytes": 831,
+        "media_type": "image/png",
+        "origin": "resource-map"
+      },
+      {
+        "url": "http://127.0.0.1:44167/img/social-icons/instagram.png",
+        "bytes": 805,
+        "media_type": "image/png",
+        "origin": "resource-map"
+      },
+      {
+        "url": "http://127.0.0.1:44167/img/tracker.png",
+        "bytes": 73,
+        "media_type": "image/png",
+        "origin": "resource-map"
+      }
+    ],
+    "local_bytes_delivered": 13258,
+    "failures": [],
+    "resource_map": "mapping file fixtures/resources/newsletter.tsv",
+    "provider": "mailrail-renderer-poc LocalNetProvider (local files only, no network)"
+  },
+  "script": {
+    "enabled": false,
+    "parser_scripting": false
+  },
+  "blocked_images": {
+    "policy": "none",
+    "markers": 0,
+    "hidden": 0,
+    "details": []
+  },
+  "field_sources": [
+    {
+      "field": "text_runs[].x/y/width/height",
+      "available": true,
+      "source": "parley glyph run offset/advance plus line metrics",
+      "reason": "taffy stores text boxes per inline root, so per-run boxes come from parley."
+    },
+    {
+      "field": "text_runs[].font_size",
+      "available": true,
+      "source": "computed style font-size of the run's element",
+      "reason": "parley's Style carries no font size; the brush id names the element."
+    },
+    {
+      "field": "text_runs[].color",
+      "available": true,
+      "source": "computed style color of the run's element",
+      "reason": "null only when the element has no computed style."
+    },
+    {
+      "field": "links[].x/y/width/height",
+      "available": false,
+      "source": "union of the text runs and image boxes of the anchor",
+      "reason": "Blitz keeps final_layout for block-level boxes only; an inline <a> reports a zero-size box, so no link box exists to read."
+    },
+    {
+      "field": "images[].available",
+      "available": true,
+      "source": "Blitz ImageData plus the fixture's own bytes",
+      "reason": "true only when the fixture carried the bytes; remote images stay blocked and report blocked_reason."
+    }
+  ]
+}

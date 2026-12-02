@@ -1,0 +1,632 @@
+{
+  "engine": "blitz",
+  "fixture": "fixtures/unicode-emoji.html",
+  "fixture_kind": "html",
+  "viewport": {
+    "width": 525,
+    "height": 958
+  },
+  "scroll": {
+    "requested": 0.0,
+    "applied": 0.0
+  },
+  "document": {
+    "width": 525,
+    "height": 477
+  },
+  "text_runs": [
+    {
+      "text": "Unicode, acentos y emoji",
+      "x": 52.5,
+      "y": 19.8,
+      "width": 228.06494140625,
+      "height": 22.80000114440918,
+      "font_size": 19.0,
+      "color": "#1c242c",
+      "href": null,
+      "in_viewport": true
+    },
+    {
+      "text": "Español: acción, señal, niño, cigüeña, ¿qué?, ¡hola! — ",
+      "x": 52.5,
+      "y": 58.221,
+      "width": 367.72705078125,
+      "height": 24.75,
+      "font_size": 15.0,
+      "color": "#1c242c",
+      "href": null,
+      "in_viewport": true
+    },
+    {
+      "text": "«comillas» y guion — largo.",
+      "x": 52.5,
+      "y": 83.221,
+      "width": 184.25537109375,
+      "height": 24.75,
+      "font_size": 15.0,
+      "color": "#1c242c",
+      "href": null,
+      "in_viewport": true
+    },
+    {
+      "text": "Griego: ",
+      "x": 52.5,
+      "y": 119.721,
+      "width": 53.35693359375,
+      "height": 24.75,
+      "font_size": 15.0,
+      "color": "#1c242c",
+      "href": null,
+      "in_viewport": true
+    },
+    {
+      "text": "Καλημέρα κόσμε. ",
+      "x": 105.857,
+      "y": 119.721,
+      "width": 119.619140625,
+      "height": 24.75,
+      "font_size": 15.0,
+      "color": "#1c242c",
+      "href": null,
+      "in_viewport": true
+    },
+    {
+      "text": "Cirílico: ",
+      "x": 225.476,
+      "y": 119.721,
+      "width": 54.169921875,
+      "height": 24.75,
+      "font_size": 15.0,
+      "color": "#1c242c",
+      "href": null,
+      "in_viewport": true
+    },
+    {
+      "text": "Доброе утро, мир. ",
+      "x": 279.646,
+      "y": 119.721,
+      "width": 131.21337890625,
+      "height": 24.75,
+      "font_size": 15.0,
+      "color": "#1c242c",
+      "href": null,
+      "in_viewport": true
+    },
+    {
+      "text": "Alemán: ",
+      "x": 410.859,
+      "y": 119.721,
+      "width": 59.1943359375,
+      "height": 24.75,
+      "font_size": 15.0,
+      "color": "#1c242c",
+      "href": null,
+      "in_viewport": true
+    },
+    {
+      "text": "Größe, Straße.",
+      "x": 52.5,
+      "y": 144.721,
+      "width": 100.02685546875,
+      "height": 24.75,
+      "font_size": 15.0,
+      "color": "#1c242c",
+      "href": null,
+      "in_viewport": true
+    },
+    {
+      "text": ".לאמשל ןימימ טסקט ,םלוע םולש :תירבע",
+      "x": 219.683,
+      "y": 181.221,
+      "width": 252.8173828125,
+      "height": 24.75,
+      "font_size": 15.0,
+      "color": "#1c242c",
+      "href": null,
+      "in_viewport": true
+    },
+    {
+      "text": ".",
+      "x": 216.188,
+      "y": 213.515,
+      "width": 4.16748046875,
+      "height": 24.75,
+      "font_size": 15.0,
+      "color": "#1c242c",
+      "href": null,
+      "in_viewport": true
+    },
+    {
+      "text": "راسيلا",
+      "x": 220.355,
+      "y": 213.515,
+      "width": 31.67999839782715,
+      "height": 24.75,
+      "font_size": 15.0,
+      "color": "#1c242c",
+      "href": null,
+      "in_viewport": true
+    },
+    {
+      "text": "ىلإ",
+      "x": 256.203,
+      "y": 213.515,
+      "width": 17.05499839782715,
+      "height": 24.75,
+      "font_size": 15.0,
+      "color": "#1c242c",
+      "href": null,
+      "in_viewport": true
+    },
+    {
+      "text": "نيميلا",
+      "x": 277.425,
+      "y": 213.515,
+      "width": 32.52000045776367,
+      "height": 24.75,
+      "font_size": 15.0,
+      "color": "#1c242c",
+      "href": null,
+      "in_viewport": true
+    },
+    {
+      "text": "نم",
+      "x": 314.113,
+      "y": 213.515,
+      "width": 15.614999771118164,
+      "height": 24.75,
+      "font_size": 15.0,
+      "color": "#1c242c",
+      "href": null,
+      "in_viewport": true
+    },
+    {
+      "text": "صن",
+      "x": 333.895,
+      "y": 213.515,
+      "width": 20.60999870300293,
+      "height": 24.75,
+      "font_size": 15.0,
+      "color": "#1c242c",
+      "href": null,
+      "in_viewport": true
+    },
+    {
+      "text": "،ملاعلاب",
+      "x": 358.673,
+      "y": 213.515,
+      "width": 35.38500213623047,
+      "height": 24.75,
+      "font_size": 15.0,
+      "color": "#1c242c",
+      "href": null,
+      "in_viewport": true
+    },
+    {
+      "text": "ابحرم",
+      "x": 398.225,
+      "y": 213.515,
+      "width": 30.614999771118164,
+      "height": 24.75,
+      "font_size": 15.0,
+      "color": "#1c242c",
+      "href": null,
+      "in_viewport": true
+    },
+    {
+      "text": " :",
+      "x": 428.84,
+      "y": 213.515,
+      "width": 8.3349609375,
+      "height": 24.75,
+      "font_size": 15.0,
+      "color": "#1c242c",
+      "href": null,
+      "in_viewport": true
+    },
+    {
+      "text": "ةيبرعلا",
+      "x": 437.175,
+      "y": 213.515,
+      "width": 35.32500076293945,
+      "height": 24.75,
+      "font_size": 15.0,
+      "color": "#1c242c",
+      "href": null,
+      "in_viewport": true
+    },
+    {
+      "text": "CJK: ",
+      "x": 52.5,
+      "y": 251.9,
+      "width": 36.67236328125,
+      "height": 24.75,
+      "font_size": 15.0,
+      "color": "#1c242c",
+      "href": null,
+      "in_viewport": true
+    },
+    {
+      "text": "日本語",
+      "x": 89.172,
+      "y": 251.9,
+      "width": 45.0,
+      "height": 24.75,
+      "font_size": 15.0,
+      "color": "#1c242c",
+      "href": null,
+      "in_viewport": true
+    },
+    {
+      "text": "の",
+      "x": 134.172,
+      "y": 251.9,
+      "width": 15.0,
+      "height": 24.75,
+      "font_size": 15.0,
+      "color": "#1c242c",
+      "href": null,
+      "in_viewport": true
+    },
+    {
+      "text": "テキスト",
+      "x": 149.172,
+      "y": 251.9,
+      "width": 59.54999923706055,
+      "height": 24.75,
+      "font_size": 15.0,
+      "color": "#1c242c",
+      "href": null,
+      "in_viewport": true
+    },
+    {
+      "text": ", ",
+      "x": 208.722,
+      "y": 251.9,
+      "width": 8.3349609375,
+      "height": 24.75,
+      "font_size": 15.0,
+      "color": "#1c242c",
+      "href": null,
+      "in_viewport": true
+    },
+    {
+      "text": "中文文本",
+      "x": 217.057,
+      "y": 251.9,
+      "width": 60.0,
+      "height": 24.75,
+      "font_size": 15.0,
+      "color": "#1c242c",
+      "href": null,
+      "in_viewport": true
+    },
+    {
+      "text": ", ",
+      "x": 277.057,
+      "y": 251.9,
+      "width": 8.3349609375,
+      "height": 24.75,
+      "font_size": 15.0,
+      "color": "#1c242c",
+      "href": null,
+      "in_viewport": true
+    },
+    {
+      "text": "한국어",
+      "x": 285.392,
+      "y": 251.9,
+      "width": 41.39999771118164,
+      "height": 24.75,
+      "font_size": 15.0,
+      "color": "#1c242c",
+      "href": null,
+      "in_viewport": true
+    },
+    {
+      "text": "텍스트",
+      "x": 330.96,
+      "y": 251.9,
+      "width": 41.39999771118164,
+      "height": 24.75,
+      "font_size": 15.0,
+      "color": "#1c242c",
+      "href": null,
+      "in_viewport": true
+    },
+    {
+      "text": ".",
+      "x": 372.36,
+      "y": 251.9,
+      "width": 4.16748046875,
+      "height": 24.75,
+      "font_size": 15.0,
+      "color": "#1c242c",
+      "href": null,
+      "in_viewport": true
+    },
+    {
+      "text": "Combinantes: é (e + acento), ä (a + diéresis), ñ (n + virgulilla).",
+      "x": 52.5,
+      "y": 291.471,
+      "width": 412.27294921875,
+      "height": 24.75,
+      "font_size": 15.0,
+      "color": "#1c242c",
+      "href": null,
+      "in_viewport": true
+    },
+    {
+      "text": "Emoji: ",
+      "x": 52.5,
+      "y": 327.884,
+      "width": 45.84228515625,
+      "height": 24.75,
+      "font_size": 15.0,
+      "color": "#1c242c",
+      "href": null,
+      "in_viewport": true
+    },
+    {
+      "text": "😀",
+      "x": 98.342,
+      "y": 327.884,
+      "width": 18.6767578125,
+      "height": 24.75,
+      "font_size": 15.0,
+      "color": "#1c242c",
+      "href": null,
+      "in_viewport": true
+    },
+    {
+      "text": "🎉",
+      "x": 121.187,
+      "y": 327.884,
+      "width": 18.6767578125,
+      "height": 24.75,
+      "font_size": 15.0,
+      "color": "#1c242c",
+      "href": null,
+      "in_viewport": true
+    },
+    {
+      "text": "✅",
+      "x": 144.031,
+      "y": 327.884,
+      "width": 18.6767578125,
+      "height": 24.75,
+      "font_size": 15.0,
+      "color": "#1c242c",
+      "href": null,
+      "in_viewport": true
+    },
+    {
+      "text": "🔒",
+      "x": 166.875,
+      "y": 327.884,
+      "width": 18.6767578125,
+      "height": 24.75,
+      "font_size": 15.0,
+      "color": "#1c242c",
+      "href": null,
+      "in_viewport": true
+    },
+    {
+      "text": "📬",
+      "x": 189.719,
+      "y": 327.884,
+      "width": 18.6767578125,
+      "height": 24.75,
+      "font_size": 15.0,
+      "color": "#1c242c",
+      "href": null,
+      "in_viewport": true
+    },
+    {
+      "text": "👩‍💻",
+      "x": 212.563,
+      "y": 327.884,
+      "width": 18.6767578125,
+      "height": 24.75,
+      "font_size": 15.0,
+      "color": "#1c242c",
+      "href": null,
+      "in_viewport": true
+    },
+    {
+      "text": "🏳️‍🌈",
+      "x": 235.408,
+      "y": 327.884,
+      "width": 18.6767578125,
+      "height": 24.75,
+      "font_size": 15.0,
+      "color": "#1c242c",
+      "href": null,
+      "in_viewport": true
+    },
+    {
+      "text": " (secuencia con ZWJ).",
+      "x": 254.084,
+      "y": 327.884,
+      "width": 149.208984375,
+      "height": 24.75,
+      "font_size": 15.0,
+      "color": "#1c242c",
+      "href": null,
+      "in_viewport": true
+    },
+    {
+      "text": "Ancho fijo: 0123456789 · abcdef · ",
+      "x": 52.5,
+      "y": 363.27,
+      "width": 285.59991455078125,
+      "height": 23.100000381469727,
+      "font_size": 14.0,
+      "color": "#1c242c",
+      "href": null,
+      "in_viewport": true
+    },
+    {
+      "text": "αβγδε · ",
+      "x": 338.1,
+      "y": 363.27,
+      "width": 67.20000457763672,
+      "height": 23.100000381469727,
+      "font_size": 14.0,
+      "color": "#1c242c",
+      "href": null,
+      "in_viewport": true
+    },
+    {
+      "text": " · ",
+      "x": 405.3,
+      "y": 363.27,
+      "width": 25.200000762939453,
+      "height": 23.100000381469727,
+      "font_size": 14.0,
+      "color": "#1c242c",
+      "href": null,
+      "in_viewport": true
+    },
+    {
+      "text": "דגבא",
+      "x": 430.5,
+      "y": 363.27,
+      "width": 33.60546875,
+      "height": 23.100000381469727,
+      "font_size": 14.0,
+      "color": "#1c242c",
+      "href": null,
+      "in_viewport": true
+    },
+    {
+      "text": "0123456789",
+      "x": 52.5,
+      "y": 386.27,
+      "width": 84.00000762939453,
+      "height": 23.100000381469727,
+      "font_size": 14.0,
+      "color": "#1c242c",
+      "href": null,
+      "in_viewport": true
+    },
+    {
+      "text": "Un enlace con emoji: ",
+      "x": 52.5,
+      "y": 422.834,
+      "width": 144.2431640625,
+      "height": 24.75,
+      "font_size": 15.0,
+      "color": "#1c242c",
+      "href": null,
+      "in_viewport": true
+    },
+    {
+      "text": "abrir ",
+      "x": 196.743,
+      "y": 422.834,
+      "width": 34.1748046875,
+      "height": 24.75,
+      "font_size": 15.0,
+      "color": "#0000ee",
+      "href": "https://example.invalid/emoji",
+      "in_viewport": true
+    },
+    {
+      "text": "🎉",
+      "x": 230.918,
+      "y": 422.834,
+      "width": 18.6767578125,
+      "height": 24.75,
+      "font_size": 15.0,
+      "color": "#0000ee",
+      "href": "https://example.invalid/emoji",
+      "in_viewport": true
+    },
+    {
+      "text": " el boletín",
+      "x": 249.595,
+      "y": 422.834,
+      "width": 65.04638671875,
+      "height": 24.75,
+      "font_size": 15.0,
+      "color": "#0000ee",
+      "href": "https://example.invalid/emoji",
+      "in_viewport": true
+    },
+    {
+      "text": ".",
+      "x": 314.641,
+      "y": 422.834,
+      "width": 4.16748046875,
+      "height": 24.75,
+      "font_size": 15.0,
+      "color": "#1c242c",
+      "href": null,
+      "in_viewport": true
+    }
+  ],
+  "links": [
+    {
+      "href": "https://example.invalid/emoji",
+      "x": 196.743,
+      "y": 422.834,
+      "width": 117.89794921875,
+      "height": 24.75,
+      "source": "derived-from-text-runs-and-images",
+      "in_viewport": true
+    }
+  ],
+  "images": [],
+  "network": {
+    "requests": [],
+    "bytes_delivered": 0,
+    "deliveries": [],
+    "local_bytes_delivered": 0,
+    "failures": [],
+    "resource_map": null,
+    "provider": "mailrail-renderer-poc LocalNetProvider (fixture-local bytes only, no network)"
+  },
+  "script": {
+    "enabled": false,
+    "parser_scripting": false
+  },
+  "blocked_images": {
+    "policy": "none",
+    "markers": 0,
+    "hidden": 0,
+    "details": []
+  },
+  "field_sources": [
+    {
+      "field": "text_runs[].x/y/width/height",
+      "available": true,
+      "source": "parley glyph run offset/advance plus line metrics",
+      "reason": "taffy stores text boxes per inline root, so per-run boxes come from parley."
+    },
+    {
+      "field": "text_runs[].font_size",
+      "available": true,
+      "source": "computed style font-size of the run's element",
+      "reason": "parley's Style carries no font size; the brush id names the element."
+    },
+    {
+      "field": "text_runs[].color",
+      "available": true,
+      "source": "computed style color of the run's element",
+      "reason": "null only when the element has no computed style."
+    },
+    {
+      "field": "links[].x/y/width/height",
+      "available": false,
+      "source": "union of the text runs and image boxes of the anchor",
+      "reason": "Blitz keeps final_layout for block-level boxes only; an inline <a> reports a zero-size box, so no link box exists to read."
+    },
+    {
+      "field": "images[].available",
+      "available": true,
+      "source": "Blitz ImageData plus the fixture's own bytes",
+      "reason": "true only when the fixture carried the bytes; remote images stay blocked and report blocked_reason."
+    }
+  ]
+}

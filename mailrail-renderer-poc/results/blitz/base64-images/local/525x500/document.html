@@ -1,0 +1,31 @@
+<!doctype html>
+<!-- SYNTHETIC FIXTURE: written for the Mailrail renderer proof of concept, not a
+     real vendor email. It exercises inline base64 images: one data: URI PNG that
+     must render, and one data: URI that is not base64, which must be reported as
+     undecodable instead of guessed at. Nothing is fetched for either. -->
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>Imágenes incrustadas</title>
+<style>
+  body { margin: 0; background: #f6f7f9; font-family: Arial, Helvetica, sans-serif; color: #202a33; }
+  .sheet { width: 460px; background: #ffffff; padding: 24px; margin: 16px auto; }
+  .muted { font-size: 13px; line-height: 150%; color: #66727e; }
+</style>
+</head>
+<body>
+<div class="sheet">
+  <h1 style="font-size: 20px; margin: 0 0 12px 0;">Imagen incrustada en base64</h1>
+  <p class="muted">El primer recurso viaja dentro del HTML como data: URI. El segundo declara un payload que no es base64 y debe informarse como no decodificable.</p>
+  <p>
+    <img src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABgAAAAYCAIAAABvFaqvAAAAH0lEQVR42mNQ6IqhCmIYNWjUoFGDRg0aNWjUoIE3CAAoB02fKzu1JQAAAABJRU5ErkJggg==" width="24" height="24" alt="Marca cuadrada verde" style="border: 0; display: inline-block;">
+    <span>Marca de la empresa, 24 x 24, dibujada desde el propio documento.</span>
+  </p>
+  <p>
+    <img src="data:image/png;base64,@@no-es-base64@@" width="24" height="24" alt="Recurso roto" style="border: 0; display: inline-block;">
+    <span>Marcador de un data: URI inválido.</span>
+  </p>
+  <p class="muted">Fin del fixture sintético. Sin solicitudes de red: los dos recursos están en el documento.</p>
+</div>
+</body>
+</html>

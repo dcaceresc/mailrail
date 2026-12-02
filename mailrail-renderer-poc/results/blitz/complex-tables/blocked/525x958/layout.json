@@ -1,0 +1,1075 @@
+{
+  "engine": "blitz",
+  "fixture": "fixtures/complex-tables.html",
+  "fixture_kind": "html",
+  "viewport": {
+    "width": 525,
+    "height": 958
+  },
+  "scroll": {
+    "requested": 0.0,
+    "applied": 0.0
+  },
+  "document": {
+    "width": 525,
+    "height": 1289
+  },
+  "text_runs": [
+    {
+      "text": "Synthetic nested tables",
+      "x": 12.0,
+      "y": 12.084,
+      "width": 245.73828125,
+      "height": 26.400001525878906,
+      "font_size": 22.0,
+      "color": "#1a2b3c",
+      "href": null,
+      "in_viewport": true
+    },
+    {
+      "text": "Three levels of tables, inline CSS, a price column, links and images ",
+      "x": 12.0,
+      "y": 50.916,
+      "width": 481.1171875,
+      "height": 24.0,
+      "font_size": 16.0,
+      "color": "#101010",
+      "href": null,
+      "in_viewport": true
+    },
+    {
+      "text": "that must stay blocked. Everything on this page is invented for the ",
+      "x": 12.0,
+      "y": 74.916,
+      "width": 470.484375,
+      "height": 24.0,
+      "font_size": 16.0,
+      "color": "#101010",
+      "href": null,
+      "in_viewport": true
+    },
+    {
+      "text": "renderer proof of concept.",
+      "x": 12.0,
+      "y": 98.916,
+      "width": 184.109375,
+      "height": 24.0,
+      "font_size": 16.0,
+      "color": "#101010",
+      "href": null,
+      "in_viewport": true
+    },
+    {
+      "text": "Order summary",
+      "x": 21.0,
+      "y": 185.916,
+      "width": 119.1640625,
+      "height": 19.200000762939453,
+      "font_size": 16.0,
+      "color": "#101010",
+      "href": null,
+      "in_viewport": true
+    },
+    {
+      "text": "Line",
+      "x": 29.0,
+      "y": 217.116,
+      "width": 30.25,
+      "height": 19.200000762939453,
+      "font_size": 16.0,
+      "color": "#101010",
+      "href": null,
+      "in_viewport": true
+    },
+    {
+      "text": "Nested A",
+      "x": 38.0,
+      "y": 249.316,
+      "width": 64.9296875,
+      "height": 19.200000762939453,
+      "font_size": 16.0,
+      "color": "#101010",
+      "href": null,
+      "in_viewport": true
+    },
+    {
+      "text": "Nested B",
+      "x": 38.0,
+      "y": 276.516,
+      "width": 65.8125,
+      "height": 19.200000762939453,
+      "font_size": 16.0,
+      "color": "#101010",
+      "href": null,
+      "in_viewport": true
+    },
+    {
+      "text": "Synthetic description column with a ",
+      "x": 201.0,
+      "y": 212.831,
+      "width": 206.654296875,
+      "height": 15.600000381469727,
+      "font_size": 13.0,
+      "color": "#666666",
+      "href": null,
+      "in_viewport": true
+    },
+    {
+      "text": "narrow measure, so the line box has ",
+      "x": 201.0,
+      "y": 228.831,
+      "width": 213.1669921875,
+      "height": 15.600000381469727,
+      "font_size": 13.0,
+      "color": "#666666",
+      "href": null,
+      "in_viewport": true
+    },
+    {
+      "text": "to wrap more than once.",
+      "x": 201.0,
+      "y": 243.831,
+      "width": 140.18798828125,
+      "height": 15.600000381469727,
+      "font_size": 13.0,
+      "color": "#666666",
+      "href": null,
+      "in_viewport": true
+    },
+    {
+      "text": "0.00",
+      "x": 433.806,
+      "y": 213.021,
+      "width": 29.1943359375,
+      "height": 18.0,
+      "font_size": 15.0,
+      "color": "#105020",
+      "href": null,
+      "in_viewport": true
+    },
+    {
+      "text": "Second row",
+      "x": 21.0,
+      "y": 312.716,
+      "width": 84.4921875,
+      "height": 19.200000762939453,
+      "font_size": 16.0,
+      "color": "#101010",
+      "href": null,
+      "in_viewport": true
+    },
+    {
+      "text": "Second description",
+      "x": 201.0,
+      "y": 312.431,
+      "width": 110.56982421875,
+      "height": 15.600000381469727,
+      "font_size": 13.0,
+      "color": "#666666",
+      "href": null,
+      "in_viewport": true
+    },
+    {
+      "text": "0.00",
+      "x": 433.806,
+      "y": 312.621,
+      "width": 29.1943359375,
+      "height": 18.0,
+      "font_size": 15.0,
+      "color": "#105020",
+      "href": null,
+      "in_viewport": true
+    },
+    {
+      "text": "Synthetic report",
+      "x": 12.0,
+      "y": 352.916,
+      "width": 112.0546875,
+      "height": 19.200000762939453,
+      "font_size": 16.0,
+      "color": "#127db3",
+      "href": "https://example.invalid/synthetic/report",
+      "in_viewport": true
+    },
+    {
+      "text": " · ",
+      "x": 124.055,
+      "y": 352.916,
+      "width": 14.21875,
+      "height": 19.200000762939453,
+      "font_size": 16.0,
+      "color": "#101010",
+      "href": null,
+      "in_viewport": true
+    },
+    {
+      "text": "synthetic@example.invalid",
+      "x": 138.273,
+      "y": 352.916,
+      "width": 189.6640625,
+      "height": 19.200000762939453,
+      "font_size": 16.0,
+      "color": "#127db3",
+      "href": "mailto:synthetic@example.invalid",
+      "in_viewport": true
+    },
+    {
+      "text": " · ",
+      "x": 327.938,
+      "y": 352.916,
+      "width": 14.21875,
+      "height": 19.200000762939453,
+      "font_size": 16.0,
+      "color": "#101010",
+      "href": null,
+      "in_viewport": true
+    },
+    {
+      "text": "Jump to the bottom",
+      "x": 342.156,
+      "y": 352.916,
+      "width": 136.9609375,
+      "height": 19.200000762939453,
+      "font_size": 16.0,
+      "color": "#127db3",
+      "href": "#synthetic-bottom",
+      "in_viewport": true
+    },
+    {
+      "text": "Row",
+      "x": 74.947,
+      "y": 383.116,
+      "width": 33.7734375,
+      "height": 19.200000762939453,
+      "font_size": 16.0,
+      "color": "#101010",
+      "href": null,
+      "in_viewport": true
+    },
+    {
+      "text": "Nested",
+      "x": 222.324,
+      "y": 383.116,
+      "width": 53.3515625,
+      "height": 19.200000762939453,
+      "font_size": 16.0,
+      "color": "#101010",
+      "href": null,
+      "in_viewport": true
+    },
+    {
+      "text": "Amount",
+      "x": 368.952,
+      "y": 383.116,
+      "width": 60.4296875,
+      "height": 19.200000762939453,
+      "font_size": 16.0,
+      "color": "#101010",
+      "href": null,
+      "in_viewport": true
+    },
+    {
+      "text": "Row 01",
+      "x": 21.0,
+      "y": 410.316,
+      "width": 54.25,
+      "height": 19.200000762939453,
+      "font_size": 16.0,
+      "color": "#101010",
+      "href": null,
+      "in_viewport": true
+    },
+    {
+      "text": "inner 01",
+      "x": 186.667,
+      "y": 414.316,
+      "width": 57.8203125,
+      "height": 19.200000762939453,
+      "font_size": 16.0,
+      "color": "#101010",
+      "href": null,
+      "in_viewport": true
+    },
+    {
+      "text": "1.00",
+      "x": 433.806,
+      "y": 410.221,
+      "width": 29.1943359375,
+      "height": 18.0,
+      "font_size": 15.0,
+      "color": "#105020",
+      "href": null,
+      "in_viewport": true
+    },
+    {
+      "text": "Row 02",
+      "x": 21.0,
+      "y": 445.516,
+      "width": 54.25,
+      "height": 19.200000762939453,
+      "font_size": 16.0,
+      "color": "#101010",
+      "href": null,
+      "in_viewport": true
+    },
+    {
+      "text": "inner 02",
+      "x": 186.667,
+      "y": 449.516,
+      "width": 57.8203125,
+      "height": 19.200000762939453,
+      "font_size": 16.0,
+      "color": "#101010",
+      "href": null,
+      "in_viewport": true
+    },
+    {
+      "text": "2.00",
+      "x": 433.806,
+      "y": 445.421,
+      "width": 29.1943359375,
+      "height": 18.0,
+      "font_size": 15.0,
+      "color": "#105020",
+      "href": null,
+      "in_viewport": true
+    },
+    {
+      "text": "Row 03",
+      "x": 21.0,
+      "y": 480.716,
+      "width": 54.25,
+      "height": 19.200000762939453,
+      "font_size": 16.0,
+      "color": "#101010",
+      "href": null,
+      "in_viewport": true
+    },
+    {
+      "text": "inner 03",
+      "x": 186.667,
+      "y": 484.716,
+      "width": 57.8203125,
+      "height": 19.200000762939453,
+      "font_size": 16.0,
+      "color": "#101010",
+      "href": null,
+      "in_viewport": true
+    },
+    {
+      "text": "3.00",
+      "x": 433.806,
+      "y": 480.621,
+      "width": 29.1943359375,
+      "height": 18.0,
+      "font_size": 15.0,
+      "color": "#105020",
+      "href": null,
+      "in_viewport": true
+    },
+    {
+      "text": "Row 04",
+      "x": 21.0,
+      "y": 515.916,
+      "width": 54.25,
+      "height": 19.200000762939453,
+      "font_size": 16.0,
+      "color": "#101010",
+      "href": null,
+      "in_viewport": true
+    },
+    {
+      "text": "inner 04",
+      "x": 186.667,
+      "y": 519.916,
+      "width": 57.8203125,
+      "height": 19.200000762939453,
+      "font_size": 16.0,
+      "color": "#101010",
+      "href": null,
+      "in_viewport": true
+    },
+    {
+      "text": "4.00",
+      "x": 433.806,
+      "y": 515.821,
+      "width": 29.1943359375,
+      "height": 18.0,
+      "font_size": 15.0,
+      "color": "#105020",
+      "href": null,
+      "in_viewport": true
+    },
+    {
+      "text": "Row 05",
+      "x": 21.0,
+      "y": 551.116,
+      "width": 54.25,
+      "height": 19.200000762939453,
+      "font_size": 16.0,
+      "color": "#101010",
+      "href": null,
+      "in_viewport": true
+    },
+    {
+      "text": "inner 05",
+      "x": 186.667,
+      "y": 555.116,
+      "width": 57.8203125,
+      "height": 19.200000762939453,
+      "font_size": 16.0,
+      "color": "#101010",
+      "href": null,
+      "in_viewport": true
+    },
+    {
+      "text": "5.00",
+      "x": 433.806,
+      "y": 551.021,
+      "width": 29.1943359375,
+      "height": 18.0,
+      "font_size": 15.0,
+      "color": "#105020",
+      "href": null,
+      "in_viewport": true
+    },
+    {
+      "text": "Row 06",
+      "x": 21.0,
+      "y": 586.316,
+      "width": 54.25,
+      "height": 19.200000762939453,
+      "font_size": 16.0,
+      "color": "#101010",
+      "href": null,
+      "in_viewport": true
+    },
+    {
+      "text": "inner 06",
+      "x": 186.667,
+      "y": 590.316,
+      "width": 57.8203125,
+      "height": 19.200000762939453,
+      "font_size": 16.0,
+      "color": "#101010",
+      "href": null,
+      "in_viewport": true
+    },
+    {
+      "text": "6.00",
+      "x": 433.806,
+      "y": 586.221,
+      "width": 29.1943359375,
+      "height": 18.0,
+      "font_size": 15.0,
+      "color": "#105020",
+      "href": null,
+      "in_viewport": true
+    },
+    {
+      "text": "Row 07",
+      "x": 21.0,
+      "y": 621.516,
+      "width": 54.25,
+      "height": 19.200000762939453,
+      "font_size": 16.0,
+      "color": "#101010",
+      "href": null,
+      "in_viewport": true
+    },
+    {
+      "text": "inner 07",
+      "x": 186.667,
+      "y": 625.516,
+      "width": 57.8203125,
+      "height": 19.200000762939453,
+      "font_size": 16.0,
+      "color": "#101010",
+      "href": null,
+      "in_viewport": true
+    },
+    {
+      "text": "7.00",
+      "x": 433.806,
+      "y": 621.421,
+      "width": 29.1943359375,
+      "height": 18.0,
+      "font_size": 15.0,
+      "color": "#105020",
+      "href": null,
+      "in_viewport": true
+    },
+    {
+      "text": "Row 08",
+      "x": 21.0,
+      "y": 656.716,
+      "width": 54.25,
+      "height": 19.200000762939453,
+      "font_size": 16.0,
+      "color": "#101010",
+      "href": null,
+      "in_viewport": true
+    },
+    {
+      "text": "inner 08",
+      "x": 186.667,
+      "y": 660.716,
+      "width": 57.8203125,
+      "height": 19.200000762939453,
+      "font_size": 16.0,
+      "color": "#101010",
+      "href": null,
+      "in_viewport": true
+    },
+    {
+      "text": "8.00",
+      "x": 433.806,
+      "y": 656.621,
+      "width": 29.1943359375,
+      "height": 18.0,
+      "font_size": 15.0,
+      "color": "#105020",
+      "href": null,
+      "in_viewport": true
+    },
+    {
+      "text": "Row 09",
+      "x": 21.0,
+      "y": 691.916,
+      "width": 54.25,
+      "height": 19.200000762939453,
+      "font_size": 16.0,
+      "color": "#101010",
+      "href": null,
+      "in_viewport": true
+    },
+    {
+      "text": "inner 09",
+      "x": 186.667,
+      "y": 695.916,
+      "width": 57.8203125,
+      "height": 19.200000762939453,
+      "font_size": 16.0,
+      "color": "#101010",
+      "href": null,
+      "in_viewport": true
+    },
+    {
+      "text": "9.00",
+      "x": 433.806,
+      "y": 691.821,
+      "width": 29.1943359375,
+      "height": 18.0,
+      "font_size": 15.0,
+      "color": "#105020",
+      "href": null,
+      "in_viewport": true
+    },
+    {
+      "text": "Row 10",
+      "x": 21.0,
+      "y": 727.116,
+      "width": 54.25,
+      "height": 19.200000762939453,
+      "font_size": 16.0,
+      "color": "#101010",
+      "href": null,
+      "in_viewport": true
+    },
+    {
+      "text": "inner 10",
+      "x": 186.667,
+      "y": 731.116,
+      "width": 57.8203125,
+      "height": 19.200000762939453,
+      "font_size": 16.0,
+      "color": "#101010",
+      "href": null,
+      "in_viewport": true
+    },
+    {
+      "text": "10.00",
+      "x": 425.463,
+      "y": 727.021,
+      "width": 37.53662109375,
+      "height": 18.0,
+      "font_size": 15.0,
+      "color": "#105020",
+      "href": null,
+      "in_viewport": true
+    },
+    {
+      "text": "Row 11",
+      "x": 21.0,
+      "y": 762.316,
+      "width": 53.0625,
+      "height": 19.200000762939453,
+      "font_size": 16.0,
+      "color": "#101010",
+      "href": null,
+      "in_viewport": true
+    },
+    {
+      "text": "inner 11",
+      "x": 186.667,
+      "y": 766.316,
+      "width": 56.6328125,
+      "height": 19.200000762939453,
+      "font_size": 16.0,
+      "color": "#101010",
+      "href": null,
+      "in_viewport": true
+    },
+    {
+      "text": "11.00",
+      "x": 426.577,
+      "y": 762.221,
+      "width": 36.42333984375,
+      "height": 18.0,
+      "font_size": 15.0,
+      "color": "#105020",
+      "href": null,
+      "in_viewport": true
+    },
+    {
+      "text": "Row 12",
+      "x": 21.0,
+      "y": 797.516,
+      "width": 54.25,
+      "height": 19.200000762939453,
+      "font_size": 16.0,
+      "color": "#101010",
+      "href": null,
+      "in_viewport": true
+    },
+    {
+      "text": "inner 12",
+      "x": 186.667,
+      "y": 801.516,
+      "width": 57.8203125,
+      "height": 19.200000762939453,
+      "font_size": 16.0,
+      "color": "#101010",
+      "href": null,
+      "in_viewport": true
+    },
+    {
+      "text": "12.00",
+      "x": 425.463,
+      "y": 797.421,
+      "width": 37.53662109375,
+      "height": 18.0,
+      "font_size": 15.0,
+      "color": "#105020",
+      "href": null,
+      "in_viewport": true
+    },
+    {
+      "text": "Row 13",
+      "x": 21.0,
+      "y": 832.716,
+      "width": 54.25,
+      "height": 19.200000762939453,
+      "font_size": 16.0,
+      "color": "#101010",
+      "href": null,
+      "in_viewport": true
+    },
+    {
+      "text": "inner 13",
+      "x": 186.667,
+      "y": 836.716,
+      "width": 57.8203125,
+      "height": 19.200000762939453,
+      "font_size": 16.0,
+      "color": "#101010",
+      "href": null,
+      "in_viewport": true
+    },
+    {
+      "text": "13.00",
+      "x": 425.463,
+      "y": 832.621,
+      "width": 37.53662109375,
+      "height": 18.0,
+      "font_size": 15.0,
+      "color": "#105020",
+      "href": null,
+      "in_viewport": true
+    },
+    {
+      "text": "Row 14",
+      "x": 21.0,
+      "y": 867.916,
+      "width": 54.25,
+      "height": 19.200000762939453,
+      "font_size": 16.0,
+      "color": "#101010",
+      "href": null,
+      "in_viewport": true
+    },
+    {
+      "text": "inner 14",
+      "x": 186.667,
+      "y": 871.916,
+      "width": 57.8203125,
+      "height": 19.200000762939453,
+      "font_size": 16.0,
+      "color": "#101010",
+      "href": null,
+      "in_viewport": true
+    },
+    {
+      "text": "14.00",
+      "x": 425.463,
+      "y": 867.821,
+      "width": 37.53662109375,
+      "height": 18.0,
+      "font_size": 15.0,
+      "color": "#105020",
+      "href": null,
+      "in_viewport": true
+    },
+    {
+      "text": "Row 15",
+      "x": 21.0,
+      "y": 903.116,
+      "width": 54.25,
+      "height": 19.200000762939453,
+      "font_size": 16.0,
+      "color": "#101010",
+      "href": null,
+      "in_viewport": true
+    },
+    {
+      "text": "inner 15",
+      "x": 186.667,
+      "y": 907.116,
+      "width": 57.8203125,
+      "height": 19.200000762939453,
+      "font_size": 16.0,
+      "color": "#101010",
+      "href": null,
+      "in_viewport": true
+    },
+    {
+      "text": "15.00",
+      "x": 425.463,
+      "y": 903.021,
+      "width": 37.53662109375,
+      "height": 18.0,
+      "font_size": 15.0,
+      "color": "#105020",
+      "href": null,
+      "in_viewport": true
+    },
+    {
+      "text": "Row 16",
+      "x": 21.0,
+      "y": 938.316,
+      "width": 54.25,
+      "height": 19.200000762939453,
+      "font_size": 16.0,
+      "color": "#101010",
+      "href": null,
+      "in_viewport": true
+    },
+    {
+      "text": "inner 16",
+      "x": 186.667,
+      "y": 942.316,
+      "width": 57.8203125,
+      "height": 19.200000762939453,
+      "font_size": 16.0,
+      "color": "#101010",
+      "href": null,
+      "in_viewport": true
+    },
+    {
+      "text": "16.00",
+      "x": 425.463,
+      "y": 938.221,
+      "width": 37.53662109375,
+      "height": 18.0,
+      "font_size": 15.0,
+      "color": "#105020",
+      "href": null,
+      "in_viewport": true
+    },
+    {
+      "text": "Row 17",
+      "x": 21.0,
+      "y": 973.516,
+      "width": 54.25,
+      "height": 19.200000762939453,
+      "font_size": 16.0,
+      "color": "#101010",
+      "href": null,
+      "in_viewport": false
+    },
+    {
+      "text": "inner 17",
+      "x": 186.667,
+      "y": 977.516,
+      "width": 57.8203125,
+      "height": 19.200000762939453,
+      "font_size": 16.0,
+      "color": "#101010",
+      "href": null,
+      "in_viewport": false
+    },
+    {
+      "text": "17.00",
+      "x": 425.463,
+      "y": 973.421,
+      "width": 37.53662109375,
+      "height": 18.0,
+      "font_size": 15.0,
+      "color": "#105020",
+      "href": null,
+      "in_viewport": false
+    },
+    {
+      "text": "Row 18",
+      "x": 21.0,
+      "y": 1008.716,
+      "width": 54.25,
+      "height": 19.200000762939453,
+      "font_size": 16.0,
+      "color": "#101010",
+      "href": null,
+      "in_viewport": false
+    },
+    {
+      "text": "inner 18",
+      "x": 186.667,
+      "y": 1012.716,
+      "width": 57.8203125,
+      "height": 19.200000762939453,
+      "font_size": 16.0,
+      "color": "#101010",
+      "href": null,
+      "in_viewport": false
+    },
+    {
+      "text": "18.00",
+      "x": 425.463,
+      "y": 1008.621,
+      "width": 37.53662109375,
+      "height": 18.0,
+      "font_size": 15.0,
+      "color": "#105020",
+      "href": null,
+      "in_viewport": false
+    },
+    {
+      "text": "Row 19",
+      "x": 21.0,
+      "y": 1043.916,
+      "width": 54.25,
+      "height": 19.200000762939453,
+      "font_size": 16.0,
+      "color": "#101010",
+      "href": null,
+      "in_viewport": false
+    },
+    {
+      "text": "inner 19",
+      "x": 186.667,
+      "y": 1047.916,
+      "width": 57.8203125,
+      "height": 19.200000762939453,
+      "font_size": 16.0,
+      "color": "#101010",
+      "href": null,
+      "in_viewport": false
+    },
+    {
+      "text": "19.00",
+      "x": 425.463,
+      "y": 1043.821,
+      "width": 37.53662109375,
+      "height": 18.0,
+      "font_size": 15.0,
+      "color": "#105020",
+      "href": null,
+      "in_viewport": false
+    },
+    {
+      "text": "Row 20",
+      "x": 21.0,
+      "y": 1079.116,
+      "width": 54.25,
+      "height": 19.200000762939453,
+      "font_size": 16.0,
+      "color": "#101010",
+      "href": null,
+      "in_viewport": false
+    },
+    {
+      "text": "inner 20",
+      "x": 186.667,
+      "y": 1083.116,
+      "width": 57.8203125,
+      "height": 19.200000762939453,
+      "font_size": 16.0,
+      "color": "#101010",
+      "href": null,
+      "in_viewport": false
+    },
+    {
+      "text": "20.00",
+      "x": 425.463,
+      "y": 1079.021,
+      "width": 37.53662109375,
+      "height": 18.0,
+      "font_size": 15.0,
+      "color": "#105020",
+      "href": null,
+      "in_viewport": false
+    },
+    {
+      "text": "This line sits at the bottom of a document that is taller than the ",
+      "x": 12.0,
+      "y": 1129.316,
+      "width": 444.6796875,
+      "height": 19.200000762939453,
+      "font_size": 16.0,
+      "color": "#101010",
+      "href": null,
+      "in_viewport": false
+    },
+    {
+      "text": "viewport, so the bottom is only reachable by scrolling.",
+      "x": 12.0,
+      "y": 1148.316,
+      "width": 378.8515625,
+      "height": 19.200000762939453,
+      "font_size": 16.0,
+      "color": "#101010",
+      "href": null,
+      "in_viewport": false
+    },
+    {
+      "text": "scripts are disabled",
+      "x": 12.0,
+      "y": 1254.116,
+      "width": 137.84375,
+      "height": 19.200000762939453,
+      "font_size": 16.0,
+      "color": "#101010",
+      "href": null,
+      "in_viewport": false
+    }
+  ],
+  "links": [
+    {
+      "href": "https://example.invalid/synthetic/report",
+      "x": 12.0,
+      "y": 352.916,
+      "width": 112.0546875,
+      "height": 19.200000762939453,
+      "source": "derived-from-text-runs-and-images",
+      "in_viewport": true
+    },
+    {
+      "href": "mailto:synthetic@example.invalid",
+      "x": 138.273,
+      "y": 352.916,
+      "width": 189.6640625,
+      "height": 19.200000762939453,
+      "source": "derived-from-text-runs-and-images",
+      "in_viewport": true
+    },
+    {
+      "href": "#synthetic-bottom",
+      "x": 342.156,
+      "y": 352.916,
+      "width": 136.9609375,
+      "height": 19.200000762939453,
+      "source": "derived-from-text-runs-and-images",
+      "in_viewport": true
+    }
+  ],
+  "images": [
+    {
+      "src": "https://image.example.invalid/synthetic-banner.png",
+      "x": 12.0,
+      "y": 130.4,
+      "width": 320.0,
+      "height": 48.0,
+      "available": false,
+      "bytes": null,
+      "media_type": null,
+      "blocked_reason": "remote-blocked",
+      "in_viewport": true
+    },
+    {
+      "src": "synthetic-missing-local.png",
+      "x": 336.445,
+      "y": 138.4,
+      "width": 40.0,
+      "height": 40.0,
+      "available": false,
+      "bytes": null,
+      "media_type": null,
+      "blocked_reason": "scheme-unsupported",
+      "in_viewport": true
+    }
+  ],
+  "network": {
+    "requests": [
+      "https://cdn.example.invalid/synthetic-overrides.css",
+      "https://image.example.invalid/synthetic-banner.png",
+      "file:///home/mavro/Projects/mailrail/mailrail-renderer-poc/fixtures/synthetic-missing-local.png"
+    ],
+    "bytes_delivered": 0,
+    "deliveries": [],
+    "local_bytes_delivered": 0,
+    "failures": [],
+    "resource_map": null,
+    "provider": "mailrail-renderer-poc LocalNetProvider (fixture-local bytes only, no network)"
+  },
+  "script": {
+    "enabled": false,
+    "parser_scripting": false
+  },
+  "blocked_images": {
+    "policy": "none",
+    "markers": 0,
+    "hidden": 0,
+    "details": []
+  },
+  "field_sources": [
+    {
+      "field": "text_runs[].x/y/width/height",
+      "available": true,
+      "source": "parley glyph run offset/advance plus line metrics",
+      "reason": "taffy stores text boxes per inline root, so per-run boxes come from parley."
+    },
+    {
+      "field": "text_runs[].font_size",
+      "available": true,
+      "source": "computed style font-size of the run's element",
+      "reason": "parley's Style carries no font size; the brush id names the element."
+    },
+    {
+      "field": "text_runs[].color",
+      "available": true,
+      "source": "computed style color of the run's element",
+      "reason": "null only when the element has no computed style."
+    },
+    {
+      "field": "links[].x/y/width/height",
+      "available": false,
+      "source": "union of the text runs and image boxes of the anchor",
+      "reason": "Blitz keeps final_layout for block-level boxes only; an inline <a> reports a zero-size box, so no link box exists to read."
+    },
+    {
+      "field": "images[].available",
+      "available": true,
+      "source": "Blitz ImageData plus the fixture's own bytes",
+      "reason": "true only when the fixture carried the bytes; remote images stay blocked and report blocked_reason."
+    }
+  ]
+}

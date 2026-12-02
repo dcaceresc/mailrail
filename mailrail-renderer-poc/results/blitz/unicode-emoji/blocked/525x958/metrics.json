@@ -1,0 +1,685 @@
+{
+  "engine_note": "the same measurements are written in both engine directories",
+  "render_engine": "blitz",
+  "reference_engine": "Chromium 158.0.8127.88 Omarchy",
+  "composite": {
+    "background": "white",
+    "note": "both rasters are composited over opaque white before any measurement: Blitz leaves the canvas transparent where the document declares no background, Chromium paints it white, and a reader sees the composite",
+    "transparent_pixels_blitz": 0,
+    "transparent_pixels_reference": 0
+  },
+  "pixel": {
+    "different": 21609,
+    "total": 502950,
+    "fraction": 0.042964509394572026,
+    "beyond_noise": 18211,
+    "bounds": [
+      53,
+      23,
+      471,
+      446
+    ]
+  },
+  "ssim": 0.9398440736126372,
+  "ink": {
+    "rows": 0.8686852320373171,
+    "columns": 0.9606661346664563,
+    "best_row_shift": -1,
+    "rows_at_best_shift": 0.918404055248895,
+    "best_column_shift": 0,
+    "columns_at_best_shift": 0.9606661346664563,
+    "threshold": 160.0,
+    "ink_blitz": 10738.0,
+    "ink_reference": 11268.0
+  },
+  "images": [],
+  "text_run_ink": {
+    "runs": 50,
+    "runs_with_reference_ink": 50,
+    "fraction": 1.0,
+    "mean_ink_blitz": 0.08696631070379937,
+    "mean_ink_reference": 0.11311025966273697,
+    "mean_ink_difference": 0.026143948958937596,
+    "widest_run": {
+      "text": "Combinantes: é (e + acento), ä (a + diéresis), ñ (n + virgulilla).",
+      "box_px": [
+        52.5,
+        291.471,
+        412.27294921875,
+        24.75
+      ],
+      "blitz_ink_width": 410,
+      "reference_ink_width": 410,
+      "blitz_ink_height": 14,
+      "reference_ink_height": 14
+    },
+    "extents": [
+      {
+        "text": "Unicode, acentos y emoji",
+        "box_px": [
+          52.5,
+          19.8,
+          228.06494140625,
+          22.80000114440918
+        ],
+        "blitz_ink_width": 225,
+        "reference_ink_width": 225,
+        "blitz_ink_height": 18,
+        "reference_ink_height": 17
+      },
+      {
+        "text": "Español: acción, señal, niño, cigüeña, ¿qué?, ¡hola! — ",
+        "box_px": [
+          52.5,
+          58.221,
+          367.72705078125,
+          24.75
+        ],
+        "blitz_ink_width": 362,
+        "reference_ink_width": 362,
+        "blitz_ink_height": 14,
+        "reference_ink_height": 14
+      },
+      {
+        "text": "«comillas» y guion — largo.",
+        "box_px": [
+          52.5,
+          83.221,
+          184.25537109375,
+          24.75
+        ],
+        "blitz_ink_width": 182,
+        "reference_ink_width": 182,
+        "blitz_ink_height": 14,
+        "reference_ink_height": 14
+      },
+      {
+        "text": "Griego: ",
+        "box_px": [
+          52.5,
+          119.721,
+          53.35693359375,
+          24.75
+        ],
+        "blitz_ink_width": 47,
+        "reference_ink_width": 47,
+        "blitz_ink_height": 14,
+        "reference_ink_height": 14
+      },
+      {
+        "text": "Καλημέρα κόσμε. ",
+        "box_px": [
+          105.857,
+          119.721,
+          119.619140625,
+          24.75
+        ],
+        "blitz_ink_width": 113,
+        "reference_ink_width": 113,
+        "blitz_ink_height": 14,
+        "reference_ink_height": 15
+      },
+      {
+        "text": "Cirílico: ",
+        "box_px": [
+          225.476,
+          119.721,
+          54.169921875,
+          24.75
+        ],
+        "blitz_ink_width": 48,
+        "reference_ink_width": 48,
+        "blitz_ink_height": 11,
+        "reference_ink_height": 11
+      },
+      {
+        "text": "Доброе утро, мир. ",
+        "box_px": [
+          279.646,
+          119.721,
+          131.21337890625,
+          24.75
+        ],
+        "blitz_ink_width": 125,
+        "reference_ink_width": 125,
+        "blitz_ink_height": 14,
+        "reference_ink_height": 14
+      },
+      {
+        "text": "Alemán: ",
+        "box_px": [
+          410.859,
+          119.721,
+          59.1943359375,
+          24.75
+        ],
+        "blitz_ink_width": 54,
+        "reference_ink_width": 54,
+        "blitz_ink_height": 11,
+        "reference_ink_height": 11
+      },
+      {
+        "text": "Größe, Straße.",
+        "box_px": [
+          52.5,
+          144.721,
+          100.02685546875,
+          24.75
+        ],
+        "blitz_ink_width": 98,
+        "reference_ink_width": 98,
+        "blitz_ink_height": 13,
+        "reference_ink_height": 13
+      },
+      {
+        "text": ".לאמשל ןימימ טסקט ,םלוע םולש :תירבע",
+        "box_px": [
+          219.683,
+          181.221,
+          252.8173828125,
+          24.75
+        ],
+        "blitz_ink_width": 251,
+        "reference_ink_width": 251,
+        "blitz_ink_height": 15,
+        "reference_ink_height": 15
+      },
+      {
+        "text": ".",
+        "box_px": [
+          216.188,
+          213.515,
+          4.16748046875,
+          24.75
+        ],
+        "blitz_ink_width": 4,
+        "reference_ink_width": 3,
+        "blitz_ink_height": 5,
+        "reference_ink_height": 5
+      },
+      {
+        "text": "راسيلا",
+        "box_px": [
+          220.355,
+          213.515,
+          31.67999839782715,
+          24.75
+        ],
+        "blitz_ink_width": 31,
+        "reference_ink_width": 31,
+        "blitz_ink_height": 13,
+        "reference_ink_height": 13
+      },
+      {
+        "text": "ىلإ",
+        "box_px": [
+          256.203,
+          213.515,
+          17.05499839782715,
+          24.75
+        ],
+        "blitz_ink_width": 16,
+        "reference_ink_width": 16,
+        "blitz_ink_height": 14,
+        "reference_ink_height": 14
+      },
+      {
+        "text": "نيميلا",
+        "box_px": [
+          277.425,
+          213.515,
+          32.52000045776367,
+          24.75
+        ],
+        "blitz_ink_width": 31,
+        "reference_ink_width": 31,
+        "blitz_ink_height": 14,
+        "reference_ink_height": 14
+      },
+      {
+        "text": "نم",
+        "box_px": [
+          314.113,
+          213.515,
+          15.614999771118164,
+          24.75
+        ],
+        "blitz_ink_width": 14,
+        "reference_ink_width": 14,
+        "blitz_ink_height": 10,
+        "reference_ink_height": 9
+      },
+      {
+        "text": "صن",
+        "box_px": [
+          333.895,
+          213.515,
+          20.60999870300293,
+          24.75
+        ],
+        "blitz_ink_width": 19,
+        "reference_ink_width": 19,
+        "blitz_ink_height": 13,
+        "reference_ink_height": 12
+      },
+      {
+        "text": "،ملاعلاب",
+        "box_px": [
+          358.673,
+          213.515,
+          35.38500213623047,
+          24.75
+        ],
+        "blitz_ink_width": 34,
+        "reference_ink_width": 34,
+        "blitz_ink_height": 14,
+        "reference_ink_height": 14
+      },
+      {
+        "text": "ابحرم",
+        "box_px": [
+          398.225,
+          213.515,
+          30.614999771118164,
+          24.75
+        ],
+        "blitz_ink_width": 29,
+        "reference_ink_width": 29,
+        "blitz_ink_height": 12,
+        "reference_ink_height": 12
+      },
+      {
+        "text": " :",
+        "box_px": [
+          428.84,
+          213.515,
+          8.3349609375,
+          24.75
+        ],
+        "blitz_ink_width": 2,
+        "reference_ink_width": 2,
+        "blitz_ink_height": 8,
+        "reference_ink_height": 8
+      },
+      {
+        "text": "ةيبرعلا",
+        "box_px": [
+          437.175,
+          213.515,
+          35.32500076293945,
+          24.75
+        ],
+        "blitz_ink_width": 34,
+        "reference_ink_width": 34,
+        "blitz_ink_height": 13,
+        "reference_ink_height": 13
+      },
+      {
+        "text": "CJK: ",
+        "box_px": [
+          52.5,
+          251.9,
+          36.67236328125,
+          24.75
+        ],
+        "blitz_ink_width": 31,
+        "reference_ink_width": 31,
+        "blitz_ink_height": 11,
+        "reference_ink_height": 10
+      },
+      {
+        "text": "日本語",
+        "box_px": [
+          89.172,
+          251.9,
+          45.0,
+          24.75
+        ],
+        "blitz_ink_width": 42,
+        "reference_ink_width": 42,
+        "blitz_ink_height": 15,
+        "reference_ink_height": 15
+      },
+      {
+        "text": "の",
+        "box_px": [
+          134.172,
+          251.9,
+          15.0,
+          24.75
+        ],
+        "blitz_ink_width": 13,
+        "reference_ink_width": 12,
+        "blitz_ink_height": 12,
+        "reference_ink_height": 12
+      },
+      {
+        "text": "テキスト",
+        "box_px": [
+          149.172,
+          251.9,
+          59.54999923706055,
+          24.75
+        ],
+        "blitz_ink_width": 55,
+        "reference_ink_width": 55,
+        "blitz_ink_height": 12,
+        "reference_ink_height": 12
+      },
+      {
+        "text": ", ",
+        "box_px": [
+          208.722,
+          251.9,
+          8.3349609375,
+          24.75
+        ],
+        "blitz_ink_width": 2,
+        "reference_ink_width": 2,
+        "blitz_ink_height": 4,
+        "reference_ink_height": 3
+      },
+      {
+        "text": "中文文本",
+        "box_px": [
+          217.057,
+          251.9,
+          60.0,
+          24.75
+        ],
+        "blitz_ink_width": 58,
+        "reference_ink_width": 58,
+        "blitz_ink_height": 15,
+        "reference_ink_height": 15
+      },
+      {
+        "text": ", ",
+        "box_px": [
+          277.057,
+          251.9,
+          8.3349609375,
+          24.75
+        ],
+        "blitz_ink_width": 2,
+        "reference_ink_width": 2,
+        "blitz_ink_height": 4,
+        "reference_ink_height": 3
+      },
+      {
+        "text": "한국어",
+        "box_px": [
+          285.392,
+          251.9,
+          41.39999771118164,
+          24.75
+        ],
+        "blitz_ink_width": 39,
+        "reference_ink_width": 39,
+        "blitz_ink_height": 15,
+        "reference_ink_height": 15
+      },
+      {
+        "text": "텍스트",
+        "box_px": [
+          330.96,
+          251.9,
+          41.39999771118164,
+          24.75
+        ],
+        "blitz_ink_width": 40,
+        "reference_ink_width": 40,
+        "blitz_ink_height": 15,
+        "reference_ink_height": 15
+      },
+      {
+        "text": ".",
+        "box_px": [
+          372.36,
+          251.9,
+          4.16748046875,
+          24.75
+        ],
+        "blitz_ink_width": 1,
+        "reference_ink_width": 1,
+        "blitz_ink_height": 2,
+        "reference_ink_height": 2
+      },
+      {
+        "text": "Combinantes: é (e + acento), ä (a + diéresis), ñ (n + virgulilla).",
+        "box_px": [
+          52.5,
+          291.471,
+          412.27294921875,
+          24.75
+        ],
+        "blitz_ink_width": 410,
+        "reference_ink_width": 410,
+        "blitz_ink_height": 14,
+        "reference_ink_height": 14
+      },
+      {
+        "text": "Emoji: ",
+        "box_px": [
+          52.5,
+          327.884,
+          45.84228515625,
+          24.75
+        ],
+        "blitz_ink_width": 39,
+        "reference_ink_width": 39,
+        "blitz_ink_height": 14,
+        "reference_ink_height": 14
+      },
+      {
+        "text": "😀",
+        "box_px": [
+          98.342,
+          327.884,
+          18.6767578125,
+          24.75
+        ],
+        "blitz_ink_width": null,
+        "reference_ink_width": 13,
+        "blitz_ink_height": null,
+        "reference_ink_height": 8
+      },
+      {
+        "text": "🎉",
+        "box_px": [
+          121.187,
+          327.884,
+          18.6767578125,
+          24.75
+        ],
+        "blitz_ink_width": null,
+        "reference_ink_width": 11,
+        "blitz_ink_height": null,
+        "reference_ink_height": 14
+      },
+      {
+        "text": "✅",
+        "box_px": [
+          144.031,
+          327.884,
+          18.6767578125,
+          24.75
+        ],
+        "blitz_ink_width": null,
+        "reference_ink_width": 17,
+        "blitz_ink_height": null,
+        "reference_ink_height": 16
+      },
+      {
+        "text": "🔒",
+        "box_px": [
+          166.875,
+          327.884,
+          18.6767578125,
+          24.75
+        ],
+        "blitz_ink_width": null,
+        "reference_ink_width": 3,
+        "blitz_ink_height": null,
+        "reference_ink_height": 5
+      },
+      {
+        "text": "📬",
+        "box_px": [
+          189.719,
+          327.884,
+          18.6767578125,
+          24.75
+        ],
+        "blitz_ink_width": null,
+        "reference_ink_width": 16,
+        "blitz_ink_height": null,
+        "reference_ink_height": 16
+      },
+      {
+        "text": "👩‍💻",
+        "box_px": [
+          212.563,
+          327.884,
+          18.6767578125,
+          24.75
+        ],
+        "blitz_ink_width": null,
+        "reference_ink_width": 15,
+        "blitz_ink_height": null,
+        "reference_ink_height": 16
+      },
+      {
+        "text": "🏳️‍🌈",
+        "box_px": [
+          235.408,
+          327.884,
+          18.6767578125,
+          24.75
+        ],
+        "blitz_ink_width": null,
+        "reference_ink_width": 16,
+        "blitz_ink_height": null,
+        "reference_ink_height": 14
+      },
+      {
+        "text": " (secuencia con ZWJ).",
+        "box_px": [
+          254.084,
+          327.884,
+          149.208984375,
+          24.75
+        ],
+        "blitz_ink_width": 143,
+        "reference_ink_width": 143,
+        "blitz_ink_height": 14,
+        "reference_ink_height": 14
+      },
+      {
+        "text": "Ancho fijo: 0123456789 · abcdef · ",
+        "box_px": [
+          52.5,
+          363.27,
+          285.59991455078125,
+          23.100000381469727
+        ],
+        "blitz_ink_width": 273,
+        "reference_ink_width": 274,
+        "blitz_ink_height": 14,
+        "reference_ink_height": 13
+      },
+      {
+        "text": "αβγδε · ",
+        "box_px": [
+          338.1,
+          363.27,
+          67.20000457763672,
+          23.100000381469727
+        ],
+        "blitz_ink_width": 55,
+        "reference_ink_width": 55,
+        "blitz_ink_height": 13,
+        "reference_ink_height": 13
+      },
+      {
+        "text": " · ",
+        "box_px": [
+          405.3,
+          363.27,
+          25.200000762939453,
+          23.100000381469727
+        ],
+        "blitz_ink_width": 2,
+        "reference_ink_width": 23,
+        "blitz_ink_height": 2,
+        "reference_ink_height": 8
+      },
+      {
+        "text": "דגבא",
+        "box_px": [
+          430.5,
+          363.27,
+          33.60546875,
+          23.100000381469727
+        ],
+        "blitz_ink_width": 33,
+        "reference_ink_width": 18,
+        "blitz_ink_height": 8,
+        "reference_ink_height": 8
+      },
+      {
+        "text": "0123456789",
+        "box_px": [
+          52.5,
+          386.27,
+          84.00000762939453,
+          23.100000381469727
+        ],
+        "blitz_ink_width": 82,
+        "reference_ink_width": 82,
+        "blitz_ink_height": 10,
+        "reference_ink_height": 10
+      },
+      {
+        "text": "Un enlace con emoji: ",
+        "box_px": [
+          52.5,
+          422.834,
+          144.2431640625,
+          24.75
+        ],
+        "blitz_ink_width": 143,
+        "reference_ink_width": 137,
+        "blitz_ink_height": 14,
+        "reference_ink_height": 14
+      },
+      {
+        "text": "abrir ",
+        "box_px": [
+          196.743,
+          422.834,
+          34.1748046875,
+          24.75
+        ],
+        "blitz_ink_width": 35,
+        "reference_ink_width": 34,
+        "blitz_ink_height": 12,
+        "reference_ink_height": 13
+      },
+      {
+        "text": "🎉",
+        "box_px": [
+          230.918,
+          422.834,
+          18.6767578125,
+          24.75
+        ],
+        "blitz_ink_width": 20,
+        "reference_ink_width": 20,
+        "blitz_ink_height": 10,
+        "reference_ink_height": 15
+      }
+    ]
+  },
+  "tool": "mailrail-renderer-poc 0.1.0 compare (in-crate metrics: exact RGBA difference, SSIM over 8x8 luma windows, luma-threshold ink profiles)",
+  "acceptance": "no single number decides acceptance: SSIM and the pixel counts are inputs, and the layout, region and run-ink measurements decide what the difference is made of"
+}

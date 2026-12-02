@@ -1,0 +1,259 @@
+{
+  "engine": "blitz",
+  "fixture": "fixtures/plain-text.eml",
+  "fixture_kind": "eml",
+  "viewport": {
+    "width": 525,
+    "height": 700
+  },
+  "scroll": {
+    "requested": 0.0,
+    "applied": 0.0
+  },
+  "document": {
+    "width": 525,
+    "height": 466
+  },
+  "text_runs": [
+    {
+      "text": "SYNTHETIC FIXTURE: written for the Mailrail renderer proof of ",
+      "x": 16.0,
+      "y": 15.74,
+      "width": 483.5997009277344,
+      "height": 18.850000381469727,
+      "font_size": 13.0,
+      "color": "#1b1f23",
+      "href": null,
+      "in_viewport": true
+    },
+    {
+      "text": "concept, not a",
+      "x": 16.0,
+      "y": 34.74,
+      "width": 109.20001220703125,
+      "height": 18.850000381469727,
+      "font_size": 13.0,
+      "color": "#1b1f23",
+      "href": null,
+      "in_viewport": true
+    },
+    {
+      "text": "real vendor message.",
+      "x": 16.0,
+      "y": 53.74,
+      "width": 156.00003051757812,
+      "height": 18.850000381469727,
+      "font_size": 13.0,
+      "color": "#1b1f23",
+      "href": null,
+      "in_viewport": true
+    },
+    {
+      "text": "Este mensaje no tiene parte text/html: es un correo de solo ",
+      "x": 16.0,
+      "y": 90.74,
+      "width": 467.9997253417969,
+      "height": 18.850000381469727,
+      "font_size": 13.0,
+      "color": "#1b1f23",
+      "href": null,
+      "in_viewport": true
+    },
+    {
+      "text": "texto.",
+      "x": 16.0,
+      "y": 109.74,
+      "width": 46.79999923706055,
+      "height": 18.850000381469727,
+      "font_size": 13.0,
+      "color": "#1b1f23",
+      "href": null,
+      "in_viewport": true
+    },
+    {
+      "text": "El visor debe representarlo sin inventar maquetación, ",
+      "x": 16.0,
+      "y": 147.74,
+      "width": 421.1997985839844,
+      "height": 18.850000381469727,
+      "font_size": 13.0,
+      "color": "#1b1f23",
+      "href": null,
+      "in_viewport": true
+    },
+    {
+      "text": "conservando los saltos",
+      "x": 16.0,
+      "y": 166.74,
+      "width": 171.60003662109375,
+      "height": 18.850000381469727,
+      "font_size": 13.0,
+      "color": "#1b1f23",
+      "href": null,
+      "in_viewport": true
+    },
+    {
+      "text": "de línea y sin convertir nada en HTML activo. Una línea muy ",
+      "x": 16.0,
+      "y": 185.74,
+      "width": 467.9997253417969,
+      "height": 18.850000381469727,
+      "font_size": 13.0,
+      "color": "#1b1f23",
+      "href": null,
+      "in_viewport": true
+    },
+    {
+      "text": "larga como esta sirve",
+      "x": 16.0,
+      "y": 204.74,
+      "width": 163.80003356933594,
+      "height": 18.850000381469727,
+      "font_size": 13.0,
+      "color": "#1b1f23",
+      "href": null,
+      "in_viewport": true
+    },
+    {
+      "text": "para comprobar que el texto se ajusta al ancho del lienzo.",
+      "x": 16.0,
+      "y": 222.74,
+      "width": 452.3997497558594,
+      "height": 18.850000381469727,
+      "font_size": 13.0,
+      "color": "#1b1f23",
+      "href": null,
+      "in_viewport": true
+    },
+    {
+      "text": "  - una lista con sangría",
+      "x": 16.0,
+      "y": 260.74,
+      "width": 195.0000457763672,
+      "height": 18.850000381469727,
+      "font_size": 13.0,
+      "color": "#1b1f23",
+      "href": null,
+      "in_viewport": true
+    },
+    {
+      "text": "  - un segundo elemento",
+      "x": 16.0,
+      "y": 279.74,
+      "width": 179.40003967285156,
+      "height": 18.850000381469727,
+      "font_size": 13.0,
+      "color": "#1b1f23",
+      "href": null,
+      "in_viewport": true
+    },
+    {
+      "text": "  - y un tercero con acentos: acción, señal, niño",
+      "x": 16.0,
+      "y": 298.74,
+      "width": 382.1998596191406,
+      "height": 18.850000381469727,
+      "font_size": 13.0,
+      "color": "#1b1f23",
+      "href": null,
+      "in_viewport": true
+    },
+    {
+      "text": "Un enlace escrito tal cual: https://example.invalid/reset?",
+      "x": 16.0,
+      "y": 335.74,
+      "width": 452.3997497558594,
+      "height": 18.850000381469727,
+      "font_size": 13.0,
+      "color": "#1b1f23",
+      "href": null,
+      "in_viewport": true
+    },
+    {
+      "text": "token=SYNTHETIC",
+      "x": 16.0,
+      "y": 354.74,
+      "width": 117.00001525878906,
+      "height": 18.850000381469727,
+      "font_size": 13.0,
+      "color": "#1b1f23",
+      "href": null,
+      "in_viewport": true
+    },
+    {
+      "text": "Saludos,",
+      "x": 16.0,
+      "y": 392.74,
+      "width": 62.39999771118164,
+      "height": 18.850000381469727,
+      "font_size": 13.0,
+      "color": "#1b1f23",
+      "href": null,
+      "in_viewport": true
+    },
+    {
+      "text": "El equipo de ejemplo",
+      "x": 16.0,
+      "y": 411.74,
+      "width": 156.00003051757812,
+      "height": 18.850000381469727,
+      "font_size": 13.0,
+      "color": "#1b1f23",
+      "href": null,
+      "in_viewport": true
+    }
+  ],
+  "links": [],
+  "images": [],
+  "network": {
+    "requests": [],
+    "bytes_delivered": 0,
+    "deliveries": [],
+    "local_bytes_delivered": 0,
+    "failures": [],
+    "resource_map": null,
+    "provider": "mailrail-renderer-poc LocalNetProvider (fixture-local bytes only, no network)"
+  },
+  "script": {
+    "enabled": false,
+    "parser_scripting": false
+  },
+  "blocked_images": {
+    "policy": "none",
+    "markers": 0,
+    "hidden": 0,
+    "details": []
+  },
+  "field_sources": [
+    {
+      "field": "text_runs[].x/y/width/height",
+      "available": true,
+      "source": "parley glyph run offset/advance plus line metrics",
+      "reason": "taffy stores text boxes per inline root, so per-run boxes come from parley."
+    },
+    {
+      "field": "text_runs[].font_size",
+      "available": true,
+      "source": "computed style font-size of the run's element",
+      "reason": "parley's Style carries no font size; the brush id names the element."
+    },
+    {
+      "field": "text_runs[].color",
+      "available": true,
+      "source": "computed style color of the run's element",
+      "reason": "null only when the element has no computed style."
+    },
+    {
+      "field": "links[].x/y/width/height",
+      "available": false,
+      "source": "union of the text runs and image boxes of the anchor",
+      "reason": "Blitz keeps final_layout for block-level boxes only; an inline <a> reports a zero-size box, so no link box exists to read."
+    },
+    {
+      "field": "images[].available",
+      "available": true,
+      "source": "Blitz ImageData plus the fixture's own bytes",
+      "reason": "true only when the fixture carried the bytes; remote images stay blocked and report blocked_reason."
+    }
+  ]
+}

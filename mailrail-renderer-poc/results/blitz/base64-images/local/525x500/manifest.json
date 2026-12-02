@@ -1,0 +1,61 @@
+{
+  "engine": "blitz",
+  "engine_version": "blitz-dom 0.2.4, blitz-html 0.2.0, blitz-paint 0.2.1, anyrender_vello_cpu 0.8.1, parley 0.6.0 (crate 0.1.0, rustc 1.100.1 (20ddd0171 2026-11-25))",
+  "commit": "ca210814a89598a6d424ccada82fb4c5c9f3db67",
+  "fixture": "fixtures/base64-images.html",
+  "fixture_sha256": "a370d4bce4f8c4df5a69687092c8faefd26770b75f5f8aab431d7ea9dd9b3b57",
+  "document_sha256": "a370d4bce4f8c4df5a69687092c8faefd26770b75f5f8aab431d7ea9dd9b3b57",
+  "render_sha256": "0fcc06b9285b8748c5d5df0b2e9cdcaf3005fa8b8be7bb885508b565caa41681",
+  "reference_sha256": "d5630a9073bc92ea8cb61187a21d4b490c291ed564dd8d764f5f557b19f947ce",
+  "diff_sha256": "6e8548ee9961c6909f60ac52b179dd7f786db3c860538ddd76ca2c72eeab5c65",
+  "config": "local",
+  "config_policy": "every remote src resolves to a local file through the resource map; Blitz reads the file and Chromium fetches the same bytes from the local server",
+  "config_limitation": "the corpus document points at images on the public internet, which this lab does not fetch: the local bytes are generated stand-ins with the declared dimensions, so the comparison measures box geometry, spacing and painting, not the artwork",
+  "viewport": {
+    "width": 525,
+    "height": 500
+  },
+  "offset_y": 0.0,
+  "os": "Omarchy (Linux 7.2.15-4-omarchy, x86_64)",
+  "hardware": "12th Gen Intel(R) Core(TM) i5-1235U, 12 threads, 31.0 GB RAM",
+  "command": "/usr/bin/chromium --headless=new --disable-gpu --force-device-scale-factor=1 --hide-scrollbars --window-size=525,500 --user-data-dir=/tmp/gpHzUpCP/gaw8y859/mailrail-renderer-poc-129831-compare-base64-images-local/profile \"--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1\" --disable-background-networking --disable-component-update --disable-default-apps --disable-sync --disable-extensions --disable-features=Translate,MediaRouter --no-first-run --no-default-browser-check --metrics-recording-only --safebrowsing-disable-auto-update --run-all-compositor-stages-before-draw --screenshot=/tmp/gpHzUpCP/gaw8y859/mailrail-renderer-poc-129831-compare-base64-images-local/work/reference.png http://127.0.0.1:34523/document.html",
+  "blitz_command": "render-poc render --blocked-images=none --resources=none fixtures/base64-images.html 525x500 (in-process; no HTTP)",
+  "server_origin": "http://127.0.0.1:34523",
+  "resources": null,
+  "measured": {
+    "pixel_different": 33511,
+    "pixel_total": 262500,
+    "pixel_fraction": 0.12766095238095237,
+    "pixel_beyond_noise": 30388,
+    "ssim": 0.8655674016151543,
+    "ink_rows": 0.6973912902163943,
+    "ink_columns": 0.9767406482893631,
+    "ink_threshold": 160.0,
+    "images_available": 1,
+    "images_total": 2,
+    "markers_drawn": 0,
+    "text_runs": 8,
+    "document_height": 323,
+    "reference_render_ms": 343.235637,
+    "transparent_pixels_blitz": 0,
+    "transparent_pixels_reference": 0
+  },
+  "limitations": [
+    "the corpus document points at images on the public internet, which this lab does not fetch: the local bytes are generated stand-ins with the declared dimensions, so the comparison measures box geometry, spacing and painting, not the artwork",
+    "Chromium cannot resolve `cid:` references, so a message that embeds its images is not an equal-policy pair for those images",
+    "Blitz exports layout geometry and Chromium does not: the reference side of a layout comparison is its raster, measured through ink profiles and per-run ink presence, not an exported box",
+    "glyph antialiasing differs between the two engines on every glyph, so the global pixel difference and SSIM are dominated by text rendering",
+    "ink is a luma threshold of 160 on both rasters; an area darker than that counts as ink on both sides"
+  ],
+  "evidence": [
+    "document.html",
+    "render.png",
+    "reference.png",
+    "diff.png",
+    "layout.json",
+    "metrics.json",
+    "capabilities.json",
+    "manifest.json",
+    "command.txt"
+  ]
+}

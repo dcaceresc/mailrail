@@ -1,0 +1,200 @@
+{
+  "engine": "blitz",
+  "fixture": "fixtures/base64-images.html",
+  "fixture_kind": "html",
+  "viewport": {
+    "width": 525,
+    "height": 500
+  },
+  "scroll": {
+    "requested": 0.0,
+    "applied": 0.0
+  },
+  "document": {
+    "width": 525,
+    "height": 323
+  },
+  "text_runs": [
+    {
+      "text": "Imagen incrustada en base64",
+      "x": 32.5,
+      "y": 40.895,
+      "width": 279.00390625,
+      "height": 24.0,
+      "font_size": 20.0,
+      "color": "#202a33",
+      "href": null,
+      "in_viewport": true
+    },
+    {
+      "text": "El primer recurso viaja dentro del HTML como data: URI. El segundo declara un ",
+      "x": 32.5,
+      "y": 79.231,
+      "width": 463.39794921875,
+      "height": 19.5,
+      "font_size": 13.0,
+      "color": "#66727e",
+      "href": null,
+      "in_viewport": true
+    },
+    {
+      "text": "payload que no es base64 y debe informarse como no decodificable.",
+      "x": 32.5,
+      "y": 99.231,
+      "width": 396.76025390625,
+      "height": 19.5,
+      "font_size": 13.0,
+      "color": "#66727e",
+      "href": null,
+      "in_viewport": true
+    },
+    {
+      "text": "Marca de la empresa, 24 x 24, dibujada desde el propio ",
+      "x": 60.945,
+      "y": 130.0,
+      "width": 399.359375,
+      "height": 24.0,
+      "font_size": 16.0,
+      "color": "#202a33",
+      "href": null,
+      "in_viewport": true
+    },
+    {
+      "text": "documento.",
+      "x": 32.5,
+      "y": 156.516,
+      "width": 83.609375,
+      "height": 19.200000762939453,
+      "font_size": 16.0,
+      "color": "#202a33",
+      "href": null,
+      "in_viewport": true
+    },
+    {
+      "text": "Marcador de un data: URI inválido.",
+      "x": 60.945,
+      "y": 189.2,
+      "width": 247.2421875,
+      "height": 24.0,
+      "font_size": 16.0,
+      "color": "#202a33",
+      "href": null,
+      "in_viewport": true
+    },
+    {
+      "text": "Fin del fixture sintético. Sin solicitudes de red: los dos recursos están en el ",
+      "x": 32.5,
+      "y": 233.431,
+      "width": 432.82763671875,
+      "height": 19.5,
+      "font_size": 13.0,
+      "color": "#66727e",
+      "href": null,
+      "in_viewport": true
+    },
+    {
+      "text": "documento.",
+      "x": 32.5,
+      "y": 253.431,
+      "width": 67.9326171875,
+      "height": 19.5,
+      "font_size": 13.0,
+      "color": "#66727e",
+      "href": null,
+      "in_viewport": true
+    }
+  ],
+  "links": [],
+  "images": [
+    {
+      "src": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABgAAAAYCAIAAABvFaqvAAAAH0lEQVR42mNQ6IqhCmIYNWjUoFGDRg0aNWjUoIE3CAAoB02fKzu1JQAAAABJRU5ErkJggg==",
+      "x": 32.5,
+      "y": 130.0,
+      "width": 24.0,
+      "height": 24.0,
+      "available": true,
+      "bytes": 88,
+      "media_type": "image/png",
+      "blocked_reason": null,
+      "in_viewport": true
+    },
+    {
+      "src": "data:image/png;base64,@@no-es-base64@@",
+      "x": 32.5,
+      "y": 189.2,
+      "width": 24.0,
+      "height": 24.0,
+      "available": false,
+      "bytes": null,
+      "media_type": null,
+      "blocked_reason": "image-undecodable",
+      "in_viewport": true
+    }
+  ],
+  "network": {
+    "requests": [
+      "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABgAAAAYCAIAAABvFaqvAAAAH0lEQVR42mNQ6IqhCmIYNWjUoFGDRg0aNWjUoIE3CAAoB02fKzu1JQAAAABJRU5ErkJggg==",
+      "data:image/png;base64,@@no-es-base64@@"
+    ],
+    "bytes_delivered": 0,
+    "deliveries": [
+      {
+        "url": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABgAAAAYCAIAAABvFaqvAAAAH0lEQVR42mNQ6IqhCmIYNWjUoFGDRg0aNWjUoIE3CAAoB02fKzu1JQAAAABJRU5ErkJggg==",
+        "bytes": 88,
+        "media_type": "image/png",
+        "origin": "data-uri"
+      }
+    ],
+    "local_bytes_delivered": 88,
+    "failures": [
+      {
+        "url": "data:image/png;base64,@@no-es-base64@@",
+        "reason": "data: URI payload is not base64: Invalid symbol 64, offset 0."
+      }
+    ],
+    "resource_map": null,
+    "provider": "mailrail-renderer-poc LocalNetProvider (fixture-local bytes only, no network)"
+  },
+  "script": {
+    "enabled": false,
+    "parser_scripting": false
+  },
+  "blocked_images": {
+    "policy": "none",
+    "markers": 0,
+    "hidden": 0,
+    "details": []
+  },
+  "field_sources": [
+    {
+      "field": "text_runs[].x/y/width/height",
+      "available": true,
+      "source": "parley glyph run offset/advance plus line metrics",
+      "reason": "taffy stores text boxes per inline root, so per-run boxes come from parley."
+    },
+    {
+      "field": "text_runs[].font_size",
+      "available": true,
+      "source": "computed style font-size of the run's element",
+      "reason": "parley's Style carries no font size; the brush id names the element."
+    },
+    {
+      "field": "text_runs[].color",
+      "available": true,
+      "source": "computed style color of the run's element",
+      "reason": "null only when the element has no computed style."
+    },
+    {
+      "field": "links[].x/y/width/height",
+      "available": false,
+      "source": "union of the text runs and image boxes of the anchor",
+      "reason": "Blitz keeps final_layout for block-level boxes only; an inline <a> reports a zero-size box, so no link box exists to read."
+    },
+    {
+      "field": "images[].available",
+      "available": true,
+      "source": "Blitz ImageData plus the fixture's own bytes",
+      "reason": "true only when the fixture carried the bytes; remote images stay blocked and report blocked_reason."
+    }
+  ]
+}

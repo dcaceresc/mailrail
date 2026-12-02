@@ -1,0 +1,196 @@
+{
+  "engine": "blitz",
+  "fixture": "fixtures/responsive-css.html",
+  "fixture_kind": "html",
+  "viewport": {
+    "width": 400,
+    "height": 700
+  },
+  "scroll": {
+    "requested": 0.0,
+    "applied": 0.0
+  },
+  "document": {
+    "width": 400,
+    "height": 303
+  },
+  "text_runs": [
+    {
+      "text": "Un boletín que se adapta al ancho",
+      "x": 25.0,
+      "y": 20.8,
+      "width": 307.21923828125,
+      "height": 23.75,
+      "font_size": 19.0,
+      "color": "#1f2a35",
+      "href": null,
+      "in_viewport": true
+    },
+    {
+      "text": "El ancho de la tabla, el tamaño del titular y la ",
+      "x": 25.0,
+      "y": 55.171,
+      "width": 302.6806640625,
+      "height": 23.25,
+      "font_size": 15.0,
+      "color": "#1f2a35",
+      "href": null,
+      "in_viewport": true
+    },
+    {
+      "text": "disposición de las columnas cambian con la ",
+      "x": 25.0,
+      "y": 78.171,
+      "width": 295.99365234375,
+      "height": 23.25,
+      "font_size": 15.0,
+      "color": "#1f2a35",
+      "href": null,
+      "in_viewport": true
+    },
+    {
+      "text": "ventana. Los dos medios anteriores declaran reglas ",
+      "x": 25.0,
+      "y": 102.171,
+      "width": 348.53759765625,
+      "height": 23.25,
+      "font_size": 15.0,
+      "color": "#1f2a35",
+      "href": null,
+      "in_viewport": true
+    },
+    {
+      "text": "distintas para 480 px y para 700 px.",
+      "x": 25.0,
+      "y": 125.171,
+      "width": 237.64892578125,
+      "height": 23.25,
+      "font_size": 15.0,
+      "color": "#1f2a35",
+      "href": null,
+      "in_viewport": true
+    },
+    {
+      "text": "CSS responsive",
+      "x": 37.0,
+      "y": 162.381,
+      "width": 93.208984375,
+      "height": 15.600000381469727,
+      "font_size": 13.0,
+      "color": "#1b4f9c",
+      "href": null,
+      "in_viewport": true
+    },
+    {
+      "text": "Un enlace de varias palabras para ver el corte: ",
+      "x": 25.0,
+      "y": 227.771,
+      "width": 315.16845703125,
+      "height": 23.25,
+      "font_size": 15.0,
+      "color": "#1f2a35",
+      "href": null,
+      "in_viewport": true
+    },
+    {
+      "text": "documentación del diseño adaptable",
+      "x": 25.0,
+      "y": 250.771,
+      "width": 244.3505859375,
+      "height": 23.25,
+      "font_size": 15.0,
+      "color": "#0000ee",
+      "href": "https://example.invalid/responsive/destino",
+      "in_viewport": true
+    },
+    {
+      "text": ".",
+      "x": 269.351,
+      "y": 250.771,
+      "width": 4.16748046875,
+      "height": 23.25,
+      "font_size": 15.0,
+      "color": "#1f2a35",
+      "href": null,
+      "in_viewport": true
+    }
+  ],
+  "links": [
+    {
+      "href": "https://example.invalid/responsive/destino",
+      "x": 25.0,
+      "y": 250.771,
+      "width": 244.3505859375,
+      "height": 23.25,
+      "source": "derived-from-text-runs-and-images",
+      "in_viewport": true
+    }
+  ],
+  "images": [
+    {
+      "src": "https://cdn.example.invalid/landing/hero.jpg",
+      "x": 0.0,
+      "y": 0.0,
+      "width": 400.0,
+      "height": 0.0,
+      "available": false,
+      "bytes": null,
+      "media_type": null,
+      "blocked_reason": "remote-blocked",
+      "in_viewport": true
+    }
+  ],
+  "network": {
+    "requests": [
+      "https://cdn.example.invalid/landing/hero.jpg"
+    ],
+    "bytes_delivered": 0,
+    "deliveries": [],
+    "local_bytes_delivered": 0,
+    "failures": [],
+    "resource_map": null,
+    "provider": "mailrail-renderer-poc LocalNetProvider (fixture-local bytes only, no network)"
+  },
+  "script": {
+    "enabled": false,
+    "parser_scripting": false
+  },
+  "blocked_images": {
+    "policy": "none",
+    "markers": 0,
+    "hidden": 0,
+    "details": []
+  },
+  "field_sources": [
+    {
+      "field": "text_runs[].x/y/width/height",
+      "available": true,
+      "source": "parley glyph run offset/advance plus line metrics",
+      "reason": "taffy stores text boxes per inline root, so per-run boxes come from parley."
+    },
+    {
+      "field": "text_runs[].font_size",
+      "available": true,
+      "source": "computed style font-size of the run's element",
+      "reason": "parley's Style carries no font size; the brush id names the element."
+    },
+    {
+      "field": "text_runs[].color",
+      "available": true,
+      "source": "computed style color of the run's element",
+      "reason": "null only when the element has no computed style."
+    },
+    {
+      "field": "links[].x/y/width/height",
+      "available": false,
+      "source": "union of the text runs and image boxes of the anchor",
+      "reason": "Blitz keeps final_layout for block-level boxes only; an inline <a> reports a zero-size box, so no link box exists to read."
+    },
+    {
+      "field": "images[].available",
+      "available": true,
+      "source": "Blitz ImageData plus the fixture's own bytes",
+      "reason": "true only when the fixture carried the bytes; remote images stay blocked and report blocked_reason."
+    }
+  ]
+}

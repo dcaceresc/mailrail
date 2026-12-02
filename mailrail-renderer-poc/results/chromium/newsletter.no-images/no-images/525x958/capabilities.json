@@ -1,0 +1,43 @@
+{
+  "engine": "chromium",
+  "engine_version": "Chromium 158.0.8127.88 Omarchy",
+  "javascript": {
+    "available": false,
+    "detail": "disabled in the reference profile",
+    "method": "profile.default_content_setting_values.javascript = 2; verified by a probe page"
+  },
+  "network": {
+    "available": false,
+    "detail": "only the local server can be reached; every other host fails to resolve",
+    "method": "--host-resolver-rules=\"MAP * ~NOTFOUND, EXCLUDE 127.0.0.1\""
+  },
+  "images": {
+    "available": true,
+    "detail": "images drawn from the local server",
+    "method": "profile.default_content_setting_values.images = 1 or 2"
+  },
+  "alt_text": {
+    "available": false,
+    "detail": "a blocked image shows Chromium's own broken-image indicator with the alt text",
+    "method": "measured in the reference raster"
+  },
+  "geometry": {
+    "available": false,
+    "detail": "no layout export: the reference is a raster only",
+    "method": "headless screenshot mode writes a PNG and nothing else"
+  },
+  "scroll": {
+    "available": false,
+    "detail": "the screenshot covers the top of the document only",
+    "method": "no scroll argument is used; the viewport is the crop"
+  },
+  "fonts": {
+    "available": true,
+    "detail": "system fonts, no remote font is fetched on either side",
+    "method": "both engines read the same font collection on Omarchy (Linux 7.2.15-4-omarchy, x86_64)"
+  },
+  "notes": [
+    "reference command: /usr/bin/chromium --headless=new --disable-gpu --force-device-scale-factor=1 --hide-scrollbars --window-size=525,958 --user-data-dir=/tmp/gpHzUpCP/gaw8y859/mailrail-renderer-poc-140378-compare-newsletter.no-images-no-images/profile \"--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1\" --disable-background-networking --disable-component-update --disable-default-apps --disable-sync --disable-extensions --disable-features=Translate,MediaRouter --no-first-run --no-default-browser-check --metrics-recording-only --safebrowsing-disable-auto-update --run-all-compositor-stages-before-draw --screenshot=/tmp/gpHzUpCP/gaw8y859/mailrail-renderer-poc-140378-compare-newsletter.no-images-no-images/work/reference.png http://127.0.0.1:44221/document.html",
+    "reference duration: 333.3 ms, exit code 0"
+  ]
+}

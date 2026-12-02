@@ -1,0 +1,402 @@
+{
+  "engine_note": "the same measurements are written in both engine directories",
+  "render_engine": "blitz",
+  "reference_engine": "Chromium 158.0.8127.88 Omarchy",
+  "composite": {
+    "background": "white",
+    "note": "both rasters are composited over opaque white before any measurement: Blitz leaves the canvas transparent where the document declares no background, Chromium paints it white, and a reader sees the composite",
+    "transparent_pixels_blitz": 0,
+    "transparent_pixels_reference": 0
+  },
+  "pixel": {
+    "different": 52777,
+    "total": 336000,
+    "fraction": 0.15707440476190476,
+    "beyond_noise": 50118,
+    "bounds": [
+      0,
+      25,
+      419,
+      492
+    ]
+  },
+  "ssim": 0.8540240498842001,
+  "ink": {
+    "rows": 0.5280456802254441,
+    "columns": 0.9724012583868817,
+    "best_row_shift": -1,
+    "rows_at_best_shift": 0.662487573442624,
+    "best_column_shift": 0,
+    "columns_at_best_shift": 0.9724012583868817,
+    "threshold": 160.0,
+    "ink_blitz": 10223.0,
+    "ink_reference": 11436.0
+  },
+  "images": [
+    {
+      "src": "https://cdn.example.invalid/banner/banner.png",
+      "box_px": [
+        22.0,
+        288.8,
+        376.0,
+        0.0
+      ],
+      "available_to_blitz": false,
+      "blocked_reason": "remote-blocked",
+      "blitz_mean_rgb": null,
+      "reference_mean_rgb": null,
+      "mean_absolute_difference": null,
+      "reference_ink": null
+    }
+  ],
+  "text_run_ink": {
+    "runs": 25,
+    "runs_with_reference_ink": 20,
+    "fraction": 0.8,
+    "mean_ink_blitz": 0.10667965307809131,
+    "mean_ink_reference": 0.09537460999859336,
+    "mean_ink_difference": 0.01130504307949795,
+    "widest_run": {
+      "text": "que la caja del enlace no sea un rectángulo de una sola línea.",
+      "box_px": [
+        22.0,
+        136.433,
+        363.58154296875,
+        24.75
+      ],
+      "blitz_ink_width": 361,
+      "reference_ink_width": 361,
+      "blitz_ink_height": 14,
+      "reference_ink_height": 13
+    },
+    "extents": [
+      {
+        "text": "Enlaces que ocupan varias líneas",
+        "box_px": [
+          22.0,
+          22.069,
+          266.037109375,
+          22.80000114440918
+        ],
+        "blitz_ink_width": 266,
+        "reference_ink_width": 266,
+        "blitz_ink_height": 18,
+        "reference_ink_height": 17
+      },
+      {
+        "text": "Un enlace largo que debe envolver: ",
+        "box_px": [
+          22.0,
+          62.433,
+          216.298828125,
+          24.75
+        ],
+        "blitz_ink_width": 211,
+        "reference_ink_width": 216,
+        "blitz_ink_height": 13,
+        "reference_ink_height": 13
+      },
+      {
+        "text": "términos y condiciones ",
+        "box_px": [
+          238.299,
+          62.433,
+          142.88818359375,
+          24.75
+        ],
+        "blitz_ink_width": 138,
+        "reference_ink_width": 139,
+        "blitz_ink_height": 14,
+        "reference_ink_height": 13
+      },
+      {
+        "text": "completos del servicio sintético, incluida la política de ",
+        "box_px": [
+          22.0,
+          87.433,
+          330.322265625,
+          24.75
+        ],
+        "blitz_ink_width": 325,
+        "reference_ink_width": 327,
+        "blitz_ink_height": 14,
+        "reference_ink_height": 13
+      },
+      {
+        "text": "cancelación y el procedimiento de reclamación",
+        "box_px": [
+          22.0,
+          112.433,
+          281.9384765625,
+          24.75
+        ],
+        "blitz_ink_width": 281,
+        "reference_ink_width": 282,
+        "blitz_ink_height": 14,
+        "reference_ink_height": 13
+      },
+      {
+        "text": ", escrito para ",
+        "box_px": [
+          303.938,
+          112.433,
+          80.79345703125,
+          24.75
+        ],
+        "blitz_ink_width": 78,
+        "reference_ink_width": 77,
+        "blitz_ink_height": 13,
+        "reference_ink_height": 13
+      },
+      {
+        "text": "que la caja del enlace no sea un rectángulo de una sola línea.",
+        "box_px": [
+          22.0,
+          136.433,
+          363.58154296875,
+          24.75
+        ],
+        "blitz_ink_width": 361,
+        "reference_ink_width": 361,
+        "blitz_ink_height": 14,
+        "reference_ink_height": 13
+      },
+      {
+        "text": "Un enlace con ",
+        "box_px": [
+          22.0,
+          177.433,
+          89.53857421875,
+          24.75
+        ],
+        "blitz_ink_width": 85,
+        "reference_ink_width": 84,
+        "blitz_ink_height": 10,
+        "reference_ink_height": 10
+      },
+      {
+        "text": "negrita",
+        "box_px": [
+          111.539,
+          177.433,
+          45.8203125,
+          24.75
+        ],
+        "blitz_ink_width": 45,
+        "reference_ink_width": 45,
+        "blitz_ink_height": 13,
+        "reference_ink_height": 13
+      },
+      {
+        "text": " y ",
+        "box_px": [
+          157.359,
+          177.433,
+          15.0,
+          24.75
+        ],
+        "blitz_ink_width": 7,
+        "reference_ink_width": 6,
+        "blitz_ink_height": 10,
+        "reference_ink_height": 10
+      },
+      {
+        "text": "cursiva",
+        "box_px": [
+          172.359,
+          177.433,
+          44.15771484375,
+          24.75
+        ],
+        "blitz_ink_width": 43,
+        "reference_ink_width": 43,
+        "blitz_ink_height": 10,
+        "reference_ink_height": 10
+      },
+      {
+        "text": " en medio: ",
+        "box_px": [
+          216.517,
+          177.433,
+          67.06787109375,
+          24.75
+        ],
+        "blitz_ink_width": 57,
+        "reference_ink_width": 58,
+        "blitz_ink_height": 10,
+        "reference_ink_height": 10
+      },
+      {
+        "text": "texto normal que ",
+        "box_px": [
+          283.584,
+          177.433,
+          105.38818359375,
+          24.75
+        ],
+        "blitz_ink_width": 101,
+        "reference_ink_width": 101,
+        "blitz_ink_height": 13,
+        "reference_ink_height": 13
+      },
+      {
+        "text": "sigue en ",
+        "box_px": [
+          22.0,
+          202.433,
+          53.3203125,
+          24.75
+        ],
+        "blitz_ink_width": 48,
+        "reference_ink_width": 54,
+        "blitz_ink_height": 13,
+        "reference_ink_height": 13
+      },
+      {
+        "text": "negrita",
+        "box_px": [
+          75.32,
+          202.433,
+          45.8203125,
+          24.75
+        ],
+        "blitz_ink_width": 45,
+        "reference_ink_width": 47,
+        "blitz_ink_height": 13,
+        "reference_ink_height": 13
+      },
+      {
+        "text": " y termina en ",
+        "box_px": [
+          121.141,
+          202.433,
+          82.470703125,
+          24.75
+        ],
+        "blitz_ink_width": 74,
+        "reference_ink_width": 83,
+        "blitz_ink_height": 13,
+        "reference_ink_height": 13
+      },
+      {
+        "text": "cursiva",
+        "box_px": [
+          203.611,
+          202.433,
+          44.15771484375,
+          24.75
+        ],
+        "blitz_ink_width": 43,
+        "reference_ink_width": 45,
+        "blitz_ink_height": 10,
+        "reference_ink_height": 12
+      },
+      {
+        "text": " antes del punto",
+        "box_px": [
+          247.769,
+          202.433,
+          94.56298828125,
+          24.75
+        ],
+        "blitz_ink_width": 90,
+        "reference_ink_width": 95,
+        "blitz_ink_height": 13,
+        "reference_ink_height": 13
+      },
+      {
+        "text": ".",
+        "box_px": [
+          342.332,
+          202.433,
+          3.75,
+          24.75
+        ],
+        "blitz_ink_width": 2,
+        "reference_ink_width": 1,
+        "blitz_ink_height": 2,
+        "reference_ink_height": 2
+      },
+      {
+        "text": "Y dos enlaces seguidos en el mismo párrafo: ",
+        "box_px": [
+          22.0,
+          308.433,
+          271.0400390625,
+          24.75
+        ],
+        "blitz_ink_width": 272,
+        "reference_ink_width": null,
+        "blitz_ink_height": 14,
+        "reference_ink_height": null
+      },
+      {
+        "text": "primero",
+        "box_px": [
+          293.04,
+          308.433,
+          47.48291015625,
+          24.75
+        ],
+        "blitz_ink_width": 47,
+        "reference_ink_width": null,
+        "blitz_ink_height": 13,
+        "reference_ink_height": null
+      },
+      {
+        "text": " y ",
+        "box_px": [
+          340.523,
+          308.433,
+          15.0,
+          24.75
+        ],
+        "blitz_ink_width": 7,
+        "reference_ink_width": null,
+        "blitz_ink_height": 10,
+        "reference_ink_height": null
+      },
+      {
+        "text": "segundo por correo",
+        "box_px": [
+          22.0,
+          333.433,
+          115.7958984375,
+          24.75
+        ],
+        "blitz_ink_width": 114,
+        "reference_ink_width": null,
+        "blitz_ink_height": 13,
+        "reference_ink_height": null
+      },
+      {
+        "text": ", separados por texto normal.",
+        "box_px": [
+          137.796,
+          333.433,
+          174.11865234375,
+          24.75
+        ],
+        "blitz_ink_width": 173,
+        "reference_ink_width": null,
+        "blitz_ink_height": 13,
+        "reference_ink_height": null
+      },
+      {
+        "text": "Fin del fixture sintético de enlaces.",
+        "box_px": [
+          22.0,
+          372.607,
+          167.947265625,
+          19.799999237060547
+        ],
+        "blitz_ink_width": 166,
+        "reference_ink_width": 166,
+        "blitz_ink_height": 9,
+        "reference_ink_height": 13
+      }
+    ]
+  },
+  "tool": "mailrail-renderer-poc 0.1.0 compare (in-crate metrics: exact RGBA difference, SSIM over 8x8 luma windows, luma-threshold ink profiles)",
+  "acceptance": "no single number decides acceptance: SSIM and the pixel counts are inputs, and the layout, region and run-ink measurements decide what the difference is made of"
+}

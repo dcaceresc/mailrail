@@ -1,0 +1,115 @@
+<!doctype html>
+<!--
+  SYNTHETIC FIXTURE, written for mailrail-renderer-poc. It is not a vendor email
+  and it is not copied from anywhere. It exists to exercise what the proof of
+  concept must prove: nested tables, inline CSS, links, blocked remote and
+  relative images, blocked remote CSS, a <script> that would change the DOM if
+  anything executed JavaScript, hidden content, and a document tall enough to
+  scroll.
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Synthetic complex tables</title>
+<link rel="stylesheet" href="https://cdn.example.invalid/synthetic-overrides.css">
+<style>
+  body { margin: 12px; padding: 0; background: #ffffff; color: #101010;
+         font: 16px "DejaVu Sans", "Liberation Sans", sans-serif; }
+  table { border-collapse: collapse; }
+  td, th { padding: 4px 8px; }
+  .frame { border: 1px solid #4a6fa5; }
+  .caption { color: #666666; font-size: 13px; }
+  .price { text-align: right; color: #105020; font-size: 15px; }
+  .hidden-marker { display: none; }
+  .invisible-marker { visibility: hidden; }
+  .transparent-marker { opacity: 0; }
+</style>
+</head>
+<body>
+<h1 style="margin: 0 0 10px; font-size: 22px; color: #1a2b3c">Synthetic nested tables</h1>
+<p style="margin: 0 0 12px; line-height: 150%">
+  Three levels of tables, inline CSS, a price column, links and images that must
+  stay blocked. Everything on this page is invented for the renderer proof of
+  concept.
+</p>
+
+<img src="https://image.example.invalid/synthetic-banner.png" width="320" height="48" alt="Synthetic banner">
+<img src="synthetic-missing-local.png" width="40" height="40" alt="Synthetic missing local image">
+
+<table class="frame" style="width: 460px; margin-bottom: 16px">
+  <tr><th colspan="3" style="background: #e5e8ec; text-align: left">Order summary</th></tr>
+  <tr>
+    <td width="180" valign="top">
+      <table style="width: 100%">
+        <tr><td style="background: #f5f7fa">Line</td></tr>
+        <tr>
+          <td>
+            <table style="width: 100%; border: 1px solid #cccccc">
+              <tr><td>Nested A</td></tr>
+              <tr><td>Nested B</td></tr>
+            </table>
+          </td>
+        </tr>
+      </table>
+    </td>
+    <td class="caption">Synthetic description column with a narrow measure, so the
+      line box has to wrap more than once.</td>
+    <td class="price">0.00</td>
+  </tr>
+  <tr>
+    <td>Second row</td>
+    <td class="caption">Second description</td>
+    <td class="price">0.00</td>
+  </tr>
+</table>
+
+<p style="margin: 0 0 6px">
+  <a href="https://example.invalid/synthetic/report" style="color: #127db3">Synthetic report</a>
+  &middot;
+  <a href="mailto:synthetic@example.invalid" style="color: #127db3">synthetic@example.invalid</a>
+  &middot;
+  <a href="#synthetic-bottom" style="color: #127db3">Jump to the bottom</a>
+</p>
+
+<table class="frame" style="width: 460px">
+  <tr><th style="background: #e5e8ec">Row</th><th style="background: #e5e8ec">Nested</th><th style="background: #e5e8ec">Amount</th></tr>
+  <tr><td>Row 01</td><td><table><tr><td>inner 01</td></tr></table></td><td class="price">1.00</td></tr>
+  <tr><td>Row 02</td><td><table><tr><td>inner 02</td></tr></table></td><td class="price">2.00</td></tr>
+  <tr><td>Row 03</td><td><table><tr><td>inner 03</td></tr></table></td><td class="price">3.00</td></tr>
+  <tr><td>Row 04</td><td><table><tr><td>inner 04</td></tr></table></td><td class="price">4.00</td></tr>
+  <tr><td>Row 05</td><td><table><tr><td>inner 05</td></tr></table></td><td class="price">5.00</td></tr>
+  <tr><td>Row 06</td><td><table><tr><td>inner 06</td></tr></table></td><td class="price">6.00</td></tr>
+  <tr><td>Row 07</td><td><table><tr><td>inner 07</td></tr></table></td><td class="price">7.00</td></tr>
+  <tr><td>Row 08</td><td><table><tr><td>inner 08</td></tr></table></td><td class="price">8.00</td></tr>
+  <tr><td>Row 09</td><td><table><tr><td>inner 09</td></tr></table></td><td class="price">9.00</td></tr>
+  <tr><td>Row 10</td><td><table><tr><td>inner 10</td></tr></table></td><td class="price">10.00</td></tr>
+  <tr><td>Row 11</td><td><table><tr><td>inner 11</td></tr></table></td><td class="price">11.00</td></tr>
+  <tr><td>Row 12</td><td><table><tr><td>inner 12</td></tr></table></td><td class="price">12.00</td></tr>
+  <tr><td>Row 13</td><td><table><tr><td>inner 13</td></tr></table></td><td class="price">13.00</td></tr>
+  <tr><td>Row 14</td><td><table><tr><td>inner 14</td></tr></table></td><td class="price">14.00</td></tr>
+  <tr><td>Row 15</td><td><table><tr><td>inner 15</td></tr></table></td><td class="price">15.00</td></tr>
+  <tr><td>Row 16</td><td><table><tr><td>inner 16</td></tr></table></td><td class="price">16.00</td></tr>
+  <tr><td>Row 17</td><td><table><tr><td>inner 17</td></tr></table></td><td class="price">17.00</td></tr>
+  <tr><td>Row 18</td><td><table><tr><td>inner 18</td></tr></table></td><td class="price">18.00</td></tr>
+  <tr><td>Row 19</td><td><table><tr><td>inner 19</td></tr></table></td><td class="price">19.00</td></tr>
+  <tr><td>Row 20</td><td><table><tr><td>inner 20</td></tr></table></td><td class="price">20.00</td></tr>
+</table>
+
+<p id="synthetic-bottom" style="margin: 18px 0 0">
+  This line sits at the bottom of a document that is taller than the viewport, so
+  the bottom is only reachable by scrolling.
+</p>
+
+<p class="hidden-marker">display-none-marker</p>
+<p class="invisible-marker">visibility-hidden-marker</p>
+<p class="transparent-marker">opacity-zero-marker</p>
+
+<noscript><p>scripts are disabled</p></noscript>
+
+<script>
+  // If anything executed JavaScript this paragraph would appear in the outline.
+  document.body.insertAdjacentHTML('beforeend',
+    '<p id="script-marker">javascript-executed-marker</p>');
+</script>
+</body>
+</html>
