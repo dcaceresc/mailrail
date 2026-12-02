@@ -1,0 +1,99 @@
+# Fase 2 — Subetapas y orden de ejecución
+
+Cada etapa del plan se descompone en subetapas numeradas, en orden de ejecución. Una subetapa solo se marca hecha cuando existe evidencia observable: un commit, una prueba que pasa o una medición registrada. Lo pendiente se nombra, no se disimula.
+
+Leyenda: **[x]** hecho y verificado · **[~]** parcial, con la parte que falta dicha · **[ ]** pendiente.
+
+---
+
+## Etapa A — Compatibilidad y diagnóstico · completa
+
+| # | Subetapa | Estado | Evidencia |
+| --- | --- | --- | --- |
+| A.1 | Condiciones de comparación equivalentes (mismo HTML, mismo destino de recursos, JS apagado en la referencia) | [x] | `results/blitz` y `results/chromium`, 18 pares, docs/renderer/visual-fidelity.md |
+| A.2 | Cuatro variantes del boletín (bloqueadas, locales, marcadores, sin imágenes) | [x] | `fixtures/variants/`, prueba de identidad byte a byte |
+| A.3 | Investigación de la fila social y de las tablas anidadas | [x] | la fila estaba bajo el viewport; documentado en visual-fidelity.md |
+| A.4 | Política propia de marcadores para imágenes bloqueadas | [x] | `src/markers.rs`, `--blocked-images` |
+| A.5 | Corpus ampliado con casos sintéticos etiquetados | [x] | 8 fixtures nuevos + `fixtures/README.md` |
+| A.6 | Compilación de Blitz para Windows | [x] | commit `0081824`, `docs/renderer/platform-compatibility.md` |
+| A.7 | Enlace y ejecución en Windows | [x] | toolchain GNU, 145 pruebas, mil renders con memoria real |
+
+## Etapa B — Estabilización del renderizador · completa
+
+| # | Subetapa | Estado | Evidencia |
+| --- | --- | --- | --- |
+| B.1 | Canal privado para el protocolo y diagnósticos en `stderr` | [x] | `stdio_channel.rs`, 13 frames sin contaminación |
+| B.2 | Protocolo versionado con identificadores y payloads binarios | [x] | `docs/renderer/ipc-protocol.md` |
+| B.3 | Ciclo de vida: persistencia, reutilización, inactividad, reinicio | [x] | cierre por inactividad a 254 ms |
+| B.4 | Serialización de pintura y cancelación de solicitudes obsoletas | [x] | cancelación en 5,9 µs |
+| B.5 | Validación de geometría derivada | [x] | pruebas de `internal/renderclient` |
+| B.6 | Estabilidad: 1.000 renders en un proceso | [x] | crecimiento 3,5 MB, sin pánicos |
+
+## Etapa C — Visor experimental · en curso
+
+| # | Subetapa | Estado | Evidencia |
+| --- | --- | --- | --- |
+| C.1 | Cliente Go del protocolo con validación de todo lo recibido | [x] | `internal/renderclient`, 83 pruebas |
+| C.2 | Texto nativo con color, negrita y cursiva | [x] | commits `723b3c0`, `8e939b2` |
+| C.3 | Scroll y redimensionado con espera | [x] | `cmd/render-viewer/model.go` |
+| C.4 | Enlaces: foco por teclado y confirmación antes de abrir | [x] | pruebas del modelo |
+| C.5 | Imágenes SIXEL en modo híbrido, con limpieza | [x] Linux · [ ] Windows Terminal | commit `a1d3f79`, captura en `foot` |
+| C.6 | Bytes por imagen y escalado a la caja | [x] bytes · [~] escalado: en Windows no hay tamaño de celda | commit `b81f2e6` |
+| C.7 | Modo visual con capa de interacción y `hit_test` | [x] | commit `243175b`, revisión aprobada |
+| C.8 | Comparación medida de los dos modos | [x] | tabla en docs/renderer/interactive-viewer.md |
+| **C.9** | **Tamaño de celda del terminal en Windows** | [ ] | bloquea el escalado correcto de imágenes allí |
+| **C.10** | **Verificar SIXEL y OSC 8 en Windows Terminal** | [ ] | hoy solo validado en `foot` |
+| C.11 | Selección de texto y portapapeles | [ ] | requiere geometría por tirada, ya disponible |
+| C.12 | Ratón en modo híbrido (el visual ya resuelve clics) | [ ] | `hit_test` listo |
+| C.13 | Kitty Graphics Protocol | [ ] | alternativa a SIXEL, no sustituta |
+
+## Etapa D — Seguridad y portabilidad · parcial
+
+| # | Subetapa | Estado | Evidencia |
+| --- | --- | --- | --- |
+| D.1 | JavaScript bloqueado, con fixture diferencial | [x] | `js-control.html`: Blitz verde, Servo rojo |
+| D.2 | Recursos remotos bloqueados y registrados | [x] | `BlockingNetProvider`, 9 imágenes rechazadas |
+| D.3 | `cid:` resuelto sin red | [x] | `cid-image.eml` |
+| D.4 | Saneamiento de secuencias de terminal | [x] | controles rechazados en el cliente y en el visor |
+| D.5 | Límites de tamaño y presupuesto de imagen | [x] | 1 MiB por imagen, 64 KiB de respuesta |
+| **D.6** | **Manejadores de eventos, iframes, formularios y descargas** | [ ] | el plan los exige; hoy no hay prueba |
+| **D.7** | **Recursos pedidos por CSS (`url()`, `@import`, fuentes)** | [ ] | el proveedor bloquea, pero sin prueba dirigida |
+| **D.8** | **Restricciones de `file://` y redes privadas** | [ ] | sin prueba |
+| **D.9** | **Validación de redirecciones HTTP** | [ ] | sin prueba |
+| **D.10** | **Aislamiento del proceso renderizador** | [ ] | hoy es un subproceso sin sandbox |
+| D.11 | Pruebas con servidor HTTP local controlado | [~] | existe para comparación; falta para seguridad |
+| D.12 | Validación en Linux | [x] | suites y ejecución real |
+| D.13 | Validación en Windows | [~] | renderizador y visor funcionan; sin terminal gráfico |
+
+## Etapa E — Decisión arquitectónica · no empezada
+
+| # | Subetapa | Estado | Evidencia |
+| --- | --- | --- | --- |
+| E.1 | Revisar los requisitos obligatorios de la sección 12.1 uno por uno | [ ] | — |
+| E.2 | Cerrar la comparación de modos (5.3) con las filas que faltan | [ ] | faltan selección, compatibilidad y complejidad |
+| E.3 | Contraste con los presupuestos de la sección 8.3 | [~] | medido el motor, falta el visor completo |
+| E.4 | Puntuación ponderada con evidencias | [ ] | — |
+| E.5 | `docs/renderer/architecture-decision.md` y decisión final | [ ] | — |
+
+## Entregables documentales
+
+| Documento | Estado |
+| --- | --- |
+| `docs/renderer/phase2-plan.md` | [x] |
+| `docs/renderer/visual-fidelity.md` | [x] |
+| `docs/renderer/ipc-protocol.md` | [x] |
+| `docs/renderer/interactive-viewer.md` | [x] |
+| `docs/renderer/platform-compatibility.md` | [x] |
+| `docs/renderer/benchmark-results.md` | [ ] |
+| `docs/renderer/security-validation.md` | [ ] |
+| `results/servo/` y `results/litehtml/` reproducibles | [ ] |
+
+---
+
+## Orden inmediato
+
+1. **C.9** — tamaño de celda en Windows.
+2. **C.10** — SIXEL y OSC 8 en Windows Terminal.
+3. **D.6 a D.10** — el bloque de seguridad que el plan exige y hoy no está probado.
+4. **C.11 y C.12** — selección de texto y ratón, con la geometría ya disponible.
+5. **E.1 a E.5** — decisión arquitectónica, más los documentos que faltan.

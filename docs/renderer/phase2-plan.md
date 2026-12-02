@@ -801,6 +801,8 @@ Evitar duplicar documentación y resultados innecesariamente.
 
 ## 14. Orden de ejecución
 
+El desglose en subetapas, con estado y evidencia de cada una, vive en [phase2-stages.md](phase2-stages.md). Este apartado mantiene el orden de etapas; ese documento dice qué falta dentro de cada una.
+
 ### Etapa A — Compatibilidad y diagnóstico
 
 Prioridad alta.
