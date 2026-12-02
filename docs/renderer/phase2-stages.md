@@ -41,7 +41,7 @@ Leyenda: **[x]** hecho y verificado · **[~]** parcial, con la parte que falta d
 | C.6 | Bytes por imagen y escalado a la caja | [x] bytes · [~] escalado: en Windows no hay tamaño de celda | commit `b81f2e6` |
 | C.7 | Modo visual con capa de interacción y `hit_test` | [x] | commit `243175b`, revisión aprobada |
 | C.8 | Comparación medida de los dos modos | [x] | tabla en docs/renderer/interactive-viewer.md |
-| C.9 | Tamaño de celda del terminal en Windows | [~] | implementado con área de cliente entre rejilla, leyendo ; **sin validar en una consola real**, porque este entorno no tiene ventana (commit `bb13dbe`) |
+| C.9 | Tamaño de celda del terminal en Windows | [~] | implementado con área de cliente entre rejilla, leyendo la consola con `CONOUT$`; **sin validar en una consola real**, porque este entorno no tiene ventana (commit `bb13dbe`) |
 | **C.10** | **Verificar SIXEL y OSC 8 en Windows Terminal** | [ ] | hoy solo validado en `foot` |
 | C.11 | Selección de texto y portapapeles | [ ] | requiere geometría por tirada, ya disponible |
 | C.12 | Ratón en modo híbrido (el visual ya resuelve clics) | [ ] | `hit_test` listo |
