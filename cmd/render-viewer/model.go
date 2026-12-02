@@ -1,0 +1,559 @@
+package main
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
+	"strings"
+	"time"
+
+	tea "github.com/charmbracelet/bubbletea"
+
+	"mailrail/internal/renderclient"
+)
+
+const (
+	// cellWidthPX y cellHeightPX convierten píxeles CSS en celdas de terminal. Los
+	// dos salen del texto del propio fixture: una línea de 15 px avanza unos 6,5 px
+	// por carácter y ocupa 23 px de caja de línea, así que una tirada cae en
+	// aproximadamente una celda por carácter y una fila por línea. Son constantes,
+	// no un modelo tipográfico: el texto proporcional, los títulos y las tablas son
+	// aproximaciones de una correspondencia que esta rebanada no resuelve.
+	//
+	// Se elige 5,5 px por celda, por debajo del avance del cuerpo, para que el texto
+	// de cada tirada quepa en su caja; con 6,5 px el pie de 12 px se cortaba.
+	cellWidthPX  = 5.5
+	cellHeightPX = 22.0
+
+	// statusRows es el espacio reservado bajo el documento: estado y ayuda.
+	statusRows = 2
+	// scrollRows son las filas de terminal que cubre un paso de scroll.
+	scrollRows = 3
+	// resizeDebounce agrupa una ráfaga de redimensiones en una sola remaquetación.
+	// El renderizador no encola el trabajo intermedio por el cliente.
+	resizeDebounce = 150 * time.Millisecond
+)
+
+// engine es la parte del cliente de render que necesita el visor. Es una interfaz
+// para poder probar el modelo sin un proceso renderizador.
+type engine interface {
+	Load(ctx context.Context, path string, viewport renderclient.Viewport, offsetY float64) (renderclient.Document, error)
+	Layout(ctx context.Context, documentID uint64, viewport renderclient.Viewport, offsetY float64) (renderclient.Layout, error)
+	Scroll(ctx context.Context, documentID uint64, offsetY float64, viewport renderclient.Viewport) (renderclient.Summary, error)
+	Resize(ctx context.Context, documentID uint64, viewport renderclient.Viewport, offsetY float64) (renderclient.Summary, error)
+	Describe() string
+	Close() error
+}
+
+// confirmation es el paso explícito entre enfocar un enlace y abrirlo.
+type confirmation struct {
+	href string
+}
+
+// loadedMsg es el primer frame de un documento, o el respaldo de texto plano.
+type loadedMsg struct {
+	document renderclient.Document
+	layout   renderclient.Layout
+	plain    []string
+	fallback string
+	elapsed  time.Duration
+	err      error
+}
+
+// relayoutMsg es cualquier maquetación posterior: un scroll o un redimensionado.
+type relayoutMsg struct {
+	layout  renderclient.Layout
+	summary renderclient.Summary
+	elapsed time.Duration
+	err     error
+}
+
+// resizeTickMsg salta cuando se cierra la ventana de espera de una ráfaga de
+// redimensiones.
+type resizeTickMsg struct {
+	seq int
+}
+
+// openedMsg informa el resultado de entregar un enlace al abridor del sistema.
+type openedMsg struct {
+	href string
+	err  error
+}
+
+type model struct {
+	engine  engine
+	path    string
+	openURL func(string) error
+	now     func() time.Time
+
+	width, height int
+	offsetY       float64
+
+	document renderclient.Document
+	layout   renderclient.Layout
+	loaded   bool
+	links    []renderclient.Link
+	focus    int
+
+	confirm *confirmation
+
+	plain       []string
+	plainOffset int
+	fallback    string
+	renderer    string
+	status      string
+	notice      string
+	layoutMS    time.Duration
+	firstFrame  time.Duration
+	resizeSeq   int
+}
+
+func newModel(engine engine, path string, openURL func(string) error) *model {
+	return &model{
+		engine:   engine,
+		path:     path,
+		openURL:  openURL,
+		now:      time.Now,
+		focus:    -1,
+		renderer: engine.Describe(),
+		// A default size keeps the first frame useful on a terminal that never
+		// reports its own: the first WindowSizeMsg replaces it.
+		width:  envInt("COLUMNS", 100),
+		height: envInt("LINES", 30),
+	}
+}
+
+func (m *model) Init() tea.Cmd {
+	return tea.Batch(m.loadCmd(), tea.WindowSize())
+}
+
+// viewport es el viewport en píxeles CSS en el que el renderizador maqueta.
+func (m *model) viewport() renderclient.Viewport {
+	return renderclient.Viewport{
+		Width:  int(float64(m.width)*cellWidthPX + 0.5),
+		Height: int(float64(m.contentRows())*cellHeightPX + 0.5),
+	}
+}
+
+// contentRows son las filas de terminal que quedan para el cuerpo del documento.
+func (m *model) contentRows() int {
+	rows := m.height - statusRows
+	if rows < 1 {
+		rows = 1
+	}
+	return rows
+}
+
+// loadCmd carga el fixture y produce su primer frame.
+func (m *model) loadCmd() tea.Cmd {
+	path, viewport := m.path, m.viewport()
+	engine, now := m.engine, m.now
+	started := now()
+	return func() tea.Msg {
+		ctx, cancel := context.WithTimeout(context.Background(), requestTimeout)
+		defer cancel()
+		document, err := engine.Load(ctx, path, viewport, 0)
+		if err != nil {
+			plain, _ := m.plainFallback()
+			return loadedMsg{err: err, elapsed: now().Sub(started), plain: plain, fallback: "plain text"}
+		}
+		layout, err := engine.Layout(ctx, document.ID, viewport, 0)
+		if err != nil {
+			plain, _ := m.plainFallback()
+			return loadedMsg{err: err, elapsed: now().Sub(started), plain: plain, fallback: "plain text"}
+		}
+		return loadedMsg{document: document, layout: layout, elapsed: now().Sub(started)}
+	}
+}
+
+// plainFallback lee el fixture y lo reduce a texto. Es el camino que toma el visor
+// cuando falta el binario de Rust, para que el mensaje siga legible. Se ejecuta
+// dentro de un comando, así que devuelve su resultado en vez de tocar el modelo
+// que posee Update.
+func (m *model) plainFallback() ([]string, string) {
+	raw, err := os.ReadFile(m.path)
+	if err != nil {
+		return []string{plainText(fmt.Sprintf("Cannot read %s: %v", filepath.Base(m.path), err))}, "unreadable"
+	}
+	lines, err := renderclient.PlainText(fallbackMarkup(m.path, raw), m.width, m.contentRows())
+	if err != nil {
+		return []string{plainText(fmt.Sprintf("Plain text fallback failed: %v", err))}, "plain text"
+	}
+	return lines, "plain text"
+}
+
+// scrollCmd pide al renderizador un desplazamiento autoritativo y después la
+// geometría en ese desplazamiento. El protocolo informa el offset aplicado con
+// scroll y las cajas con get_layout, así que cuesta dos pasadas de maquetación;
+// queda documentado como limitación de esta rebanada.
+func (m *model) scrollCmd() tea.Cmd {
+	documentID, viewport, offset := m.document.ID, m.viewport(), m.offsetY
+	engine, now := m.engine, m.now
+	started := now()
+	return func() tea.Msg {
+		ctx, cancel := context.WithTimeout(context.Background(), requestTimeout)
+		defer cancel()
+		summary, err := engine.Scroll(ctx, documentID, offset, viewport)
+		if err != nil {
+			return relayoutMsg{err: err, elapsed: now().Sub(started)}
+		}
+		layout, err := engine.Layout(ctx, documentID, viewport, summary.Scroll.Applied)
+		return relayoutMsg{layout: layout, summary: summary, err: err, elapsed: now().Sub(started)}
+	}
+}
+
+// resizeCmd remaqueta para el último tamaño del terminal.
+func (m *model) resizeCmd() tea.Cmd {
+	documentID, viewport, offset := m.document.ID, m.viewport(), m.offsetY
+	engine, now := m.engine, m.now
+	started := now()
+	return func() tea.Msg {
+		ctx, cancel := context.WithTimeout(context.Background(), requestTimeout)
+		defer cancel()
+		summary, err := engine.Resize(ctx, documentID, viewport, offset)
+		if err != nil {
+			return relayoutMsg{err: err, elapsed: now().Sub(started)}
+		}
+		layout, err := engine.Layout(ctx, documentID, viewport, summary.Scroll.Applied)
+		return relayoutMsg{layout: layout, summary: summary, err: err, elapsed: now().Sub(started)}
+	}
+}
+
+// openCmd corre solo después de que el usuario confirme. La URL se valida otra vez
+// aquí: un mensaje puede llevar cualquier href y solo se abren enlaces web y de
+// correo.
+func (m *model) openCmd(href string) tea.Cmd {
+	open := m.openURL
+	return func() tea.Msg {
+		target, err := renderclient.OpenableURL(href)
+		if err != nil {
+			return openedMsg{href: href, err: err}
+		}
+		if open == nil {
+			return openedMsg{href: target, err: errors.New("no system opener is configured")}
+		}
+		return openedMsg{href: target, err: open(target)}
+	}
+}
+
+func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
+	switch msg := msg.(type) {
+	case tea.WindowSizeMsg:
+		if msg.Width <= 0 || msg.Height <= 0 {
+			// A terminal that cannot report its size must not erase the default.
+			return m, nil
+		}
+		m.width, m.height = msg.Width, msg.Height
+		if m.loaded || m.fallback != "" {
+			m.resizeSeq++
+			seq := m.resizeSeq
+			return m, tea.Tick(resizeDebounce, func(time.Time) tea.Msg { return resizeTickMsg{seq: seq} })
+		}
+		return m, nil
+	case resizeTickMsg:
+		if msg.seq != m.resizeSeq || (!m.loaded && m.fallback == "") {
+			return m, nil
+		}
+		if !m.loaded {
+			return m, nil
+		}
+		return m, m.resizeCmd()
+	case loadedMsg:
+		m.layoutMS = msg.elapsed
+		if msg.err != nil {
+			m.loaded = false
+			m.document = renderclient.Document{}
+			m.layout = renderclient.Layout{}
+			m.links = nil
+			m.focus = -1
+			m.plain = msg.plain
+			m.plainOffset = 0
+			if msg.fallback != "" {
+				m.fallback = msg.fallback
+			}
+			m.status = statusForError(msg.err)
+			m.notice = "The renderer could not draw this message; showing plain text."
+			if m.firstFrame == 0 {
+				m.firstFrame = msg.elapsed
+			}
+			return m, nil
+		}
+		m.loaded = true
+		m.fallback = ""
+		m.plain = nil
+		m.document = msg.document
+		m.setLayout(msg.layout)
+		if m.firstFrame == 0 {
+			m.firstFrame = msg.elapsed
+		}
+		m.status = fmt.Sprintf("document %d · %s", msg.document.ID, msg.document.Kind)
+		m.notice = ""
+		return m, nil
+	case relayoutMsg:
+		m.layoutMS = msg.elapsed
+		if msg.err != nil {
+			m.notice = statusForError(msg.err)
+			return m, nil
+		}
+		m.setLayout(msg.layout)
+		m.offsetY = m.layout.Scroll.Applied
+		m.notice = ""
+		return m, nil
+	case openedMsg:
+		if msg.err != nil {
+			m.notice = "Not opened: " + statusForError(msg.err)
+			return m, nil
+		}
+		m.notice = "Opened " + msg.href + " in the system browser."
+		return m, nil
+	case tea.KeyMsg:
+		return m.handleKey(msg)
+	}
+	return m, nil
+}
+
+func (m *model) setLayout(layout renderclient.Layout) {
+	m.layout = layout
+	m.offsetY = layout.Scroll.Applied
+	m.links = layout.FocusableLinks()
+	if m.focus >= len(m.links) {
+		m.focus = len(m.links) - 1
+	}
+}
+
+func (m *model) handleKey(key tea.KeyMsg) (tea.Model, tea.Cmd) {
+	if m.confirm != nil {
+		switch key.String() {
+		case "y", "Y":
+			target := m.confirm.href
+			m.confirm = nil
+			return m, m.openCmd(target)
+		case "n", "N", "esc":
+			m.confirm = nil
+			m.notice = "Link not opened."
+			return m, nil
+		}
+		return m, nil
+	}
+	switch key.String() {
+	case "ctrl+c", "q":
+		return m, tea.Quit
+	case "down", "j":
+		return m, m.scrollBy(scrollRows)
+	case "up", "k":
+		return m, m.scrollBy(-scrollRows)
+	case "pgdown", " ":
+		return m, m.scrollBy(m.contentRows())
+	case "pgup", "b":
+		return m, m.scrollBy(-m.contentRows())
+	case "home", "g":
+		return m, m.scrollTo(0)
+	case "end", "G":
+		return m, m.scrollTo(m.maxOffset())
+	case "tab":
+		return m, m.focusShift(1)
+	case "shift+tab":
+		return m, m.focusShift(-1)
+	case "enter":
+		return m, m.beginOpen()
+	case "R":
+		m.resizeSeq++
+		return m, m.loadCmd()
+	}
+	return m, nil
+}
+
+// maxOffset es el desplazamiento máximo que aún muestra parte del documento.
+func (m *model) maxOffset() float64 {
+	if !m.loaded {
+		return 0
+	}
+	limit := float64(m.layout.Page.Height - m.viewport().Height)
+	if limit < 0 {
+		return 0
+	}
+	return limit
+}
+
+func (m *model) scrollBy(rows int) tea.Cmd {
+	if !m.loaded {
+		// El respaldo de texto plano se desplaza en filas de terminal.
+		limit := len(m.plain) - m.contentRows()
+		if limit < 0 {
+			limit = 0
+		}
+		m.plainOffset += rows
+		if m.plainOffset < 0 {
+			m.plainOffset = 0
+		}
+		if m.plainOffset > limit {
+			m.plainOffset = limit
+		}
+		return nil
+	}
+	return m.scrollTo(m.offsetY + float64(rows)*cellHeightPX)
+}
+
+func (m *model) scrollTo(target float64) tea.Cmd {
+	if !m.loaded {
+		return nil
+	}
+	if target < 0 {
+		target = 0
+	}
+	if limit := m.maxOffset(); target > limit {
+		target = limit
+	}
+	if target == m.offsetY {
+		return nil
+	}
+	m.offsetY = target
+	return m.scrollCmd()
+}
+
+// focusShift mueve el foco del teclado entre enlaces y desplaza el enfocado al
+// viewport, para que el resaltado siempre se vea.
+func (m *model) focusShift(delta int) tea.Cmd {
+	if !m.loaded {
+		m.notice = "No links in the plain-text fallback."
+		return nil
+	}
+	if len(m.links) == 0 {
+		m.notice = "This message has no links."
+		return nil
+	}
+	switch {
+	case m.focus < 0 && delta > 0:
+		m.focus = 0
+	case m.focus < 0:
+		m.focus = len(m.links) - 1
+	default:
+		m.focus = (m.focus + delta + len(m.links)) % len(m.links)
+	}
+	m.notice = ""
+	return m.revealFocus()
+}
+
+func (m *model) revealFocus() tea.Cmd {
+	link := m.links[m.focus]
+	height := float64(m.viewport().Height)
+	switch {
+	case link.Y < 0:
+		return m.scrollTo(m.offsetY + link.Y)
+	case link.Y+link.Height > height:
+		return m.scrollTo(m.offsetY + link.Y + link.Height - height)
+	}
+	return nil
+}
+
+// beginOpen pregunta antes de actuar. Abrir un enlace es la única operación del
+// visor que sale del terminal, así que siempre necesita confirmación explícita.
+func (m *model) beginOpen() tea.Cmd {
+	if !m.loaded || len(m.links) == 0 || m.focus < 0 {
+		m.notice = "Focus a link with tab before opening it."
+		return nil
+	}
+	link := m.links[m.focus]
+	if _, err := renderclient.OpenableURL(link.Href); err != nil {
+		m.notice = "Not opened: " + statusForError(err)
+		return nil
+	}
+	m.confirm = &confirmation{href: link.Href}
+	m.notice = ""
+	return nil
+}
+
+func statusForError(err error) string {
+	switch {
+	case errors.Is(err, renderclient.ErrUnavailable):
+		return "renderer unavailable: " + err.Error()
+	case errors.Is(err, renderclient.ErrTimeout):
+		return "renderer timed out: " + err.Error()
+	default:
+		return err.Error()
+	}
+}
+
+// View dibuja el cuerpo, la línea de estado y la de ayuda o confirmación.
+func (m *model) View() string {
+	if m.width <= 0 || m.height <= 0 {
+		return "Waiting for the terminal size…"
+	}
+	rows := m.contentRows()
+	body := m.bodyLines(rows)
+	for len(body) < rows {
+		body = append(body, "")
+	}
+	lines := append(body, m.statusLine(), m.hintLine())
+	return strings.Join(lines, "\n")
+}
+
+func (m *model) bodyLines(rows int) []string {
+	if !m.loaded {
+		if len(m.plain) == 0 {
+			return []string{plainText("Loading " + filepath.Base(m.path) + "…")}
+		}
+		lines := make([]string, 0, rows)
+		for index := 0; index < rows; index++ {
+			position := m.plainOffset + index
+			if position < len(m.plain) {
+				lines = append(lines, plainText(m.plain[position]))
+				continue
+			}
+			lines = append(lines, "")
+		}
+		return lines
+	}
+	focusHref := ""
+	if m.focus >= 0 && m.focus < len(m.links) {
+		focusHref = m.links[m.focus].Href
+	}
+	return drawLayout(m.layout, m.width, rows, focusHref)
+}
+
+func (m *model) statusLine() string {
+	if !m.loaded && m.fallback != "" {
+		// Ningún renderizador respondió: la línea de estado no puede decir que sí.
+		parts := []string{"plain text (Go)"}
+		if m.status != "" {
+			parts = append(parts, plainText(m.status))
+		}
+		return styleDim(strings.Join(parts, " · "))
+	}
+	parts := []string{plainText(m.renderer)}
+	if m.loaded {
+		parts = append(parts, fmt.Sprintf("%dx%d css", m.layout.Page.Width, m.layout.Page.Height))
+		parts = append(parts, fmt.Sprintf("scroll %.0f/%.0f", m.offsetY, m.maxOffset()))
+		parts = append(parts, fmt.Sprintf("%d links", len(m.links)))
+		parts = append(parts, fmt.Sprintf("%d images", len(m.layout.ReportableImages())))
+	}
+	parts = append(parts, fmt.Sprintf("frame %s", m.layoutMS.Round(time.Millisecond)))
+	if m.firstFrame > 0 {
+		parts = append(parts, fmt.Sprintf("first frame %s", m.firstFrame.Round(time.Millisecond)))
+	}
+	line := strings.Join(parts, " · ")
+	if m.status != "" {
+		line += " · " + plainText(m.status)
+	}
+	return styleDim(line)
+}
+
+func (m *model) hintLine() string {
+	if m.confirm != nil {
+		return styleReverse("Open " + plainText(truncate(m.confirm.href, 96)) + " in the system browser? y/n")
+	}
+	if m.notice != "" {
+		return styleDim(truncate(plainText(m.notice), m.width))
+	}
+	if m.focus >= 0 && m.focus < len(m.links) {
+		link := m.links[m.focus]
+		return styleDim(fmt.Sprintf("link %d/%d %s · enter open · tab next · q quit",
+			m.focus+1, len(m.links), truncate(plainText(link.Href), 64)))
+	}
+	return styleDim("↓/↑ scroll · tab focus link · enter open · q quit")
+}
+
+func styleDim(text string) string     { return "\x1b[2m" + text + "\x1b[0m" }
+func styleReverse(text string) string { return "\x1b[7m" + text + "\x1b[0m" }

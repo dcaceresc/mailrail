@@ -1,0 +1,351 @@
+package renderclient
+
+import (
+	"bufio"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+	"io"
+	"os"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+)
+
+// El renderizador falso es el doble de pruebas del paquete: habla los mismos
+// frames que el proceso de Rust, así que el framing, el demultiplexado, los
+// límites y el reinicio se ejercitan sin Blitz. Corre como este binario de
+// pruebas reejecutado, y TestMain lo intercepta antes de cualquier prueba.
+//
+//	MAILRAIL_FAKE_RENDERER=1  marca el proceso reejecutado
+//	MAILRAIL_FAKE_MODE        qué respuesta dar (ver fakeAnswer)
+//	MAILRAIL_FAKE_LOG         archivo que recibe una línea por solicitud
+func TestMain(m *testing.M) {
+	if os.Getenv("MAILRAIL_FAKE_RENDERER") == "1" {
+		os.Exit(fakeRenderer())
+	}
+	os.Exit(m.Run())
+}
+
+type fakeWriter struct {
+	mu sync.Mutex
+	w  io.Writer
+}
+
+func (f *fakeWriter) send(frame frame) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	data, err := encodeFrame(frame, DefaultMaxFrameBytes)
+	if err != nil {
+		return
+	}
+	f.w.Write(data)
+}
+
+func (f *fakeWriter) sendJSON(id uint64, payload []byte) {
+	f.send(frame{kind: frameResponseJSON, requestID: id, payload: payload})
+}
+
+func fakeRenderer() int {
+	mode := os.Getenv("MAILRAIL_FAKE_MODE")
+	logPath := os.Getenv("MAILRAIL_FAKE_LOG")
+	reader := bufio.NewReader(os.Stdin)
+	writer := &fakeWriter{w: os.Stdout}
+	for {
+		request, err := decodeFrame(reader, DefaultMaxFrameBytes)
+		if err != nil {
+			if err == io.EOF {
+				return 0
+			}
+			return 0
+		}
+		var body struct {
+			Op     string          `json:"op"`
+			Params json.RawMessage `json:"params"`
+		}
+		if err := json.Unmarshal(request.payload, &body); err != nil {
+			return 2
+		}
+		appendLog(logPath, body.Op)
+		if mode == "crash_once" && body.Op == "initialize" {
+			writer.sendJSON(request.requestID, fakeOK(request.requestID, fakeInitialize("all")))
+			marker := logPath + ".crash"
+			if _, err := os.Stat(marker); err != nil {
+				os.WriteFile(marker, []byte("1"), 0o600)
+				return 1
+			}
+			continue
+		}
+		if mode == "bad_magic" && body.Op != "initialize" {
+			// Un frame completo con magia incorrecta: el cliente debe rechazarlo y
+			// tratar el flujo como irrecuperable.
+			bad, err := encodeFrame(frame{
+				kind:      frameResponseJSON,
+				requestID: request.requestID,
+				payload:   fakeOK(request.requestID, map[string]any{}),
+			}, DefaultMaxFrameBytes)
+			if err != nil {
+				return 2
+			}
+			bad[4] = 'X'
+			writer.mu.Lock()
+			writer.w.Write(bad)
+			writer.mu.Unlock()
+			continue
+		}
+		if mode == "slow" && body.Op == "render" {
+			id := request.requestID
+			go func() {
+				time.Sleep(200 * time.Millisecond)
+				fakeRender(writer, mode, id, body.Params)
+			}()
+			continue
+		}
+		if mode == "mismatch_id" {
+			writer.sendJSON(request.requestID, fakeOK(request.requestID+1000, map[string]any{"links": []any{}}))
+			continue
+		}
+		if mode == "refuse" && body.Op == "get_layout" {
+			writer.sendJSON(request.requestID, fakeError(request.requestID, "document_not_found", "the document was released"))
+			continue
+		}
+		if mode == "missing_op" && body.Op == "initialize" {
+			writer.sendJSON(request.requestID, fakeOK(request.requestID, fakeInitialize("partial")))
+			continue
+		}
+		if body.Op == "shutdown" {
+			writer.sendJSON(request.requestID, fakeOK(request.requestID, map[string]any{"shutdown": true}))
+			return 0
+		}
+		fakeAnswer(writer, mode, body.Op, request.requestID, body.Params)
+	}
+}
+
+func fakeAnswer(writer *fakeWriter, mode, op string, id uint64, params json.RawMessage) {
+	viewport := fakeViewport(params)
+	switch op {
+	case "initialize":
+		writer.sendJSON(id, fakeOK(id, fakeInitialize("all")))
+	case "load_document":
+		writer.sendJSON(id, fakeOK(id, map[string]any{
+			"document_id":      7,
+			"fixture":          "fixtures/fake.html",
+			"fixture_kind":     "html",
+			"plain_text":       false,
+			"summary":          fakeSummary(viewport),
+			"documents_loaded": 1,
+		}))
+	case "render":
+		fakeRender(writer, mode, id, params)
+	case "get_layout":
+		writer.sendJSON(id, fakeOK(id, map[string]any{"document_id": 7, "outline": fakeOutline(mode, viewport)}))
+	case "get_links":
+		writer.sendJSON(id, fakeOK(id, map[string]any{
+			"document_id": 7,
+			"viewport":    viewport,
+			"scroll":      map[string]any{"requested": 0.0, "applied": 0.0},
+			"links":       fakeLinks(),
+		}))
+	case "get_images":
+		writer.sendJSON(id, fakeOK(id, map[string]any{
+			"document_id": 7,
+			"viewport":    viewport,
+			"images":      fakeImages(),
+		}))
+	case "hit_test":
+		writer.sendJSON(id, fakeOK(id, map[string]any{"document_id": 7, "hit": fakeHit(params)}))
+	case "resize", "scroll":
+		writer.sendJSON(id, fakeOK(id, map[string]any{"document_id": 7, "summary": fakeSummary(viewport)}))
+	case "release_document":
+		writer.sendJSON(id, fakeOK(id, map[string]any{"document_id": 7, "documents_loaded": 0}))
+	default:
+		writer.sendJSON(id, fakeError(id, "unknown_operation", "the fake has no answer for this operation"))
+	}
+}
+
+func fakeRender(writer *fakeWriter, mode string, id uint64, params json.RawMessage) {
+	viewport := fakeViewport(params)
+	png := fakePNG(viewport.Width, viewport.Height)
+	digest := fakeDigest(png)
+	if mode == "bad_digest" {
+		digest = strings.Repeat("0", 64)
+	}
+	writer.send(frame{kind: frameResponseBinary, requestID: id, payload: png})
+	writer.sendJSON(id, fakeOK(id, map[string]any{
+		"document_id": 7,
+		"image": map[string]any{
+			"encoding":   "binary-frame",
+			"media_type": "image/png",
+			"bytes":      len(png),
+			"sha256":     digest,
+			"width":      viewport.Width,
+			"height":     viewport.Height,
+		},
+		"summary": fakeSummary(viewport),
+	}))
+}
+
+func fakeViewport(params json.RawMessage) Viewport {
+	var body struct {
+		Viewport Viewport `json:"viewport"`
+	}
+	json.Unmarshal(params, &body)
+	if !body.Viewport.Valid() {
+		return Viewport{Width: 200, Height: 100}
+	}
+	return body.Viewport
+}
+
+func fakeSummary(viewport Viewport) map[string]any {
+	return map[string]any{
+		"viewport": viewport,
+		"scroll":   map[string]any{"requested": 0.0, "applied": 0.0},
+		"document": map[string]any{"width": viewport.Width, "height": viewport.Height * 3},
+		"images":   map[string]any{"total": 2, "available": 1, "blocked": 1, "markers": 0},
+	}
+}
+
+func fakeInitialize(variant string) map[string]any {
+	operations := []string{
+		"initialize", "load_document", "render", "get_layout", "get_links",
+		"get_images", "hit_test", "resize", "scroll", "load_resources",
+		"release_document", "get_metrics", "shutdown",
+	}
+	if variant == "partial" {
+		operations = []string{"initialize", "load_document", "render"}
+	}
+	return map[string]any{
+		"protocol_version": 1,
+		"server":           "fake-renderer",
+		"pid":              os.Getpid(),
+		"operations":       operations,
+		"limits": map[string]any{
+			"max_frame_bytes":            DefaultMaxFrameBytes,
+			"max_request_bytes":          DefaultMaxFrameBytes,
+			"max_response_bytes":         DefaultMaxFrameBytes,
+			"default_idle_timeout_ms":    300000,
+			"configured_idle_timeout_ms": 300000,
+		},
+		"binary":   map[string]any{"encoding": "raw frames", "not_base64": true},
+		"painting": "serialised on one worker thread",
+	}
+}
+
+func fakeOutline(mode string, viewport Viewport) map[string]any {
+	runs := []map[string]any{
+		{"text": "Hola", "x": 10.0, "y": 5.0, "width": 60.0, "height": 20.0, "font_size": 15.0, "color": "#14202b", "href": nil, "in_viewport": true},
+		{"text": "Enlace", "x": 10.0, "y": 40.0, "width": 60.0, "height": 18.0, "font_size": 15.0, "color": "#1155cc", "href": "https://example.invalid/a", "in_viewport": true},
+	}
+	if mode == "bad_geometry" {
+		runs[0]["text"] = "\x1b[31mrojo"
+	}
+	layoutViewport := viewport
+	if mode == "viewport_mismatch" {
+		layoutViewport = Viewport{Width: viewport.Width + 1, Height: viewport.Height}
+	}
+	fixture := "fixtures/fake.html"
+	if mode == "big_response" {
+		fixture = strings.Repeat("a", 100_000)
+	}
+	return map[string]any{
+		"engine":         "blitz",
+		"fixture":        fixture,
+		"fixture_kind":   "html",
+		"viewport":       layoutViewport,
+		"scroll":         map[string]any{"requested": 0.0, "applied": 0.0},
+		"document":       map[string]any{"width": layoutViewport.Width, "height": layoutViewport.Height * 3},
+		"text_runs":      runs,
+		"links":          fakeLinks(),
+		"images":         fakeImages(),
+		"network":        map[string]any{"requests": []any{}},
+		"script":         map[string]any{"enabled": false, "parser_scripting": false},
+		"blocked_images": map[string]any{"policy": "none", "markers": 0, "hidden": 0, "details": []any{}},
+		"field_sources":  []any{},
+	}
+}
+
+// fakeLinks incluye una caja de altura cero, que el motor informa de verdad para
+// una imagen bloqueada sin altura declarada. Nunca debe convertirse en objetivo
+// de foco.
+func fakeLinks() []map[string]any {
+	return []map[string]any{
+		{"href": "https://example.invalid/a", "x": 10.0, "y": 40.0, "width": 60.0, "height": 18.0, "source": "derived-from-text-runs-and-images", "in_viewport": true},
+		{"href": "https://example.invalid/b", "x": 0.0, "y": 0.0, "width": 40.0, "height": 0.0, "source": "derived-from-text-runs-and-images", "in_viewport": true},
+	}
+}
+
+func fakeImages() []map[string]any {
+	return []map[string]any{
+		{"src": "cid:logo", "x": 100.0, "y": 10.0, "width": 50.0, "height": 50.0, "available": true, "bytes": 331, "media_type": "image/png", "blocked_reason": nil, "in_viewport": true},
+		{"src": "https://cdn.example/hero.png", "x": 0.0, "y": 90.0, "width": 200.0, "height": 0.0, "available": false, "bytes": nil, "media_type": nil, "blocked_reason": "remote-blocked", "in_viewport": true},
+	}
+}
+
+func fakeHit(params json.RawMessage) map[string]any {
+	var body struct {
+		X float64 `json:"x"`
+		Y float64 `json:"y"`
+	}
+	json.Unmarshal(params, &body)
+	inside := body.X >= 0 && body.Y >= 0 && body.X <= 200 && body.Y <= 100
+	hit := map[string]any{"x": body.X, "y": body.Y, "in_viewport": inside, "link": nil, "image": nil, "text_run": nil}
+	if inside && body.Y >= 40 && body.Y <= 58 && body.X >= 10 && body.X <= 70 {
+		hit["link"] = fakeLinks()[0]
+	}
+	return hit
+}
+
+func fakeOK(id uint64, result any) []byte {
+	payload, err := json.Marshal(map[string]any{"id": id, "ok": true, "result": result})
+	if err != nil {
+		return []byte(`{"id":0,"ok":false}`)
+	}
+	return payload
+}
+
+func fakeError(id uint64, code, message string) []byte {
+	payload, err := json.Marshal(map[string]any{
+		"id":    id,
+		"ok":    false,
+		"error": map[string]any{"code": code, "message": message, "retryable": false},
+	})
+	if err != nil {
+		return []byte(`{"id":0,"ok":false}`)
+	}
+	return payload
+}
+
+// fakePNG es una cabecera PNG que el cliente puede comprobar: firma, IHDR con las
+// dimensiones reales y un bloque IEND. Los píxeles no hacen falta para probar la
+// validación.
+func fakePNG(width, height int) []byte {
+	out := []byte{0x89, 'P', 'N', 'G', 0x0d, 0x0a, 0x1a, 0x0a}
+	out = append(out, 0, 0, 0, 13)
+	out = append(out, "IHDR"...)
+	out = append(out, byte(width>>24), byte(width>>16), byte(width>>8), byte(width))
+	out = append(out, byte(height>>24), byte(height>>16), byte(height>>8), byte(height))
+	out = append(out, 8, 2, 0, 0, 0)
+	out = append(out, 0, 0, 0, 0)
+	out = append(out, 0, 0, 0, 0)
+	out = append(out, "IEND"...)
+	out = append(out, 0, 0, 0, 0)
+	return out
+}
+
+func fakeDigest(png []byte) string {
+	digest := sha256.Sum256(png)
+	return hex.EncodeToString(digest[:])
+}
+
+func appendLog(path, line string) {
+	if path == "" {
+		return
+	}
+	file, err := os.OpenFile(path, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o600)
+	if err != nil {
+		return
+	}
+	defer file.Close()
+	file.WriteString(line + "\n")
+}
