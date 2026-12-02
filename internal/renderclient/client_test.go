@@ -27,13 +27,8 @@ func fakeClient(t *testing.T, mode string) (*Client, string) {
 		if err != nil {
 			return nil, err
 		}
-		cmd := exec.Command(binary, "-test.run=^$", "--")
-		cmd.Env = append(os.Environ(),
-			"MAILRAIL_FAKE_RENDERER=1",
-			"MAILRAIL_FAKE_MODE="+mode,
-			"MAILRAIL_FAKE_LOG="+logPath,
-		)
-		return cmd, nil
+		args := append([]string{"-test.run=^$"}, fakeArgs(fakeConfig{mode: mode, logPath: logPath})...)
+		return exec.Command(binary, args...), nil
 	}
 	t.Cleanup(func() { client.Close() })
 	return client, logPath
@@ -308,6 +303,23 @@ func TestClientRefusesUntrustworthyGeometryFromTheEngine(t *testing.T) {
 				t.Fatal("untrustworthy geometry was accepted")
 			}
 		})
+	}
+}
+
+func TestShutdownWaitsForARendererThatExitsOnItsOwn(t *testing.T) {
+	// La salida del renderizador no es instantánea: el protocolo responde y el
+	// proceso se retira después. Matarlo en ese hueco convierte un cierre limpio en
+	// «exit status 1».
+	client, _ := fakeClient(t, "slow_exit")
+	ctx := context.Background()
+	if _, err := client.LoadDocument(ctx, "fixtures/fake.html", Viewport{Width: 200, Height: 100}, 0); err != nil {
+		t.Fatalf("load_document: %v", err)
+	}
+	if err := client.Shutdown(ctx); err != nil {
+		t.Fatalf("shutdown of a renderer that takes 100 ms to exit: %v", err)
+	}
+	if pid := client.PID(); pid != 0 {
+		t.Fatalf("the client kept process %d after shutdown", pid)
 	}
 }
 

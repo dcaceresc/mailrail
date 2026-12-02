@@ -36,6 +36,10 @@ const (
 	DefaultIdleTimeout = 5 * time.Minute
 	// stderrLimit guarda los últimos diagnósticos para un mensaje de error.
 	stderrLimit = 8 << 10
+	// shutdownGrace es lo que se espera a que un renderizador que respondió
+	// `shutdown` salga por su cuenta antes de matarlo. Matar a un proceso que ya
+	// está saliendo convierte una salida limpia en «exit status 1».
+	shutdownGrace = 2 * time.Second
 )
 
 // APIError es un error con el que respondió el renderizador. Code es el del
@@ -77,6 +81,11 @@ type Client struct {
 	// MaxFrameBytes acota el payload de un frame en ambas direcciones. Cero
 	// mantiene el valor por defecto.
 	MaxFrameBytes int
+	// MemoryLimitBytes acota la memoria comprometida del proceso renderizador. Cero
+	// mantiene DefaultMemoryLimitBytes; un valor negativo deja el trabajo sin techo
+	// de memoria y conserva el kill-on-close. Solo lo aplica un sistema con Job
+	// Objects; en el resto Isolation lo declara en Unavailable.
+	MemoryLimitBytes int64
 	// ClientName se informa al renderizador en initialize.
 	ClientName string
 
@@ -106,11 +115,12 @@ type callResult struct {
 
 // connection es un proceso renderizador vivo.
 type connection struct {
-	cmd      *exec.Cmd
-	stdin    writeCloser
-	stderr   *tailBuffer
-	writeMu  sync.Mutex
-	sequence uint64
+	cmd       *exec.Cmd
+	stdin     writeCloser
+	stderr    *tailBuffer
+	isolation *processIsolation
+	writeMu   sync.Mutex
+	sequence  uint64
 
 	mu      sync.Mutex
 	calls   map[uint64]*call
@@ -228,17 +238,29 @@ func (c *Client) Close() error {
 }
 
 func (c *Client) drop() error {
+	return c.dropWithin(0)
+}
+
+// dropWithin cierra la conexión. Con grace > 0 deja primero que el hijo salga
+// solo, porque matarlo en la ventana entre su respuesta y su salida haría que el
+// llamador viera un fallo donde no hubo ninguno.
+func (c *Client) dropWithin(grace time.Duration) error {
 	conn := c.conn
 	c.conn = nil
 	if conn == nil {
 		return nil
 	}
-	return conn.stop()
+	return conn.stopWithin(grace)
 }
 
-// stop mata el proceso y lo recolecta, para que un reinicio no deje un zombi.
-func (c *connection) stop() error {
-	conn := c
+func (conn *connection) stop() error {
+	return conn.stopWithin(0)
+}
+
+// stopWithin cierra la sesión, mata el proceso y lo recolecta, para que un
+// reinicio no deje un zombi. Con grace > 0 le da ese plazo para salir por su
+// cuenta antes de matarlo.
+func (conn *connection) stopWithin(grace time.Duration) error {
 	conn.mu.Lock()
 	conn.deadErr = fmt.Errorf("%w: the client closed the session", ErrUnavailable)
 	calls := conn.calls
@@ -250,10 +272,29 @@ func (c *connection) stop() error {
 	}
 	conn.stdin.Close()
 	if conn.cmd == nil || conn.cmd.Process == nil {
+		conn.isolation.release()
 		return nil
 	}
+	if grace > 0 {
+		exited := make(chan error, 1)
+		go func() { exited <- conn.cmd.Wait() }()
+		select {
+		case err := <-exited:
+			conn.isolation.release()
+			return err
+		case <-time.After(grace):
+		}
+		terminate(conn.cmd)
+		err := <-exited
+		conn.isolation.release()
+		return err
+	}
 	terminate(conn.cmd)
-	return conn.cmd.Wait()
+	err := conn.cmd.Wait()
+	// Cerrar el trabajo después de recolectar el proceso: con kill-on-close el
+	// handle es lo que mata a un hijo que no escuchó terminate.
+	conn.isolation.release()
+	return err
 }
 
 func (c *Client) ensure(ctx context.Context) error {
@@ -267,6 +308,9 @@ func (c *Client) ensure(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
+	// El trabajo se crea antes de que el proceso exista; se le asigna justo
+	// después de Start.
+	isolation := newProcessIsolation(c.memoryLimit())
 	stdin, err := cmd.StdinPipe()
 	if err != nil {
 		return fmt.Errorf("%w: renderer stdin: %v", ErrUnavailable, err)
@@ -280,13 +324,23 @@ func (c *Client) ensure(ctx context.Context) error {
 		return fmt.Errorf("%w: renderer stderr: %v", ErrUnavailable, err)
 	}
 	if err := cmd.Start(); err != nil {
+		isolation.release()
 		return fmt.Errorf("%w: start %s: %v", ErrUnavailable, cmd.Path, err)
+	}
+	if err := isolation.attach(cmd.Process); err != nil {
+		// Un hijo fuera del trabajo no está acotado: se descarta la sesión en vez
+		// de seguir con una garantía que no se cumple.
+		terminate(cmd)
+		_ = cmd.Wait()
+		isolation.release()
+		return fmt.Errorf("%w: isolate %s: %v", ErrUnavailable, cmd.Path, err)
 	}
 	stderr := &tailBuffer{}
 	conn := &connection{
 		cmd:        cmd,
 		stdin:      stdin,
 		stderr:     stderr,
+		isolation:  isolation,
 		calls:      map[uint64]*call{},
 		readLimit:  c.maxFrameBytes(),
 		writeLimit: c.maxFrameBytes(),
@@ -334,6 +388,8 @@ func (c *Client) command(ctx context.Context) (*exec.Cmd, error) {
 		args = append(args, "--root", c.Root)
 	}
 	cmd := exec.Command(binary, args...)
+	// El hijo no hereda el entorno del cliente: recibe solo lo que necesita.
+	cmd.Env = c.rendererEnvironment()
 	isolate(cmd)
 	return cmd, nil
 }
@@ -982,7 +1038,7 @@ func (c *Client) Shutdown(ctx context.Context) error {
 		err = decodeResult("shutdown", result, &answer)
 	}
 	c.mu.Lock()
-	dropErr := c.drop()
+	dropErr := c.dropWithin(shutdownGrace)
 	c.mu.Unlock()
 	if err != nil {
 		return err

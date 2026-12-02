@@ -13,6 +13,16 @@ cargo test --locked                     # todas las suites del crate
 cargo build --release --locked
 ```
 
+El aislamiento del proceso en el cliente Go que usa Mailrail se mide aparte, sin
+Rust y sin cuentas reales:
+
+```sh
+go test ./internal/renderclient -run 'Environment|Job|Memory|Survive|OutsideTheConfiguredRoot' -count=1 -v
+# y con el renderizador de verdad, si está compilado
+MAILRAIL_RENDERER=mailrail-renderer-poc/target/release/render-poc.exe \
+  go test ./internal/renderclient -run Live -count=1 -v
+```
+
 En esta máquina las tres necesitan el toolchain GNU y Python en `PATH`
 (`RUSTUP_TOOLCHAIN=stable-x86_64-pc-windows-gnu`). La suite de seguridad no hace
 ninguna petición de red saliente: renderiza solo fixtures locales y, para la
@@ -65,11 +75,11 @@ Fixtures sintéticos nuevos, todos etiquetados `SYNTHETIC FIXTURE` y listados en
 | Validar protocolos y URLs | [x] | la misma prueba, `tests/geometry.rs::remote_css_and_relative_images_are_refused`, `tests/corpus.rs::base64_images_are_decoded_in_process_and_the_broken_one_is_reported` | Solo tres orígenes entregan bytes: `cid:` de la propia pieza, `data:` del propio documento y una entrada del mapa local. Cualquier otro esquema u origen se registra y se rechaza con un motivo estable (`remote-blocked`, `scheme-unsupported`, `cid-unresolved`, `image-undecodable`). | Nada. |
 | Evitar solicitudes a servicios locales y redes privadas | [x] | `local_files_and_private_network_targets_are_refused_and_recorded` | Once direcciones, una por `src`: `localhost`, `127.0.0.1`, `10.1.2.3`, `192.168.1.10`, `172.16.0.5`, `172.31.255.1`, `[::1]` y `[::ffff:127.0.0.1]` (normalizada a `[::ffff:7f00:1]`), además de los tres casos de archivo. Las once están en el registro; 0 entregas, 0 bytes, 11 imágenes con `blocked_reason`. | Nada. El registro demuestra que el rechazo no es silencioso. |
 | Validar redirecciones HTTP | [~] | `a_live_local_listener_receives_no_connection`, `the_dependency_graph_has_no_http_client` | No hay cliente HTTP en el grafo de dependencias, así que **una redirección no puede ocurrir**: ninguna petición sale, no hay respuesta `3xx` que seguir y el listener local no recibe conexiones. No se «valida» una redirección: no existe el camino que la produciría. | Nada que implementar mientras no haya cliente. Si se añade uno, esta fila se reabre y exige política de redirecciones, límite de saltos y revalidación del destino. Ver §4. |
-| Aplicar límites de tamaño y tiempo | [~] | `tests/ipc.rs::get_images_refuses_bytes_above_the_requested_cap`, `tests/ipc.rs::a_frame_above_the_configured_limit_is_rejected`, `tests/ipc.rs::the_client_times_out_and_restarts_a_dead_process`, `tests/stability.rs::one_persistent_process_survives_a_thousand_renders`, `tests/security.rs::the_memory_cap_is_enforced_or_declared_unenforceable` | Tamaño: 1 MiB por imagen (`MAX_IMAGE_PAYLOAD_BYTES`), 64 KiB por respuesta, frames por encima del límite rechazados. Memoria: techo de 512 MiB de memoria comprometida por proceso, aplicado por el sistema operativo con el Job Object (D.10, §5.1) y consultado de vuelta; con 1 MiB el renderizador no arranca. Tiempo: timeout de solicitud y de cierre por inactividad en el protocolo IPC. | No hay presupuesto de tiempo por documento: un render individual no tiene watchdog ni cancelación por plazo. |
-| No transmitir credenciales al renderizador | [x] | revisión del protocolo (`docs/renderer/ipc-protocol.md`), `src/ipc_client.rs` y `tests/security.rs::the_child_cannot_see_the_parent_environment` | El protocolo no tiene ningún campo de credencial: transporta HTML, rutas y bytes de recursos. El hijo arranca con el entorno vacío —`child_command` llama a `env_clear` y no pasa ninguna variable— y lo declara desde dentro: **0 variables** frente a las 117 del cliente que lo arranca, con la centinela ausente aunque el cliente que la tiene la vea. | Nada en este camino. Un secreto en un **archivo** del usuario sigue al alcance del proceso; eso es la fila de acceso a archivos locales y D.10 §5.2, no esta. |
+| Aplicar límites de tamaño y tiempo | [~] | `tests/ipc.rs::get_images_refuses_bytes_above_the_requested_cap`, `tests/ipc.rs::a_frame_above_the_configured_limit_is_rejected`, `tests/ipc.rs::the_client_times_out_and_restarts_a_dead_process`, `tests/stability.rs::one_persistent_process_survives_a_thousand_renders`, `tests/security.rs::the_memory_cap_is_enforced_or_declared_unenforceable`, `internal/renderclient/isolation_windows_test.go::TestTheMemoryCapKillsARendererThatExceedsIt` | Tamaño: 1 MiB por imagen (`MAX_IMAGE_PAYLOAD_BYTES`), 64 KiB por respuesta, frames por encima del límite rechazados. Memoria: techo de 512 MiB de memoria comprometida por proceso, aplicado por el sistema operativo con el Job Object en los dos clientes (D.10, §5.1) y consultado de vuelta; con 1 MiB el renderizador no arranca, y en el cliente Go con 64 MiB muere uno que compromete 256. Tiempo: timeout de solicitud y de cierre por inactividad en el protocolo IPC. | No hay presupuesto de tiempo por documento: un render individual no tiene watchdog ni cancelación por plazo. |
+| No transmitir credenciales al renderizador | [x] | revisión del protocolo (`docs/renderer/ipc-protocol.md`), `src/ipc_client.rs`, `tests/security.rs::the_child_cannot_see_the_parent_environment`, `internal/renderclient/isolation_test.go::TestSpawnedRendererGetsOnlyTheAllowlistedEnvironment` | El protocolo no tiene ningún campo de credencial: transporta HTML, rutas y bytes de recursos. En el PoC el hijo arranca con el entorno vacío —`child_command` llama a `env_clear` y no pasa ninguna variable— y lo declara desde dentro: **0 variables** frente a las 117 del cliente. En el cliente Go recibe solo la lista blanca `rendererEnvironmentKeys` —**4 variables de 92** en esta máquina— y la centinela del proceso de pruebas no aparece; `Client.Isolation().Environment` informa de esa lista, y no hay API para añadir ninguna otra. | Nada en este camino. Un secreto en un **archivo** del usuario sigue al alcance del proceso; eso es la fila de acceso a archivos locales y D.10 §5.2, no esta. |
 | No utilizar cookies externas | [x] | `the_dependency_graph_has_no_http_client` | No hay cliente HTTP ni almacén de cookies (`grep -rni "cookie" src/ --include=*.rs` no devuelve nada); sin peticiones no hay `Set-Cookie` que conservar. | Nada. |
 | Recursos pedidos por CSS (`url()`, `@import`, fuentes) | [x] | `css_resources_are_refused_and_a_data_uri_is_delivered` | Se registran y se rechazan el `<link rel=stylesheet>`, el `@import url(…)`, el `background-image` de una regla `<style>` y el de un atributo `style` inline: 4 URL, 0 entregas, 0 bytes, y los dos fondos que se habrían pintado quedan en blanco. El fondo `data:` del mismo documento sí se entrega (`image/png`, origen `data-uri`) y se pinta: ambos números de esta fila están fijados por aserciones — 88 bytes entregados y `[32,138,92,255]` en (100,150) —, así que la fila no puede citar una medida que nadie comprueba. | `@font-face src: url(…)`: Blitz 0.2 **no pide nunca la fuente**, así que no hay solicitud que rechazar. La prueba fija esa ausencia (la URL `remote.woff2` no aparece) en vez de fingir un rechazo del proveedor. Si el motor incorpora carga de fuentes, la regla pasa a depender del proveedor. |
-| Evaluar aislamiento del proceso renderizador | [~] | `the_renderer_reads_any_file_the_process_can_read`, `the_child_cannot_see_the_parent_environment`, `closing_the_job_kills_a_renderer_that_never_got_shutdown`, `the_memory_cap_is_enforced_or_declared_unenforceable`, `a_child_does_not_survive_the_client_process` | Aplicado y medido (§5.1): entorno vacío, Job Object con techo de 512 MiB de memoria comprometida y kill-on-close, y ningún hijo que sobreviva al cliente. Sigue sin haber confinamiento de archivos ni de red (§5.2): con `--root` en el directorio temporal el hijo lee y compone un archivo de ahí, y el único límite de rutas es una comparación. | El mecanismo de §5.3: AppContainer en Windows y Landlock/seccomp en Linux. `D.10` sigue en `[~]` hasta que un archivo fuera del directorio autorizado y una conexión saliente fallen dentro del proceso. |
+| Evaluar aislamiento del proceso renderizador | [~] | `the_renderer_reads_any_file_the_process_can_read`, `the_child_cannot_see_the_parent_environment`, `closing_the_job_kills_a_renderer_that_never_got_shutdown`, `the_memory_cap_is_enforced_or_declared_unenforceable`, `a_child_does_not_survive_the_client_process`; en el cliente Go `TestSpawnedRendererGetsOnlyTheAllowlistedEnvironment`, `TestTheChildIsAssignedToAJobObject`, `TestTheMemoryCapKillsARendererThatExceedsIt`, `TestTheChildDoesNotSurviveTheClientProcess` | Aplicado y medido en los dos clientes (§5.1): entorno limpio, Job Object con techo de 512 MiB de memoria comprometida y kill-on-close, y ningún hijo que sobreviva al cliente —en el cliente Go el hijo muere en 0–1 ms, y sin trabajo sobrevive los 5 s de la espera—. Sigue sin haber confinamiento de archivos ni de red (§5.2): con `--root` en el directorio temporal el hijo lee y compone un archivo de ahí —también el que arranca el cliente Go, que además lee un archivo de un directorio distinto del configurado—, y el único límite de rutas es una comparación. | El mecanismo de §5.3: AppContainer en Windows y Landlock/seccomp en Linux. `D.10` sigue en `[~]` hasta que un archivo fuera del directorio autorizado y una conexión saliente fallen dentro del proceso. |
 
 ### 9.3. Seguridad de terminal
 
@@ -133,12 +143,12 @@ Por tanto:
 
 ## 5. D.10 — Aislamiento del proceso renderizador
 
-Primer paso, implementado y medido en el cliente Rust del PoC
-(`mailrail-renderer-poc/src/ipc_client.rs` y `src/job.rs`): el hijo **no hereda el
-entorno del padre** y, en Windows, vive dentro de un **Job Object** con techo de
-memoria y kill-on-close. Esto no es un sandbox: **no hay confinamiento del
-sistema de archivos ni de la red**, y el proceso sigue leyendo cualquier archivo
-que el usuario pueda leer.
+Primer paso, implementado y medido en los dos clientes: el del PoC de Rust
+(`mailrail-renderer-poc/src/ipc_client.rs` y `src/job.rs`) y el Go que usa Mailrail
+(`internal/renderclient`). El hijo **no hereda el entorno del padre** y, en
+Windows, vive dentro de un **Job Object** con techo de memoria y kill-on-close.
+Esto no es un sandbox: **no hay confinamiento del sistema de archivos ni de la
+red**, y el proceso sigue leyendo cualquier archivo que el usuario pueda leer.
 
 ### 5.1. Lo que el sistema operativo aplica hoy
 
@@ -152,14 +162,46 @@ que el usuario pueda leer.
 | Mismo usuario que la aplicación | `whoami /user` | la cuenta interactiva que ejecuta Mailrail (nombre y SID omitidos a propósito) |
 | Sin AppContainer ni SIDs restringidos | `whoami /groups` | solo la etiqueta obligatoria de nivel medio; ningún SID de AppContainer ni etiqueta restringida |
 
-El mecanismo completo, para que no haya que leer el código: `ChildJob::create`
-antes de `Command::spawn`, `AssignProcessToJobObject` inmediatamente después
-(`src/job.rs`), y el handle del trabajo vive dentro de la conexión, así que
-cerrarlo —o morir— cierra el trabajo. Entre `spawn` y `assign` el hijo corre sin
-techo: es una ventana de microsegundos que no se puede cerrar sin
-`CREATE_SUSPENDED`, y `std::process::Command` no lo expone. El techo es sobre
-memoria **comprometida** por proceso (`JOB_OBJECT_LIMIT_PROCESS_MEMORY`), no
-sobre memoria de trabajo ni sobre el conjunto del trabajo.
+El mismo mecanismo, en el cliente Go (`internal/renderclient`), con la prueba que
+lo demuestra en cada fila. Las medidas de esta tabla se tomaron con el doble de
+pruebas del paquete (`fakeRenderer`, que se reejecuta como hijo) y con el
+renderizador de Rust real cuando está compilado. El doble recibe su configuración
+por la **línea de órdenes** y no por el entorno, porque el entorno del hijo está
+vacío: sin ese cambio, el doble no podría ni arrancar bajo el aislamiento.
+
+| Hecho | Prueba y comando | Resultado observado |
+| --- | --- | --- |
+| El hijo no hereda el entorno (Go) | `internal/renderclient/isolation_test.go::TestSpawnedRendererGetsOnlyTheAllowlistedEnvironment` | La centinela `MAILRAIL_D10_SENTINEL` está exportada en el proceso de pruebas y el hijo informa de su propio entorno desde dentro: **no aparece**. El hijo recibe **4 variables de las 92** del cliente (`SystemRoot`, `windir`, `TEMP`, `TMP` en esta máquina; `PATH` y `TMPDIR` en Unix), exactamente la lista blanca de `rendererEnvironmentKeys`, y ninguna otra. `command` (`internal/renderclient/client.go`) asigna `cmd.Env` solo con esa lista. Quitar esa asignación hace fallar la prueba con `the child inherited "AI_AGENT=pi", which is not on the allowlist`. |
+| El hijo vive en un Job Object con techo y kill-on-close (Go) | `isolation_windows_test.go::TestTheChildIsAssignedToAJobObject` | `Client.Isolation()` consulta el trabajo con `QueryInformationJobObject`: `{MemoryLimitBytes: 536870912, KillOnClose: true, Processes: 1, JobObject: true, Unavailable: ""}`, y `IsProcessInJob` sobre el pid del hijo —preguntado por el test, no por el cliente— confirma que está dentro de un trabajo. `Processes: 1` es el censo del trabajo, así que la asignación ocurrió de verdad. |
+| El techo de memoria se aplica (Go) | `isolation_windows_test.go::TestTheMemoryCapKillsARendererThatExceedsIt` | Con `MemoryLimitBytes = 64 MiB`, el mismo doble que contesta con el techo por defecto reserva y compromete 256 MiB y **muere antes de responder** (`Unavailable`); el control con 512 MiB responde. Sin trabajo, el techo de 64 MiB no existe y la prueba falla en la primera aserción. |
+| El hijo no sobrevive al cliente (Go) | `isolation_windows_test.go::TestTheChildDoesNotSurviveTheClientProcess` | Un cliente simulado (`mailrail-fake-client-probe`, este binario de pruebas reejecutado) arranca un hijo que tras `initialize` deja de leer su entrada y muere sin cerrar la sesión: el hijo **desaparece en 0–1 ms**. El test abre el handle del hijo mientras el cliente aún vive (y comprueba con `GetExitCodeProcess` que sigue activo antes), espera con `WaitForSingleObject` sobre ese handle y lo cierra al final. Sin Job Object el mismo hijo sigue vivo a los 5 s (`WAIT_TIMEOUT 0x102`) y la prueba falla con `survived the client process`. |
+| El handle del trabajo se cierra con la sesión (Go) | `internal/renderclient/client.go::connection.stopWithin` | `release()` se llama en todos los caminos de cierre: tras `Wait()` en el cierre normal, tras matar un proceso colgado, cuando el proceso no llegó a existir y cuando `initialize` falla. El Job Object es por conexión, así que un reinicio no acumula handles. |
+| El cierre ordenado no mata a un renderizador que ya está saliendo (Go) | `internal/renderclient/client_test.go::TestShutdownWaitsForARendererThatExitsOnItsOwn` | `Shutdown` espera hasta 2 s a que el hijo salga solo antes de matarlo. Sin esa espera, matar en el hueco entre la respuesta `shutdown` y la salida del proceso producía `exit status 1` en `TestClientWalksTheDocumentedSession` de forma intermitente —**fallaba también en el código base, 7 de 20 ejecuciones**, y ya no falla en ninguna de 20—. |
+| El renderizador de verdad funciona con el entorno limpio y dentro del trabajo (Go) | `MAILRAIL_RENDERER=mailrail-renderer-poc/target/release/render-poc.exe go test ./internal/renderclient -run Live -v` | La sesión completa pasa: primer frame visible en 351 ms, `render` de 79 181 bytes con sha256 verificado, `hit_test` sobre `https://example.invalid/reset?token=SYNTHETIC`, `shutdown` en 5 ms. El renderizador de Rust no lee ninguna variable de entorno y arranca con las cuatro de la lista blanca y dentro del Job Object. |
+
+El mecanismo del cliente Go, para que no haya que leer el código:
+`command` limpia el entorno antes de `Start`; `newProcessIsolation` crea el Job
+Object con `JOB_OBJECT_LIMIT_PROCESS_MEMORY` y `JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE`
+antes de `cmd.Start()`, `attach` llama a `AssignProcessToJobObject` inmediatamente
+después, y el handle vive en la `connection`, así que se cierra al cerrar la
+sesión. Entre `spawn` y `assign` el hijo corre sin techo: es la misma ventana de
+microsegundos que en el PoC, porque `os/exec` tampoco expone `CREATE_SUSPENDED`.
+Si `AssignProcessToJobObject` falla, la sesión se descarta (`ErrUnavailable`) en
+vez de seguir con una garantía que no se cumple. Si el sistema no deja crear el
+trabajo, el cliente **lo declara** en `Isolation.Unavailable` y sigue.
+
+Diferencias con el PoC de Rust, dichas en vez de asumidas: el hijo del cliente Go
+recibe 4 variables y el de Rust 0 —lista blanca mínima en vez de `env_clear`
+puro—, aunque el renderizador de Rust arranca sin necesitar ninguna; la lista
+cubre al cargador de Windows y a un posible envoltorio de la línea de órdenes.
+`AssignProcessToJobObject` exige `PROCESS_SET_QUOTA` y `PROCESS_TERMINATE` sobre
+el handle del hijo, que se abre por pid porque `os/exec` no lo expone;
+`golang.org/x/sys/windows` no declara `JOBOBJECT_BASIC_ACCOUNTING_INFORMATION` ni
+`IsProcessInJob`, así que la primera se declara en el paquete y la segunda se
+llama desde la prueba con `kernel32` —`LazySystemDLL`—; y en una plataforma sin
+Job Objects (`process_unix.go`) el cliente devuelve `Isolation.Unavailable`
+explicando que no hay techo ni kill-on-close, en vez de simularlo
+(`isolation_unix_test.go::TestTheMissingJobObjectIsDeclaredOnThisPlatform`).
 
 ### 5.2. Lo que el proceso todavía alcanza
 
@@ -169,6 +211,7 @@ sobre memoria de trabajo ni sobre el conjunto del trabajo.
 | El único límite de rutas es una comparación, no un confinamiento | `src/ipc_server.rs:1114` y `the_renderer_reads_any_file_the_process_can_read` | Con `--root` en el directorio temporal el hijo lee cualquier archivo de ese árbol; con `--root` en el crate, el mismo archivo se rechaza con `forbidden_path`. Es un `canonical.starts_with(root)` en `fixture_from_params`: nada del sistema operativo participa, y la raíz la elige quien arranca el proceso. |
 | Sin aislamiento de red a nivel de sistema | `src/server.rs` y `std::net` en el grafo | El proceso puede abrir sockets. Lo que no existe es un cliente HTTP (D.9). No hay firewall, namespace ni filtro que lo impida. |
 | Sin presupuesto de tiempo por documento | §3, fila de límites | El techo nuevo es de memoria. `JOB_OBJECT_LIMIT_JOB_TIME` no se usa: sigue sin haber watchdog ni cancelación por plazo para un render individual. |
+| El hijo del cliente Go lee un archivo fuera del `--root` configurado | `internal/renderclient/isolation_test.go::TestTheChildReadsAFileOutsideTheConfiguredRoot` | El hijo, arrancado con `--root` en un directorio temporal, lee e informa del contenido de un archivo de **otro** directorio temporal. Nada del sistema operativo se lo impide: el cliente Go no confina el sistema de archivos, igual que el de Rust. Con el renderizador real y `--root` en el directorio temporal del sistema, el mismo hijo compone un fixture de ahí (`page 525×51`, 1 tirada de texto): los límites de entorno y de trabajo no cambian qué archivos puede leer. |
 
 Lo que esto significa, sin adornos: si el documento, el motor o una dependencia
 intentaran leer `C:\Users\…\.ssh\id_rsa` o abrir una conexión, nada del sistema
@@ -195,23 +238,25 @@ no puede crecer sin techo.
 2. **Linux**: `Landlock` para limitar el sistema de archivos al directorio del
    documento y `seccomp` para denegar `socket`/`connect` en el proceso
    renderizador. Tampoco está: en una plataforma sin Job Objects
-   `ChildJob::create` devuelve `ErrorKind::Unsupported` y el cliente lo escribe
-   en `JobReport::unavailable` —lo declara, no lo simula—, así que allí el hijo
-   no tiene techo de memoria ni queda atado a la vida del cliente.
+   `newProcessIsolation` devuelve un `processIsolation` sin trabajo que lo declara
+   en `Isolation.Unavailable` —lo declara, no lo simula—, así que allí el hijo no
+   tiene techo de memoria ni queda atado a la vida del cliente. El PoC de Rust
+   devuelve `ErrorKind::Unsupported` por el mismo camino.
 3. **Ambos**: arrancar el hijo con el directorio del documento como único punto
    de lectura. Hoy `--root` es una comparación de rutas (§5.2), no un límite del
-   sistema operativo.
+   sistema operativo, y el cliente Go pasa esa raíz sin añadir nada.
 
 `D.10` sigue en `[~]` hasta que una prueba demuestre que un archivo fuera del
 directorio autorizado y una conexión saliente fallan **dentro** del proceso
 renderizador. Hoy ninguna de las dos cosas falla: el archivo se lee (§5.2) y no
 hay cliente que produzca la conexión (D.9).
 
-Estas afirmaciones son del cliente Rust del PoC. El cliente Go que usa Mailrail
-(`internal/renderclient`) no las aplica todavía: `client.go:336` construye el
-comando con `exec.Command` sin `cmd.Env`, e `isolate`
-(`internal/renderclient/process_windows.go:8`) está vacío en Windows, así que el
-entorno se hereda y no hay Job Object. Queda pendiente.
+Estas afirmaciones valen para los dos clientes: el del PoC de Rust
+(`mailrail-renderer-poc/src/ipc_client.rs` y `src/job.rs`) y el Go que usa
+Mailrail (`internal/renderclient`). El cliente Go limpia el entorno en
+`client.go::command`, crea el Job Object en `process_windows.go` y lo asigna en
+`ensure`, con las pruebas de `isolation_test.go` e `isolation_windows_test.go`; en
+el resto de plataformas lo que falta se lee en `Isolation.Unavailable`.
 
 ## 6. Lo que no está cubierto
 
@@ -221,7 +266,7 @@ entorno se hereda y no hay Job Object. Queda pendiente.
 - No hay sandbox de sistema operativo (§5.2): la defensa es la ausencia de código
   peligroso, no el confinamiento. El Job Object limita memoria y vida del
   proceso, no qué archivos puede leer ni qué sockets puede abrir.
-- El entorno del padre se descarta en el cliente Rust del PoC (§5.1) y todavía
-  no en el cliente Go que usa Mailrail.
+- El entorno del padre se descarta en los dos clientes (§5.1): el del PoC de Rust
+  lo vacía del todo y el Go deja solo la lista blanca `rendererEnvironmentKeys`.
 - La validación de redirecciones no existe como mecanismo; la propiedad es que
   no hay cliente que las produzca (§4).

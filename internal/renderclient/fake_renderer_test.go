@@ -22,14 +22,61 @@ import (
 // límites y el reinicio se ejercitan sin Blitz. Corre como este binario de
 // pruebas reejecutado, y TestMain lo intercepta antes de cualquier prueba.
 //
-//	MAILRAIL_FAKE_RENDERER=1  marca el proceso reejecutado
-//	MAILRAIL_FAKE_MODE        qué respuesta dar (ver fakeAnswer)
-//	MAILRAIL_FAKE_LOG         archivo que recibe una línea por solicitud
+// La configuración viaja en la línea de órdenes y no en el entorno, porque el
+// cliente limpia el entorno del hijo y el doble tiene que arrancar igual:
+//
+//	<exe> mailrail-fake-renderer <mode> <logPath> [path]
+//
+// mode es qué respuesta dar (ver fakeAnswer); logPath recibe una línea por
+// solicitud; path es el archivo que la prueba de aislamiento le pide leer.
 func TestMain(m *testing.M) {
-	if os.Getenv("MAILRAIL_FAKE_RENDERER") == "1" {
-		os.Exit(fakeRenderer())
+	if config, ok := parseFakeConfig(os.Args); ok {
+		os.Exit(fakeRenderer(config))
+	}
+	if config, ok := parseProbeConfig(os.Args); ok {
+		os.Exit(fakeClientProbe(config))
 	}
 	os.Exit(m.Run())
+}
+
+// fakeConfig es cómo se reejecuta este binario como renderizador falso.
+type fakeConfig struct {
+	mode    string
+	logPath string
+	path    string
+}
+
+const fakeRendererMarker = "mailrail-fake-renderer"
+
+func fakeArgs(config fakeConfig) []string {
+	return []string{fakeRendererMarker, config.mode, config.logPath, config.path}
+}
+
+func parseFakeConfig(args []string) (fakeConfig, bool) {
+	return parseMarkedArgs(args, fakeRendererMarker)
+}
+
+// parseMarkedArgs busca el marcador que distingue un proceso reejecutado de la
+// ejecución normal de las pruebas y toma los tres argumentos que le siguen.
+func parseMarkedArgs(args []string, marker string) (fakeConfig, bool) {
+	for index, arg := range args {
+		if arg != marker {
+			continue
+		}
+		config := fakeConfig{}
+		rest := args[index+1:]
+		if len(rest) > 0 {
+			config.mode = rest[0]
+		}
+		if len(rest) > 1 {
+			config.logPath = rest[1]
+		}
+		if len(rest) > 2 {
+			config.path = rest[2]
+		}
+		return config, true
+	}
+	return fakeConfig{}, false
 }
 
 type fakeWriter struct {
@@ -51,9 +98,12 @@ func (f *fakeWriter) sendJSON(id uint64, payload []byte) {
 	f.send(frame{kind: frameResponseJSON, requestID: id, payload: payload})
 }
 
-func fakeRenderer() int {
-	mode := os.Getenv("MAILRAIL_FAKE_MODE")
-	logPath := os.Getenv("MAILRAIL_FAKE_LOG")
+func fakeRenderer(config fakeConfig) int {
+	mode := config.mode
+	logPath := config.logPath
+	if mode == "observe" {
+		writeFakeObservation(config)
+	}
 	reader := bufio.NewReader(os.Stdin)
 	writer := &fakeWriter{w: os.Stdout}
 	for {
@@ -72,6 +122,15 @@ func fakeRenderer() int {
 			return 2
 		}
 		appendLog(logPath, body.Op)
+		if body.Op == "initialize" && mode == "hold" {
+			// El hijo responde la sesión y deja de leer su entrada: nada lo
+			// despierta cuando su cliente desaparece, así que solo el trabajo puede
+			// matarlo.
+			writer.sendJSON(request.requestID, fakeOK(request.requestID, fakeInitialize("all")))
+			for {
+				time.Sleep(time.Hour)
+			}
+		}
 		if mode == "crash_once" && body.Op == "initialize" {
 			writer.sendJSON(request.requestID, fakeOK(request.requestID, fakeInitialize("all")))
 			marker := logPath + ".crash"
@@ -120,6 +179,11 @@ func fakeRenderer() int {
 		}
 		if body.Op == "shutdown" {
 			writer.sendJSON(request.requestID, fakeOK(request.requestID, map[string]any{"shutdown": true}))
+			if mode == "slow_exit" {
+				// Una salida que tarda lo suficiente para que matarla se note: el
+				// cliente tiene que esperarla.
+				time.Sleep(100 * time.Millisecond)
+			}
 			return 0
 		}
 		fakeAnswer(writer, mode, body.Op, request.requestID, body.Params)
@@ -132,6 +196,7 @@ func fakeAnswer(writer *fakeWriter, mode, op string, id uint64, params json.RawM
 	case "initialize":
 		writer.sendJSON(id, fakeOK(id, fakeInitialize("all")))
 	case "load_document":
+		fakeGreedy(mode)
 		writer.sendJSON(id, fakeOK(id, map[string]any{
 			"document_id":      7,
 			"fixture":          "fixtures/fake.html",
@@ -435,3 +500,54 @@ func appendLog(path, line string) {
 	defer file.Close()
 	file.WriteString(line + "\n")
 }
+
+// fakeObservation es lo que el hijo ve de su propio proceso, escrito antes de
+// hablar el protocolo. Las pruebas de aislamiento leen este archivo en vez de
+// mirar el proceso de pruebas, que es el que tiene el entorno completo.
+type fakeObservation struct {
+	Environment []string `json:"environment"`
+	ReadPath    string   `json:"read_path,omitempty"`
+	ReadContent string   `json:"read_content,omitempty"`
+	ReadError   string   `json:"read_error,omitempty"`
+}
+
+func fakeObservationPath(logPath string) string { return logPath + ".observation" }
+
+func writeFakeObservation(config fakeConfig) {
+	if config.logPath == "" {
+		return
+	}
+	observation := fakeObservation{Environment: os.Environ()}
+	if config.path != "" {
+		observation.ReadPath = config.path
+		content, err := os.ReadFile(config.path)
+		if err != nil {
+			observation.ReadError = err.Error()
+		} else {
+			observation.ReadContent = string(content)
+		}
+	}
+	encoded, err := json.Marshal(observation)
+	if err != nil {
+		return
+	}
+	os.WriteFile(fakeObservationPath(config.logPath), encoded, 0o600)
+}
+
+// fakeGreedy reserva y compromete 256 MiB a propósito: con un techo de trabajo
+// bajo el sistema operativo mata al hijo antes de responder, y sin trabajo la
+// reserva termina y la respuesta llega. Es la única prueba de que el techo se
+// aplica, no solo de que se pidió.
+func fakeGreedy(mode string) {
+	if mode != "greedy" {
+		return
+	}
+	block := make([]byte, 256<<20)
+	for index := 0; index < len(block); index += 4096 {
+		block[index] = byte(index)
+	}
+	greedyHeap = block
+}
+
+// greedyHeap mantiene viva la reserva hasta que el proceso muere.
+var greedyHeap []byte
