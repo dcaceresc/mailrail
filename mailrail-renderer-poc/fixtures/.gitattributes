@@ -1,0 +1,2 @@
+# Los fixtures se comparan byte a byte: Git no debe convertir finales de línea.
+* -text

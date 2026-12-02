@@ -23,10 +23,10 @@ fn crate_root() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR"))
 }
 
-fn rss(metrics: &Value) -> u64 {
-    metrics["rss_bytes"]
-        .as_u64()
-        .expect("Linux reports VmRSS through get_metrics")
+/// Memoria residente del proceso, o `None` donde el sistema no la expone. La
+/// prueba de estabilidad mide la deriva cuando hay dato y lo declara cuando no.
+fn rss(metrics: &Value) -> Option<u64> {
+    metrics["rss_bytes"].as_u64()
 }
 
 fn median_ms(samples: &[Duration]) -> f64 {
@@ -155,7 +155,10 @@ fn one_persistent_process_survives_a_thousand_renders() {
     let first_median = median_ms(first_100);
     let last_median = median_ms(last_100);
     let released_rss = rss(&released_metrics.value);
-    let growth = end_rss as i64 - start_rss as i64;
+    let growth = match (start_rss, end_rss) {
+        (Some(start), Some(end)) => Some(end as i64 - start as i64),
+        _ => None,
+    };
     let stderr = client.stderr();
     let diagnostic_lines = stderr
         .lines()
@@ -198,8 +201,8 @@ fn one_persistent_process_survives_a_thousand_renders() {
         "the process still renders after every document was released"
     );
     assert!(
-        growth < 64 * 1024 * 1024,
-        "RSS grew by {growth} bytes in {RENDERS} renders: {report}"
+        growth.map(|bytes| bytes < 64 * 1024 * 1024).unwrap_or(true),
+        "RSS grew by {growth:?} bytes in {RENDERS} renders: {report}"
     );
     assert!(
         last_median <= first_median * 4.0 + 50.0,

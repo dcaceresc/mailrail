@@ -35,12 +35,20 @@ fn plain_text_message_is_rendered_without_html() {
     let outline = outline("plain-text.eml", 420, 600, 0.0);
     assert!(outline.images.is_empty(), "a text message has no image boxes");
     assert_eq!(outline.network.requests.len(), 0, "nothing was requested");
+    // El ancho de línea depende de la fuente instalada, así que la frase puede
+    // quedar repartida entre varias tiradas: se compara el texto concatenado.
+    let body: String = outline
+        .text_runs
+        .iter()
+        .map(|run| run.text.as_str())
+        .collect::<Vec<_>>()
+        .join(" ")
+        .split_whitespace()
+        .collect::<Vec<_>>()
+        .join(" ");
     assert!(
-        outline
-            .text_runs
-            .iter()
-            .any(|run| run.text.contains("correo de solo texto")),
-        "the body is laid out"
+        body.contains("correo de solo texto"),
+        "the body is laid out: {body}"
     );
 }
 

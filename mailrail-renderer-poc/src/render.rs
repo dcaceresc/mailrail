@@ -589,11 +589,10 @@ pub fn build_with_resources(
     let scroll_y = document.viewport_scroll().y;
     let root_layout = document.root_element().final_layout.size;
 
-    let payloads = match payloads.lock() {
+    let images = describe_images(&document, fixture, &network, &base_url, &match payloads.lock() {
         Ok(payloads) => payloads.clone(),
         Err(poisoned) => poisoned.into_inner().clone(),
-    };
-    let images = describe_images(&document, fixture, &network, &base_url, &payloads);
+    });
 
     Ok(Scene {
         viewport: Size::new(width, height),

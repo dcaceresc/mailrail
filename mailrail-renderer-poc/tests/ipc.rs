@@ -377,7 +377,12 @@ fn a_full_session_answers_every_documented_operation() {
     json_frames += 1;
 
     let metrics = session.call(12, "get_metrics", json!({}));
-    assert!(metrics.value["result"]["rss_bytes"].as_u64().unwrap() > 0);
+    // Fuera de Linux no hay /proc, así que la ausencia debe estar declarada.
+    if metrics.value["result"]["rss_available"].as_bool() == Some(true) {
+        assert!(metrics.value["result"]["rss_bytes"].as_u64().unwrap() > 0);
+    } else {
+        assert!(metrics.value["result"]["rss_bytes"].is_null());
+    }
     assert_eq!(
         metrics.value["result"]["documents_loaded"].as_u64(),
         Some(0)
@@ -464,7 +469,11 @@ fn the_client_times_out_and_restarts_a_dead_process() {
     let metrics = client
         .call("get_metrics", json!({}), Duration::from_secs(10))
         .expect("the process still answers");
-    assert!(metrics.value["rss_bytes"].as_u64().unwrap() > 0);
+    if metrics.value["rss_available"].as_bool() == Some(true) {
+        assert!(metrics.value["rss_bytes"].as_u64().unwrap() > 0);
+    } else {
+        assert!(metrics.value["rss_bytes"].is_null());
+    }
     let first_pid = client.child_id().expect("a child is running");
 
     client.terminate();
@@ -474,7 +483,11 @@ fn the_client_times_out_and_restarts_a_dead_process() {
         .expect("the next call restarts the renderer");
     let second_pid = client.child_id().expect("a new child is running");
     assert_ne!(first_pid, second_pid);
-    assert!(restarted.value["rss_bytes"].as_u64().unwrap() > 0);
+    if restarted.value["rss_available"].as_bool() == Some(true) {
+        assert!(restarted.value["rss_bytes"].as_u64().unwrap() > 0);
+    } else {
+        assert!(restarted.value["rss_bytes"].is_null());
+    }
     assert!(client.is_available());
 }
 

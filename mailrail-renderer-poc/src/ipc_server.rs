@@ -473,7 +473,7 @@ enum Action {
     Binary { frames: Vec<Vec<u8>>, result: Value },
     Shutdown(Value),
 }
-
+#[derive(Debug)]
 struct ApiError {
     code: &'static str,
     message: String,
@@ -998,6 +998,9 @@ fn release_document(state: &mut State, params: &Map<String, Value>) -> Result<Ac
 fn get_metrics(state: &State) -> Result<Action, ApiError> {
     Ok(Action::Respond(json!({
         "rss_bytes": process_rss_bytes(),
+        // Fuera de Linux no hay /proc: se declara la ausencia en vez de inventar
+        // una cifra, para que quien consuma las métricas sepa qué falta.
+        "rss_available": process_rss_bytes().is_some(),
         "pid": std::process::id(),
         "protocol_version": VERSION,
         "documents_loaded": state.documents.len(),
