@@ -158,42 +158,134 @@ impl Png {
     }
 }
 
-/// Whether `pid` is still running.
+/// A handle on the child process an isolation test watches.
 ///
-/// The isolation test uses it for one thing: waiting for a child to disappear
-/// after the client process that owned it was killed. It holds no handle of its
-/// own, so a process nobody can open is a process that no longer exists.
+/// Liveness is asked of this handle and never of the pid again. `open` is the
+/// only `OpenProcess` call, and it reads the process creation time in the same
+/// breath, so the caller can prove the pid names the process the child reported
+/// from inside. From then on the handle pins that process object: a signalled
+/// wait means *that* object terminated, and the pid cannot be handed to an
+/// unrelated process while the handle is alive. A reused pid therefore cannot
+/// make a dead child look alive, and an unrelated live process cannot make the
+/// test fail.
 #[cfg(windows)]
-pub fn process_is_running(pid: u32) -> bool {
-    use std::ffi::c_void;
-
-    type Handle = *mut c_void;
-    const SYNCHRONIZE: u32 = 0x0010_0000;
-    const WAIT_TIMEOUT: u32 = 0x0000_0102;
-
-    extern "system" {
-        fn OpenProcess(access: u32, inherit: i32, pid: u32) -> Handle;
-        fn WaitForSingleObject(handle: Handle, milliseconds: u32) -> u32;
-        fn CloseHandle(handle: Handle) -> i32;
-    }
-
-    // SAFETY: la llamada solo devuelve un handle; se cierra exactamente una vez
-    // y ningún puntero sobrevive a la función.
-    let handle = unsafe { OpenProcess(SYNCHRONIZE, 0, pid) };
-    if handle.is_null() {
-        return false;
-    }
-    // SAFETY: el handle se abrió arriba y sigue siendo válido.
-    let status = unsafe { WaitForSingleObject(handle, 0) };
-    unsafe {
-        CloseHandle(handle);
-    }
-    status == WAIT_TIMEOUT
+pub struct ChildLiveness {
+    // El handle se guarda como `usize` porque solo viaja de vuelta a
+    // `kernel32`; nunca se desreferencia en Rust.
+    handle: usize,
+    created: u64,
 }
 
-#[cfg(unix)]
-pub fn process_is_running(pid: u32) -> bool {
-    Path::new(&format!("/proc/{pid}")).exists()
+/// `WAIT_OBJECT_0` y `WAIT_TIMEOUT` de `WaitForSingleObject`.
+#[cfg(windows)]
+const WAIT_OBJECT_0: u32 = 0;
+#[cfg(windows)]
+const WAIT_TIMEOUT: u32 = 0x0000_0102;
+
+#[cfg(windows)]
+impl ChildLiveness {
+    /// Abre el proceso `pid` y lee cuándo lo creó el sistema.
+    pub fn open(pid: u32) -> std::io::Result<Self> {
+        use std::ffi::c_void;
+
+        type Handle = *mut c_void;
+        const SYNCHRONIZE: u32 = 0x0010_0000;
+        const PROCESS_QUERY_LIMITED_INFORMATION: u32 = 0x1000;
+
+        #[repr(C)]
+        #[derive(Default)]
+        struct FileTime {
+            low: u32,
+            high: u32,
+        }
+
+        extern "system" {
+            fn OpenProcess(access: u32, inherit: i32, pid: u32) -> Handle;
+            fn GetProcessTimes(
+                process: Handle,
+                creation: *mut FileTime,
+                exit: *mut FileTime,
+                kernel: *mut FileTime,
+                user: *mut FileTime,
+            ) -> i32;
+            fn CloseHandle(handle: Handle) -> i32;
+        }
+
+        // SAFETY: la llamada solo devuelve un handle; ningún puntero sobrevive.
+        let handle = unsafe {
+            OpenProcess(SYNCHRONIZE | PROCESS_QUERY_LIMITED_INFORMATION, 0, pid)
+        };
+        if handle.is_null() {
+            return Err(std::io::Error::last_os_error());
+        }
+        let mut creation = FileTime::default();
+        let mut exit = FileTime::default();
+        let mut kernel = FileTime::default();
+        let mut user = FileTime::default();
+        // SAFETY: los cuatro punteros apuntan a estructuras propias y válidas.
+        let status = unsafe {
+            GetProcessTimes(handle, &mut creation, &mut exit, &mut kernel, &mut user)
+        };
+        if status == 0 {
+            let error = std::io::Error::last_os_error();
+            // SAFETY: el handle se abrió arriba y no se usa después.
+            unsafe {
+                CloseHandle(handle);
+            }
+            return Err(error);
+        }
+        Ok(Self {
+            handle: handle as usize,
+            created: (u64::from(creation.high) << 32) | u64::from(creation.low),
+        })
+    }
+
+    /// Cuándo dice el sistema que el proceso nació, en ticks de 100 ns desde
+    /// 1601. El hijo informa el mismo número desde dentro, y esa igualdad es lo
+    /// que ata este handle a ese proceso y a ningún otro.
+    pub fn created(&self) -> u64 {
+        self.created
+    }
+
+    /// Si el proceso de este handle sigue vivo.
+    pub fn is_running(&self) -> bool {
+        self.wait(0) == WAIT_TIMEOUT
+    }
+
+    /// Espera hasta `timeout` a que el proceso termine; `true` si terminó.
+    pub fn wait_until_gone(&self, timeout: std::time::Duration) -> bool {
+        // `INFINITE` (0xFFFF_FFFF) queda fuera: un plazo siempre es un plazo.
+        let millis = timeout.as_millis().min(u128::from(u32::MAX - 1)) as u32;
+        self.wait(millis) == WAIT_OBJECT_0
+    }
+
+    fn wait(&self, milliseconds: u32) -> u32 {
+        use std::ffi::c_void;
+
+        extern "system" {
+            fn WaitForSingleObject(handle: *mut c_void, milliseconds: u32) -> u32;
+        }
+
+        // SAFETY: el handle lo abrió `open`, sigue siendo de este proceso y la
+        // llamada solo lo espera.
+        unsafe { WaitForSingleObject(self.handle as *mut c_void, milliseconds) }
+    }
+}
+
+#[cfg(windows)]
+impl Drop for ChildLiveness {
+    fn drop(&mut self) {
+        use std::ffi::c_void;
+
+        extern "system" {
+            fn CloseHandle(handle: *mut c_void) -> i32;
+        }
+
+        // SAFETY: es el único cierre de este handle y no se usa después.
+        unsafe {
+            CloseHandle(self.handle as *mut c_void);
+        }
+    }
 }
 
 /// A test-scoped directory inside the system temp directory.

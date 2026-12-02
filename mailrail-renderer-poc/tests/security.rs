@@ -38,15 +38,16 @@ mod common;
 use std::io::ErrorKind;
 use std::net::TcpListener;
 use std::path::Path;
+use std::process::Command;
 use std::time::Duration;
 #[cfg(windows)]
-use std::process::{Child, Command, ExitStatus, Stdio};
+use std::process::{Child, ExitStatus, Stdio};
 #[cfg(windows)]
 use std::time::Instant;
 
 use common::{exclusive_render, fixture_path, load, Scratch};
 #[cfg(windows)]
-use common::process_is_running;
+use common::ChildLiveness;
 use mailrail_renderer_poc::fixture::{self, Fixture};
 use mailrail_renderer_poc::geometry;
 use mailrail_renderer_poc::render::{self, Raster, RenderOptions, Size};
@@ -675,38 +676,68 @@ fn the_security_fixtures_are_synthetic_and_listed() {
 
 /// D.10 — the child does not inherit the parent's environment.
 ///
-/// The sentinel is set in this process and read back here first: without that
-/// half, "the child does not see it" would be true because nobody put it
-/// anywhere. The child is the real `RendererClient` spawn path — the same
-/// function `ensure_started` uses — with the protocol double from
+/// The sentinel never enters this process: `Command::env` puts it in the
+/// environment of `isolation-probe --env-client` only. That probe is the
+/// renderer's immediate parent and it reports the sentinel it sees, so the
+/// "nobody put it anywhere" half still holds without calling `set_var` on a
+/// process whose environment other tests read and whose children spawn in
+/// parallel.
+///
+/// The child is the real `RendererClient` spawn path — the same function
+/// `ensure_started` uses — with the protocol double from
 /// `tests/support/isolation_probe.rs` as the binary, because the answer has to
-/// come from inside the child process. It reports its own pid, so the test also
-/// proves the process that answered is the one the client owns.
+/// come from inside the child process. Both the pid the child reports and the
+/// pid the client owns come back from the probe, so the test still proves the
+/// process that answered is the one the client spawned.
 #[test]
 fn the_child_cannot_see_the_parent_environment() {
+    const SENTINEL_VALUE: &str = "this-value-must-not-cross-the-boundary";
     let sentinel = format!("MAILRAIL_D10_SENTINEL_{}", std::process::id());
-    std::env::set_var(&sentinel, "this-value-must-not-cross-the-boundary");
     assert_eq!(
-        std::env::var(&sentinel).as_deref(),
-        Ok("this-value-must-not-cross-the-boundary"),
-        "the sentinel has to exist in this process before the child can miss it"
+        std::env::var_os(&sentinel),
+        None,
+        "the sentinel is never written into this process: it would race every other test"
     );
+    let probe = env!("CARGO_BIN_EXE_isolation-probe");
+    let output = Command::new(probe)
+        .arg("--env-client")
+        .arg(&sentinel)
+        .arg(probe)
+        .env(&sentinel, SENTINEL_VALUE)
+        .output()
+        .expect("the probe client runs");
+    assert!(
+        output.status.success(),
+        "the probe client failed: {}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    let report: Value = serde_json::from_slice(&output.stdout).unwrap_or_else(|error| {
+        panic!(
+            "the probe client reports what it saw as JSON: {error}: {}",
+            String::from_utf8_lossy(&output.stdout)
+        )
+    });
 
-    let mut client = RendererClient::new(env!("CARGO_BIN_EXE_isolation-probe"));
-    let parent_variables = std::env::vars_os().count();
-    let answer = client
-        .call("probe_environment", json!({}), Duration::from_secs(30))
-        .expect("the child answers the probe");
-    std::env::remove_var(&sentinel);
+    // Half one: the sentinel existed in the environment of the process that
+    // spawned the child, or "the child does not see it" would be true because
+    // nobody put it anywhere.
+    assert_eq!(
+        report["sentinel_present"].as_str(),
+        Some(SENTINEL_VALUE),
+        "the probe client — the renderer's parent — has to see the sentinel"
+    );
+    let parent_variables = report["client_variables"]
+        .as_u64()
+        .expect("the probe client counts its own variables");
 
-    let variables: Vec<&str> = answer.value["variables"]
+    let variables: Vec<&str> = report["child_variables"]
         .as_array()
         .expect("the child reports the variables it sees")
         .iter()
         .filter_map(Value::as_str)
         .collect();
     println!(
-        "the child sees {} variables; this process has {parent_variables}",
+        "the child sees {} variables; the client that spawned it has {parent_variables}",
         variables.len()
     );
     assert!(
@@ -717,12 +748,19 @@ fn the_child_cannot_see_the_parent_environment() {
         variables.is_empty(),
         "the child inherits no variables at all, but it sees {variables:?}"
     );
-    let pid = answer.value["pid"]
+    let child_pid = report["child_pid"]
         .as_u64()
         .expect("the child reports its pid");
+    let client_pid = report["client_pid"]
+        .as_u64()
+        .expect("the probe client reports its own pid");
+    assert_ne!(
+        child_pid, client_pid,
+        "the answer came from the client itself, not from a child it spawned"
+    );
     assert_eq!(
-        client.child_id().map(u64::from),
-        Some(pid),
+        report["child_id"].as_u64(),
+        Some(child_pid),
         "the process that answered is the child the client spawned"
     );
 }
@@ -836,58 +874,90 @@ fn closing_the_job_kills_a_renderer_that_never_got_shutdown() {
 /// the client is then killed with no orderly shutdown and no `Drop`. Nothing
 /// else can end that child — it is not watching a pipe — so its disappearance is
 /// the job object acting on the client's death. Without a job the child lives on
-/// and the loop below fails.
+/// and the wait below fails.
+///
+/// Liveness is not a pid poll. The client writes the child's pid *and* the
+/// creation time the child reports from inside; this test opens the process once
+/// and checks that creation time, so the handle belongs to that child and not to
+/// a pid the system has since reused. The handle is then kept until the wait
+/// finishes, which both pins the process object — Windows cannot hand its pid to
+/// another process while a handle is open — and turns "is it gone?" into one
+/// `WaitForSingleObject` on that object.
 #[cfg(windows)]
 #[test]
 fn a_child_does_not_survive_the_client_process() {
     let scratch = Scratch::new("security-orphan");
-    let pid_file = scratch.join("child.pid");
-    let mut client = Command::new(env!("CARGO_BIN_EXE_isolation-probe"))
+    let identity_file = scratch.join("child.identity");
+    let probe = env!("CARGO_BIN_EXE_isolation-probe");
+    let mut client = Command::new(probe)
         .arg("--hold")
-        .arg(env!("CARGO_BIN_EXE_isolation-probe"))
-        .arg(&pid_file)
+        .arg(probe)
+        .arg(&identity_file)
         .stdin(Stdio::null())
         .stdout(Stdio::null())
         .stderr(Stdio::null())
         .spawn()
         .expect("the simulated client starts");
-    let child_pid = wait_for_pid(&pid_file);
+    let identity = wait_for_identity(&identity_file);
+    assert_ne!(
+        identity.created, 0,
+        "the child reports its creation time, so the identity is not just a pid"
+    );
+    let child = ChildLiveness::open(identity.pid).expect("the child is openable");
+    assert_eq!(
+        child.created(),
+        identity.created,
+        "the pid {} now names a different process: the child that reported it is gone",
+        identity.pid
+    );
     assert!(
-        process_is_running(child_pid),
-        "the child {child_pid} is running before the client dies"
+        child.is_running(),
+        "the child {} is running before the client dies",
+        identity.pid
     );
 
     client.kill().expect("the simulated client is killed");
     let _ = client.wait();
 
     let started = Instant::now();
-    let deadline = Instant::now() + Duration::from_secs(10);
-    while process_is_running(child_pid) {
-        assert!(
-            Instant::now() < deadline,
-            "the child {child_pid} survived the client process"
-        );
-        std::thread::sleep(Duration::from_millis(20));
-    }
+    let gone = child.wait_until_gone(Duration::from_secs(10));
+    let elapsed = started.elapsed();
     println!(
-        "the child {child_pid} disappeared {:?} after the client was killed",
-        started.elapsed()
+        "the child {} {} after the client was killed ({elapsed:?})",
+        identity.pid,
+        if gone { "disappeared" } else { "is still running" }
+    );
+    assert!(
+        gone,
+        "the child {} survived the client process",
+        identity.pid
     );
 }
 
-/// Waits for the pid the simulated client writes, or fails.
+/// The identity the simulated client recorded: the child's pid and the creation
+/// time the child reported from inside.
 #[cfg(windows)]
-fn wait_for_pid(path: &Path) -> u32 {
+struct ChildIdentity {
+    pid: u32,
+    created: u64,
+}
+
+/// Waits for the identity the simulated client writes, or fails.
+#[cfg(windows)]
+fn wait_for_identity(path: &Path) -> ChildIdentity {
     let deadline = Instant::now() + Duration::from_secs(60);
     loop {
         if let Ok(text) = std::fs::read_to_string(path) {
-            if let Ok(pid) = text.trim().parse::<u32>() {
-                return pid;
+            let mut fields = text.split_whitespace();
+            if let (Some(pid), Some(created)) = (fields.next(), fields.next()) {
+                if let (Ok(pid), Ok(created)) = (pid.parse::<u32>(), created.parse::<u64>()) {
+                    return ChildIdentity { pid, created };
+                }
             }
         }
         assert!(
             Instant::now() < deadline,
-            "the simulated client wrote no pid to {}",
+            "the simulated client wrote no identity to {}",
             path.display()
         );
         std::thread::sleep(Duration::from_millis(50));
