@@ -1,9 +1,13 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
+	"image"
+	"image/color"
+	"image/png"
 	"math"
 	"os"
 	"path/filepath"
@@ -25,9 +29,11 @@ type fakeEngine struct {
 	loadErr  error
 
 	loads, layouts, scrolls, resizes int
+	renders                          int
 	offsets                          []float64
 	viewports                        []renderclient.Viewport
 	closed                           bool
+	renderErr                        error
 }
 
 func (f *fakeEngine) Load(_ context.Context, _ string, viewport renderclient.Viewport, offsetY float64) (renderclient.Document, error) {
@@ -64,8 +70,41 @@ func (f *fakeEngine) Resize(_ context.Context, _ uint64, viewport renderclient.V
 	return f.summary(viewport, offsetY), nil
 }
 
+// Render devuelve un PNG sintético del tamaño del viewport, como el frame
+// binario del renderizador real.
+func (f *fakeEngine) Render(_ context.Context, _ uint64, viewport renderclient.Viewport, _ float64) (renderclient.Render, error) {
+	f.renders++
+	if f.renderErr != nil {
+		return renderclient.Render{}, f.renderErr
+	}
+	png := syntheticPNG(viewport.Width, viewport.Height)
+	return renderclient.Render{PNG: png, Width: viewport.Width, Height: viewport.Height, Bytes: len(png)}, nil
+}
+
 func (f *fakeEngine) Describe() string { return "fake renderer" }
 func (f *fakeEngine) Close() error     { f.closed = true; return nil }
+
+// syntheticPNG pinta cuadrantes de color para que el codificador SIXEL tenga
+// más de un registro en cada banda.
+func syntheticPNG(width, height int) []byte {
+	frame := image.NewNRGBA(image.Rect(0, 0, width, height))
+	for y := 0; y < height; y++ {
+		for x := 0; x < width; x++ {
+			pixel := color.NRGBA{R: 40, G: 120, B: 200, A: 255}
+			if x < width/2 && y < height/2 {
+				pixel = color.NRGBA{R: 220, G: 60, B: 40, A: 255}
+			} else if x >= width/2 && y >= height/2 {
+				pixel = color.NRGBA{R: 250, G: 250, B: 250, A: 255}
+			}
+			frame.Set(x, y, pixel)
+		}
+	}
+	var buffer bytes.Buffer
+	if err := png.Encode(&buffer, frame); err != nil {
+		panic(err)
+	}
+	return buffer.Bytes()
+}
 
 // summary recorta el scroll pedido igual que el renderizador.
 func (f *fakeEngine) summary(viewport renderclient.Viewport, offsetY float64) renderclient.Summary {
@@ -535,7 +574,7 @@ func TestDrawLayoutClipsInsteadOfOverflowingTheTerminal(t *testing.T) {
 		{Text: strings.Repeat("a", 200), Box: renderclient.Box{X: 0, Y: 0, Width: 2000, Height: 18}, FontSize: 15},
 		{Text: "fuera", Box: renderclient.Box{X: 0, Y: 44, Width: 40, Height: 18}, FontSize: 15},
 	}
-	lines := drawLayout(layout, 20, 4, "")
+	lines := drawLayout(layout, 20, 4, "", nil)
 	if width := len(strings.ReplaceAll(lines[0], "\x1b", "")); width > 20 {
 		t.Fatalf("row is %d cells wide, want at most 20: %q", width, lines[0])
 	}
@@ -552,7 +591,7 @@ func TestDrawLayoutMarksTextCutByItsOwnBox(t *testing.T) {
 	layout.TextRuns = []renderclient.TextRun{
 		{Text: "una tirada mucho mas larga que su caja", Box: renderclient.Box{X: 0, Y: 0, Width: 65, Height: 18}, FontSize: 15},
 	}
-	line := drawLayout(layout, 40, 1, "")[0]
+	line := drawLayout(layout, 40, 1, "", nil)[0]
 	if !strings.Contains(line, "…") {
 		t.Fatalf("a run cut by its own box is not marked: %q", line)
 	}
@@ -563,7 +602,7 @@ func TestDrawLayoutMarksTextCutByItsOwnBox(t *testing.T) {
 
 func TestDrawLayoutDropsGeometryOutsideTheViewport(t *testing.T) {
 	layout, _ := fixtureLayout()
-	lines := drawLayout(layout, 40, 1, "")
+	lines := drawLayout(layout, 40, 1, "", nil)
 	if strings.Contains(strings.Join(lines, "\n"), "Enlace") {
 		t.Fatalf("a run below the last row was drawn: %q", lines)
 	}
@@ -594,5 +633,281 @@ func TestViewKeepsAColourThatStaysReadable(t *testing.T) {
 	lines := strings.Split(viewer.View(), "\n")
 	if !strings.Contains(lines[0], "\x1b[38;2;90;107;124m") {
 		t.Fatalf("first row = %q, want the mid-tone colour kept", lines[0])
+	}
+}
+
+// sixelModel devuelve un modelo con una imagen disponible y otra bloqueada, ya
+// cargado, para las pruebas de gráficos.
+func sixelModel(t *testing.T, engine *fakeEngine) *model {
+	t.Helper()
+	layout, page := fixtureLayout()
+	// La tercera caja del fixture no tiene área: se sustituye por una bloqueada
+	// que sí reserva espacio, que es la que debe conservar su marcador.
+	layout.Images[2] = renderclient.Image{
+		Src:           "https://cdn.example/hero.png",
+		Box:           renderclient.Box{X: 0, Y: 90, Width: 200, Height: 40},
+		BlockedReason: "remote-blocked", InViewport: true,
+	}
+	engine.layout, engine.page = layout, page
+	viewer := newTestModel(t, engine, "fixtures/fake.html")
+	viewer.graphics = graphicsSixel
+	loadFrame(t, viewer)
+	return viewer
+}
+
+// TestSixelModeDrawsTheAvailableImageAndKeepsTheBlockedMarker comprueba las dos
+// mitades de la política: los píxeles llegan a su celda y la imagen bloqueada
+// sigue con su marcador declarado, sin red.
+func TestSixelModeDrawsTheAvailableImageAndKeepsTheBlockedMarker(t *testing.T) {
+	engine := &fakeEngine{}
+	viewer := sixelModel(t, engine)
+	if !viewer.loaded {
+		t.Fatalf("the fixture did not load: %q", viewer.status)
+	}
+	if engine.renders != 1 {
+		t.Fatalf("renders = %d, want one raster for the two available images", engine.renders)
+	}
+	if got := len(viewer.images); got != 2 {
+		t.Fatalf("graphics = %d, want the two available images", got)
+	}
+	view := viewer.View()
+	if strings.Contains(view, "▣ 130x50") {
+		t.Fatalf("a drawn image still drew its placeholder: %q", view)
+	}
+	if !strings.Contains(view, "▣ 200x40 blocked: remote-blocked") {
+		t.Fatalf("the blocked image lost its marker: %q", view)
+	}
+	frame := viewer.frame()
+	if !strings.HasPrefix(frame, clearScreen) {
+		t.Fatalf("frame does not start by clearing the screen: %q", frame[:min(len(frame), 24)])
+	}
+	if got := strings.Count(frame, sixelIntroducer); got != 2 {
+		t.Fatalf("frame carries %d sixel sequences, want 2", got)
+	}
+	// La primera imagen empieza en x=120, y=0: fila 1, columna 23.
+	if !strings.Contains(frame, "\x1b[1;23H") {
+		t.Fatalf("frame does not place the first image in its cell: %q", frame)
+	}
+}
+
+// TestPlaceholderModeNeverAsksForARaster evita un render por frame cuando la
+// terminal no consume gráficos.
+func TestPlaceholderModeNeverAsksForARaster(t *testing.T) {
+	engine := &fakeEngine{}
+	layout, page := fixtureLayout()
+	engine.layout, engine.page = layout, page
+	viewer := newTestModel(t, engine, "fixtures/fake.html")
+	loadFrame(t, viewer)
+	if engine.renders != 0 {
+		t.Fatalf("renders = %d without sixel support", engine.renders)
+	}
+	if got := len(viewer.images); got != 0 {
+		t.Fatalf("graphics = %d with placeholders only", got)
+	}
+	if strings.Contains(viewer.frame(), sixelIntroducer) {
+		t.Fatal("a graphics sequence was emitted without support")
+	}
+}
+
+// TestGraphicsAreDroppedWhenTheRasterFails mantiene el mensaje visible: un frame
+// que no se puede decodificar no borra los marcadores.
+func TestGraphicsAreDroppedWhenTheRasterFails(t *testing.T) {
+	engine := &fakeEngine{renderErr: errors.New("render failed")}
+	layout, page := fixtureLayout()
+	engine.layout, engine.page = layout, page
+	viewer := newTestModel(t, engine, "fixtures/fake.html")
+	viewer.graphics = graphicsSixel
+	loadFrame(t, viewer)
+	if got := len(viewer.images); got != 0 {
+		t.Fatalf("graphics = %d after a failed raster", got)
+	}
+	if !strings.Contains(viewer.View(), "▣ 130x50 cid:logo") {
+		t.Fatalf("the marker disappeared with the raster: %q", viewer.View())
+	}
+	if !strings.Contains(viewer.statusLine(), "render failed") {
+		t.Fatalf("the status line does not say why the graphics are missing: %q", viewer.statusLine())
+	}
+}
+
+// TestLayoutChangeDropsStaleGraphicsUntilTheNewRasterArrives es la garantía de
+// limpieza dentro del modelo: una maquetación nueva no puede repintar los píxeles
+// de la anterior.
+func TestLayoutChangeDropsStaleGraphicsUntilTheNewRasterArrives(t *testing.T) {
+	engine := &fakeEngine{}
+	viewer := sixelModel(t, engine)
+	if len(viewer.images) == 0 {
+		t.Fatal("the loaded layout carries no graphics")
+	}
+	shifted := viewer.layout
+	shifted.Images = append([]renderclient.Image(nil), viewer.layout.Images...)
+	shifted.Images[0].Y = -40
+	viewer.Update(relayoutMsg{layout: shifted})
+	if got := len(viewer.images); got != 0 {
+		t.Fatalf("graphics = %d before the new raster arrived", got)
+	}
+	if strings.Contains(viewer.frame(), sixelIntroducer) {
+		t.Fatal("the frame repainted pixels from the previous layout")
+	}
+	graphics, reason := prepareGraphics(context.Background(), engine, shifted, viewer.viewport(), viewer.width, viewer.contentRows(), graphicsSixel)
+	if reason != "" {
+		t.Fatalf("prepareGraphics refused the shift: %q", reason)
+	}
+	viewer.Update(relayoutMsg{layout: shifted, graphics: graphics})
+	if len(viewer.images) != 2 {
+		t.Fatalf("graphics = %d after the new raster", len(viewer.images))
+	}
+	// La caja desplazada por encima del viewport empieza en la fila 1.
+	if !strings.Contains(viewer.frame(), "\x1b[1;23H") {
+		t.Fatalf("the shifted image is not clipped to the first row: %q", viewer.frame())
+	}
+}
+
+// TestQuitClearsTheImageArea antes de devolver el control a la terminal.
+func TestQuitClearsTheImageArea(t *testing.T) {
+	engine := &fakeEngine{}
+	viewer := sixelModel(t, engine)
+	var out bytes.Buffer
+	viewer.out = &out
+	out.Reset()
+	_, cmd := viewer.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("q")})
+	messages := runCmd(t, cmd)
+	if len(messages) != 1 || messages[0] != (tea.QuitMsg{}) {
+		t.Fatalf("q returned %v, want tea.Quit", messages)
+	}
+	written := out.String()
+	if !strings.HasPrefix(written, clearScreen) {
+		t.Fatalf("quit wrote %q, want the screen cleared first", written)
+	}
+	if strings.Contains(written, sixelIntroducer) {
+		t.Fatalf("quit repainted a graphic: %q", written)
+	}
+}
+
+// TestEveryPaintStartsWithAClearWritesOneWholeFrame comprueba el escritor único:
+// cada frame es un borrado más el texto y los gráficos, en ese orden.
+func TestEveryPaintStartsWithAClearWritesOneWholeFrame(t *testing.T) {
+	engine := &fakeEngine{}
+	viewer := sixelModel(t, engine)
+	var out bytes.Buffer
+	viewer.out = &out
+	viewer.paint()
+	written := out.String()
+	if !strings.HasPrefix(written, clearScreen) {
+		t.Fatalf("frame starts with %q, want the clear sequence", written[:min(len(written), 24)])
+	}
+	clear := strings.Index(written, clearScreen)
+	sixel := strings.Index(written, sixelIntroducer)
+	text := strings.Index(written, "Hola")
+	if clear < 0 || sixel < 0 || text < 0 || !(clear < text && text < sixel) {
+		t.Fatalf("frame order is clear=%d text=%d sixel=%d", clear, text, sixel)
+	}
+}
+
+// TestResizeDropsGraphicsUntilTheDebouncedLayoutArrives: cambiar el tamaño
+// invalida las celdas, así que el modelo no puede repintar los píxeles viejos
+// mientras espera la nueva maquetación.
+func TestResizeDropsGraphicsUntilTheDebouncedLayoutArrives(t *testing.T) {
+	engine := &fakeEngine{}
+	viewer := sixelModel(t, engine)
+	var out bytes.Buffer
+	viewer.out = &out
+	out.Reset()
+	viewer.Update(tea.WindowSizeMsg{Width: 50, Height: 14})
+	if got := len(viewer.images); got != 0 {
+		t.Fatalf("graphics = %d across a resize, want none until the new raster", got)
+	}
+	if strings.Contains(out.String(), sixelIntroducer) {
+		t.Fatalf("the resize frame repainted a graphic: %q", out.String())
+	}
+	if !strings.HasPrefix(out.String(), clearScreen) {
+		t.Fatalf("the resize frame did not clear the screen: %q", out.String())
+	}
+	// La ventana de espera cierra y el nuevo frame trae los gráficos otra vez.
+	_, cmd := viewer.Update(resizeTickMsg{seq: viewer.resizeSeq})
+	for _, msg := range runCmd(t, cmd) {
+		viewer.Update(msg)
+	}
+	if len(viewer.images) == 0 {
+		t.Fatal("the debounced layout did not bring the graphics back")
+	}
+	if !strings.Contains(viewer.frame(), sixelIntroducer) {
+		t.Fatal("the new frame does not carry the image")
+	}
+}
+
+// TestGraphicsReportNamesTheCellsAndTheEscapePrefix es lo que imprime el modo
+// -snapshot para poder verificar qué celdas reciben gráficos.
+func TestGraphicsReportNamesTheCellsAndTheEscapePrefix(t *testing.T) {
+	engine := &fakeEngine{}
+	viewer := sixelModel(t, engine)
+	report := strings.Join(viewer.graphicsReport(), "\n")
+	if !strings.Contains(report, "row 1 column 23") {
+		t.Fatalf("report does not name the first cell: %q", report)
+	}
+	if !strings.Contains(report, "crop 100x50") {
+		t.Fatalf("report does not name the crop: %q", report)
+	}
+	if !strings.Contains(report, `\x1bP0;1;0q`) {
+		t.Fatalf("report does not quote the escape prefix: %q", report)
+	}
+	if !strings.Contains(report, "blocked") {
+		t.Fatalf("report does not mention the marker kept for the blocked image: %q", report)
+	}
+}
+
+// TestPaintSkipsAFrameThatWouldNotChangeAnything evita reenviar el gráfico
+// cuando el estado visible es el mismo.
+func TestPaintSkipsAFrameThatWouldNotChangeAnything(t *testing.T) {
+	engine := &fakeEngine{}
+	viewer := sixelModel(t, engine)
+	var out bytes.Buffer
+	viewer.out = &out
+	viewer.paint()
+	first := out.Len()
+	if first == 0 {
+		t.Fatal("the first paint wrote nothing")
+	}
+	viewer.paint()
+	if out.Len() != first {
+		t.Fatalf("a frame that changed nothing was written again: %d bytes after %d", out.Len(), first)
+	}
+}
+
+// TestScrollWaitsForTheAppliedOffsetBeforeRepainting comprueba que una tecla de
+// scroll no coloca el gráfico con una geometría que el renderizador todavía no
+// confirmó.
+func TestScrollWaitsForTheAppliedOffsetBeforeRepainting(t *testing.T) {
+	engine := &fakeEngine{}
+	viewer := sixelModel(t, engine)
+	var out bytes.Buffer
+	viewer.out = &out
+	// El frame ya cargado se pinta una vez; a partir de aquí, lo que se mida es
+	// lo que provoca la tecla.
+	viewer.paint()
+	out.Reset()
+	before := viewer.offsetY
+	_, cmd := viewer.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("j")})
+	if out.Len() != 0 {
+		t.Fatalf("the scroll key repainted before the renderer answered: %q", out.String())
+	}
+	if viewer.offsetY != before {
+		t.Fatalf("the optimistic offset moved to %.1f before the answer", viewer.offsetY)
+	}
+	messages := runCmd(t, cmd)
+	for _, msg := range messages {
+		viewer.Update(msg)
+	}
+	if engine.renders < 2 {
+		t.Fatalf("renders = %d, want the scroll to re-render the frame", engine.renders)
+	}
+	if viewer.offsetY == before {
+		t.Fatal("the applied offset was not adopted")
+	}
+	written := out.String()
+	if !strings.Contains(written, sixelIntroducer) {
+		t.Fatalf("the frame after scrolling carries no image: %q", written)
+	}
+	if !strings.HasPrefix(written, clearScreen) {
+		t.Fatalf("the scroll frame did not clear the screen: %q", written[:min(len(written), 24)])
 	}
 }

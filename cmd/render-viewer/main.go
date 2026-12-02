@@ -1,6 +1,6 @@
 // Command render-viewer es el visor híbrido experimental de la fase 2, etapa C:
 // un programa Bubble Tea que dibuja la geometría del renderizador de Rust con
-// texto nativo de terminal y color ANSI.
+// texto nativo de terminal, color ANSI e imágenes SIXEL.
 //
 //	go run ./cmd/render-viewer -renderer mailrail-renderer-poc/target/release/render-poc \
 //	  mailrail-renderer-poc/fixtures/password-reset.html
@@ -9,9 +9,10 @@
 // una ruta absoluta escrita en el código. Sin binario utilizable el visor lo dice
 // y muestra el texto plano, el mismo respaldo que usa la aplicación.
 //
-// Fuera del alcance de esta rebanada a propósito: gráficos Kitty y Sixel, imágenes
-// más allá de informar sus cajas, ratón, selección de texto e hipervínculos OSC 8.
-// Ver docs/renderer/interactive-viewer.md.
+// SIXEL se elige con -graphics=auto (detección por entorno), -graphics=sixel (orden
+// explícita) o -graphics=none. Sin soporte, cada imagen conserva su caja
+// etiquetada. Fuera del alcance de esta rebanada a propósito: gráficos Kitty, ratón
+// y selección de texto. Ver docs/renderer/interactive-viewer.md.
 package main
 
 import (
@@ -38,8 +39,9 @@ func main() {
 	cols := flag.Int("cols", 0, "columns for -snapshot; 0 uses $COLUMNS or 100")
 	rows := flag.Int("rows", 0, "rows for -snapshot; 0 uses $LINES or 40")
 	snapshot := flag.Bool("snapshot", false, "draw one frame to stdout and exit instead of opening the terminal UI")
+	graphics := flag.String("graphics", graphicsAuto, "image drawing: auto, sixel or none")
 	flag.Usage = func() {
-		fmt.Fprintf(flag.CommandLine.Output(), "usage: render-viewer [-renderer path] [-root dir] [-snapshot] <file.html|file.eml>\n\n")
+		fmt.Fprintf(flag.CommandLine.Output(), "usage: render-viewer [-renderer path] [-root dir] [-graphics auto|sixel|none] [-snapshot] <file.html|file.eml>\n\n")
 		flag.PrintDefaults()
 	}
 	flag.Parse()
@@ -47,6 +49,12 @@ func main() {
 		flag.Usage()
 		os.Exit(2)
 	}
+	if *graphics != graphicsAuto && *graphics != graphicsFlagOn && *graphics != graphicsFlagOf {
+		fmt.Fprintf(os.Stderr, "graphics: unknown mode %q; use auto, sixel or none\n", *graphics)
+		flag.Usage()
+		os.Exit(2)
+	}
+	mode, modeNote := detectGraphics(*graphics, os.Getenv)
 	path, err := filepath.Abs(flag.Arg(0))
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "resolve fixture: %v\n", err)
@@ -77,6 +85,7 @@ func main() {
 	defer engine.Close()
 
 	viewer := newModel(engine, path, opener())
+	viewer.graphics, viewer.graphicsNote = mode, modeNote
 	if *snapshot {
 		if err := runSnapshot(viewer, *cols, *rows); err != nil {
 			fmt.Fprintf(os.Stderr, "snapshot: %v\n", err)
@@ -84,11 +93,27 @@ func main() {
 		}
 		return
 	}
-	program := tea.NewProgram(viewer, tea.WithAltScreen())
+	// El modelo escribe cada frame por su cuenta; el renderizador de Bubble Tea
+	// solo aporta el modo crudo, los eventos de tamaño y la pantalla alternativa.
+	// Su View está vacío para que no intercale su propio repintado con los gráficos.
+	viewer.out = os.Stdout
+	program := tea.NewProgram(programModel{viewer}, tea.WithAltScreen())
 	if _, err := program.Run(); err != nil {
 		fmt.Fprintf(os.Stderr, "viewer: %v\n", err)
 		os.Exit(1)
 	}
+}
+
+// programModel es lo que ve Bubble Tea: el modelo real con una vista vacía. El
+// visor no deja que el renderizador de la biblioteca repinte texto o secuencias
+// entre sus propios frames.
+type programModel struct{ *model }
+
+func (p programModel) View() string { return "" }
+
+func (p programModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
+	_, cmd := p.model.Update(msg)
+	return p, cmd
 }
 
 // serialEngine hace seguro el cliente de un solo llamador desde los comandos de
@@ -122,6 +147,12 @@ func (e *serialEngine) Resize(ctx context.Context, documentID uint64, viewport r
 	return e.client.Resize(ctx, documentID, viewport, offsetY)
 }
 
+func (e *serialEngine) Render(ctx context.Context, documentID uint64, viewport renderclient.Viewport, offsetY float64) (renderclient.Render, error) {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	return e.client.Render(ctx, documentID, viewport, offsetY)
+}
+
 func (e *serialEngine) Describe() string {
 	e.mu.Lock()
 	defer e.mu.Unlock()
@@ -145,7 +176,9 @@ func (e *serialEngine) Close() error {
 }
 
 // runSnapshot dibuja un frame sin interfaz de terminal. Es la forma reproducible
-// de capturar la salida del visor y la latencia de su primer frame.
+// de capturar la salida del visor y la latencia de su primer frame. El frame va a
+// stdout, con las secuencias de borrado y de posición incluidas; el informe de
+// gráficos va a stderr para no mezclarse con él.
 func runSnapshot(viewer *model, cols, rows int) error {
 	if cols <= 0 {
 		cols = envInt("COLUMNS", 100)
@@ -157,7 +190,10 @@ func runSnapshot(viewer *model, cols, rows int) error {
 	if msg := viewer.loadCmd()(); msg != nil {
 		viewer.Update(msg)
 	}
-	fmt.Println(viewer.View())
+	fmt.Println(viewer.frame())
+	for _, line := range viewer.graphicsReport() {
+		fmt.Fprintln(os.Stderr, line)
+	}
 	fmt.Fprintf(os.Stderr, "first visible frame: %s\n", viewer.firstFrame.Round(time.Millisecond))
 	rendererName := viewer.renderer
 	if !viewer.loaded {

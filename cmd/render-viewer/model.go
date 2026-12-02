@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"strings"
@@ -43,6 +44,9 @@ type engine interface {
 	Layout(ctx context.Context, documentID uint64, viewport renderclient.Viewport, offsetY float64) (renderclient.Layout, error)
 	Scroll(ctx context.Context, documentID uint64, offsetY float64, viewport renderclient.Viewport) (renderclient.Summary, error)
 	Resize(ctx context.Context, documentID uint64, viewport renderclient.Viewport, offsetY float64) (renderclient.Summary, error)
+	// Render devuelve el PNG del viewport en su frame binario. Es la única
+	// fuente de píxeles del visor: de ahí se recorta la zona de cada imagen.
+	Render(ctx context.Context, documentID uint64, viewport renderclient.Viewport, offsetY float64) (renderclient.Render, error)
 	Describe() string
 	Close() error
 }
@@ -56,18 +60,23 @@ type confirmation struct {
 type loadedMsg struct {
 	document renderclient.Document
 	layout   renderclient.Layout
-	plain    []string
-	fallback string
-	elapsed  time.Duration
-	err      error
+	graphics []imageGraphic
+	// graphicsErr explica por qué las imágenes no llegaron a dibujarse.
+	graphicsErr string
+	plain       []string
+	fallback    string
+	elapsed     time.Duration
+	err         error
 }
 
 // relayoutMsg es cualquier maquetación posterior: un scroll o un redimensionado.
 type relayoutMsg struct {
-	layout  renderclient.Layout
-	summary renderclient.Summary
-	elapsed time.Duration
-	err     error
+	layout      renderclient.Layout
+	graphics    []imageGraphic
+	graphicsErr string
+	summary     renderclient.Summary
+	elapsed     time.Duration
+	err         error
 }
 
 // resizeTickMsg salta cuando se cierra la ventana de espera de una ráfaga de
@@ -87,6 +96,9 @@ type model struct {
 	path    string
 	openURL func(string) error
 	now     func() time.Time
+	// out es el único escritor de frames. Sin él (pruebas y -snapshot) el modelo
+	// no escribe nada y el llamador pide el frame explícitamente.
+	out io.Writer
 
 	width, height int
 	offsetY       float64
@@ -96,6 +108,20 @@ type model struct {
 	loaded   bool
 	links    []renderclient.Link
 	focus    int
+
+	// graphics es el protocolo con el que se dibujan las cajas de imagen y
+	// graphicsNote explica por qué se eligió.
+	graphics     graphicsMode
+	graphicsNote string
+	// images son las secuencias ya codificadas de esta maquetación. Se vacían en
+	// cuanto cambia la geometría, para que un frame intermedio no repinte píxeles
+	// de una maquetación anterior.
+	images      []imageGraphic
+	graphicsErr string
+	quitting    bool
+	// lastFrame es el último frame escrito, para no repetir un gráfico cuando
+	// nada visible cambió.
+	lastFrame string
 
 	confirm *confirmation
 
@@ -112,12 +138,14 @@ type model struct {
 
 func newModel(engine engine, path string, openURL func(string) error) *model {
 	return &model{
-		engine:   engine,
-		path:     path,
-		openURL:  openURL,
-		now:      time.Now,
-		focus:    -1,
-		renderer: engine.Describe(),
+		engine:       engine,
+		path:         path,
+		openURL:      openURL,
+		now:          time.Now,
+		focus:        -1,
+		graphics:     graphicsPlaceholders,
+		graphicsNote: "placeholders (no sixel support detected)",
+		renderer:     engine.Describe(),
 		// A default size keeps the first frame useful on a terminal that never
 		// reports its own: the first WindowSizeMsg replaces it.
 		width:  envInt("COLUMNS", 100),
@@ -148,7 +176,8 @@ func (m *model) contentRows() int {
 
 // loadCmd carga el fixture y produce su primer frame.
 func (m *model) loadCmd() tea.Cmd {
-	path, viewport := m.path, m.viewport()
+	path, viewport, graphics := m.path, m.viewport(), m.graphics
+	columns, rows := m.width, m.contentRows()
 	engine, now := m.engine, m.now
 	started := now()
 	return func() tea.Msg {
@@ -164,7 +193,8 @@ func (m *model) loadCmd() tea.Cmd {
 			plain, _ := m.plainFallback()
 			return loadedMsg{err: err, elapsed: now().Sub(started), plain: plain, fallback: "plain text"}
 		}
-		return loadedMsg{document: document, layout: layout, elapsed: now().Sub(started)}
+		drawn, graphicsErr := prepareGraphics(ctx, engine, layout, viewport, columns, rows, graphics)
+		return loadedMsg{document: document, layout: layout, graphics: drawn, graphicsErr: graphicsErr, elapsed: now().Sub(started)}
 	}
 }
 
@@ -187,9 +217,11 @@ func (m *model) plainFallback() ([]string, string) {
 // scrollCmd pide al renderizador un desplazamiento autoritativo y después la
 // geometría en ese desplazamiento. El protocolo informa el offset aplicado con
 // scroll y las cajas con get_layout, así que cuesta dos pasadas de maquetación;
-// queda documentado como limitación de esta rebanada.
-func (m *model) scrollCmd() tea.Cmd {
-	documentID, viewport, offset := m.document.ID, m.viewport(), m.offsetY
+// queda documentado como limitación de esta rebanada. Con SIXEL activo se pide
+// además el frame binario del que se recortan las imágenes.
+func (m *model) scrollCmd(target float64) tea.Cmd {
+	documentID, viewport, offset := m.document.ID, m.viewport(), target
+	columns, rows, graphics := m.width, m.contentRows(), m.graphics
 	engine, now := m.engine, m.now
 	started := now()
 	return func() tea.Msg {
@@ -200,13 +232,18 @@ func (m *model) scrollCmd() tea.Cmd {
 			return relayoutMsg{err: err, elapsed: now().Sub(started)}
 		}
 		layout, err := engine.Layout(ctx, documentID, viewport, summary.Scroll.Applied)
-		return relayoutMsg{layout: layout, summary: summary, err: err, elapsed: now().Sub(started)}
+		if err != nil {
+			return relayoutMsg{summary: summary, err: err, elapsed: now().Sub(started)}
+		}
+		drawn, graphicsErr := prepareGraphics(ctx, engine, layout, viewport, columns, rows, graphics)
+		return relayoutMsg{layout: layout, graphics: drawn, graphicsErr: graphicsErr, summary: summary, err: nil, elapsed: now().Sub(started)}
 	}
 }
 
 // resizeCmd remaqueta para el último tamaño del terminal.
 func (m *model) resizeCmd() tea.Cmd {
 	documentID, viewport, offset := m.document.ID, m.viewport(), m.offsetY
+	columns, rows, graphics := m.width, m.contentRows(), m.graphics
 	engine, now := m.engine, m.now
 	started := now()
 	return func() tea.Msg {
@@ -217,7 +254,11 @@ func (m *model) resizeCmd() tea.Cmd {
 			return relayoutMsg{err: err, elapsed: now().Sub(started)}
 		}
 		layout, err := engine.Layout(ctx, documentID, viewport, summary.Scroll.Applied)
-		return relayoutMsg{layout: layout, summary: summary, err: err, elapsed: now().Sub(started)}
+		if err != nil {
+			return relayoutMsg{summary: summary, err: err, elapsed: now().Sub(started)}
+		}
+		drawn, graphicsErr := prepareGraphics(ctx, engine, layout, viewport, columns, rows, graphics)
+		return relayoutMsg{layout: layout, graphics: drawn, graphicsErr: graphicsErr, summary: summary, err: nil, elapsed: now().Sub(started)}
 	}
 }
 
@@ -238,7 +279,20 @@ func (m *model) openCmd(href string) tea.Cmd {
 	}
 }
 
+// Update aplica el mensaje y escribe el frame completo, salvo que el visor esté
+// cerrándose: entonces solo deja la pantalla limpia. Escribir aquí mantiene un
+// único escritor para texto y gráficos.
 func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
+	model, cmd := m.update(msg)
+	if m.quitting {
+		m.clear()
+		return model, cmd
+	}
+	m.paint()
+	return model, cmd
+}
+
+func (m *model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	switch msg := msg.(type) {
 	case tea.WindowSizeMsg:
 		if msg.Width <= 0 || msg.Height <= 0 {
@@ -246,6 +300,9 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			return m, nil
 		}
 		m.width, m.height = msg.Width, msg.Height
+		// Las celdas donde se dibujan los gráficos cambian con el tamaño: los
+		// píxeles anteriores no se pueden reutilizar.
+		m.images = nil
 		if m.loaded || m.fallback != "" {
 			m.resizeSeq++
 			seq := m.resizeSeq
@@ -267,6 +324,8 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.document = renderclient.Document{}
 			m.layout = renderclient.Layout{}
 			m.links = nil
+			m.images = nil
+			m.graphicsErr = ""
 			m.focus = -1
 			m.plain = msg.plain
 			m.plainOffset = 0
@@ -284,7 +343,7 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.fallback = ""
 		m.plain = nil
 		m.document = msg.document
-		m.setLayout(msg.layout)
+		m.setLayout(msg.layout, msg.graphics, msg.graphicsErr)
 		if m.firstFrame == 0 {
 			m.firstFrame = msg.elapsed
 		}
@@ -294,10 +353,13 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case relayoutMsg:
 		m.layoutMS = msg.elapsed
 		if msg.err != nil {
+			// La geometría anterior tampoco vale: sus píxeles describen otra
+			// pasada de maquetación.
+			m.images = nil
 			m.notice = statusForError(msg.err)
 			return m, nil
 		}
-		m.setLayout(msg.layout)
+		m.setLayout(msg.layout, msg.graphics, msg.graphicsErr)
 		m.offsetY = m.layout.Scroll.Applied
 		m.notice = ""
 		return m, nil
@@ -314,8 +376,10 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	return m, nil
 }
 
-func (m *model) setLayout(layout renderclient.Layout) {
+func (m *model) setLayout(layout renderclient.Layout, graphics []imageGraphic, graphicsErr string) {
 	m.layout = layout
+	m.images = graphics
+	m.graphicsErr = graphicsErr
 	m.offsetY = layout.Scroll.Applied
 	m.links = layout.FocusableLinks()
 	if m.focus >= len(m.links) {
@@ -339,6 +403,7 @@ func (m *model) handleKey(key tea.KeyMsg) (tea.Model, tea.Cmd) {
 	}
 	switch key.String() {
 	case "ctrl+c", "q":
+		m.quitting = true
 		return m, tea.Quit
 	case "down", "j":
 		return m, m.scrollBy(scrollRows)
@@ -409,8 +474,9 @@ func (m *model) scrollTo(target float64) tea.Cmd {
 	if target == m.offsetY {
 		return nil
 	}
-	m.offsetY = target
-	return m.scrollCmd()
+	// El desplazamiento se aplica cuando el renderizador lo confirma: así un
+	// frame intermedio no repite un gráfico en la celda anterior.
+	return m.scrollCmd(target)
 }
 
 // focusShift mueve el foco del teclado entre enlaces y desplaza el enfocado al
@@ -476,7 +542,8 @@ func statusForError(err error) string {
 	}
 }
 
-// View dibuja el cuerpo, la línea de estado y la de ayuda o confirmación.
+// View dibuja el cuerpo, la línea de estado y la de ayuda o confirmación. No
+// incluye los gráficos: `frame` los coloca después del texto.
 func (m *model) View() string {
 	if m.width <= 0 || m.height <= 0 {
 		return "Waiting for the terminal size…"
@@ -510,7 +577,13 @@ func (m *model) bodyLines(rows int) []string {
 	if m.focus >= 0 && m.focus < len(m.links) {
 		focusHref = m.links[m.focus].Href
 	}
-	return drawLayout(m.layout, m.width, rows, focusHref)
+	// Una imagen que ya tiene sus píxeles no dibuja su etiqueta: los taparía el
+	// propio gráfico, o quedaría texto a través de su fondo transparente.
+	drawn := make(map[int]bool, len(m.images))
+	for _, graphic := range m.images {
+		drawn[graphic.reportIndex] = true
+	}
+	return drawLayout(m.layout, m.width, rows, focusHref, func(index int) bool { return drawn[index] })
 }
 
 func (m *model) statusLine() string {
@@ -528,6 +601,12 @@ func (m *model) statusLine() string {
 		parts = append(parts, fmt.Sprintf("scroll %.0f/%.0f", m.offsetY, m.maxOffset()))
 		parts = append(parts, fmt.Sprintf("%d links", len(m.links)))
 		parts = append(parts, fmt.Sprintf("%d images", len(m.layout.ReportableImages())))
+		if m.graphics == graphicsSixel {
+			parts = append(parts, fmt.Sprintf("%d sixel", len(m.images)))
+		}
+	}
+	if m.graphicsErr != "" {
+		parts = append(parts, plainText(m.graphicsErr))
 	}
 	parts = append(parts, fmt.Sprintf("frame %s", m.layoutMS.Round(time.Millisecond)))
 	if m.firstFrame > 0 {
@@ -557,3 +636,51 @@ func (m *model) hintLine() string {
 
 func styleDim(text string) string     { return "\x1b[2m" + text + "\x1b[0m" }
 func styleReverse(text string) string { return "\x1b[7m" + text + "\x1b[0m" }
+
+// frame compone un frame completo para el único escritor: borra la pantalla,
+// escribe cada fila en su sitio y después coloca cada gráfico en su celda. El
+// borrado inicial es la garantía de limpieza: no queda ningún píxel de un frame
+// anterior al desplazar, redimensionar o cambiar de mensaje.
+func (m *model) frame() string {
+	var out strings.Builder
+	out.WriteString(clearScreen)
+	out.WriteString(cursorHome)
+	for row, line := range strings.Split(m.View(), "\n") {
+		out.WriteString(cursorTo(row, 0))
+		out.WriteString(line)
+	}
+	for _, graphic := range m.images {
+		out.WriteString(cursorTo(graphic.row, graphic.col))
+		out.WriteString(graphic.seq)
+	}
+	// El cursor queda en la última fila, fuera de cualquier gráfico.
+	out.WriteString(cursorTo(m.height-1, 0))
+	return out.String()
+}
+
+// paint escribe el frame entero. Sin escritor (pruebas y -snapshot) no hace
+// nada: el llamador pide el frame cuando lo necesita.
+func (m *model) paint() {
+	if m.out == nil {
+		return
+	}
+	frame := m.frame()
+	if frame == m.lastFrame {
+		// Nada visible cambió: no se repite el gráfico, que es la parte caras del
+		// frame.
+		return
+	}
+	m.lastFrame = frame
+	_, _ = io.WriteString(m.out, frame)
+}
+
+// clear deja la pantalla sin gráficos ni texto. Se escribe antes de devolver el
+// control a la terminal, además del cierre de la pantalla alternativa que hace
+// Bubble Tea.
+func (m *model) clear() {
+	if m.out == nil {
+		return
+	}
+	m.lastFrame = ""
+	_, _ = io.WriteString(m.out, clearScreen+cursorHome)
+}

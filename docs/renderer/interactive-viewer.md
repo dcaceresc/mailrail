@@ -2,9 +2,10 @@
 
 Estado de la etapa C del plan de la fase 2, tal como está en esta rebanada: el
 cliente Go del protocolo IPC persistente y un visor mínimo en Bubble Tea que
-dibuja la geometría de Blitz con texto nativo y color ANSI. El protocolo que se
-consume es el de `ipc-protocol.md`; el modo híbrido completo de la sección 5.1
-del plan solo está implementado en parte, y este documento dice en qué parte.
+dibuja la geometría de Blitz con texto nativo, color ANSI e imágenes SIXEL. El
+protocolo que se consume es el de `ipc-protocol.md`; el modo híbrido completo de
+la sección 5.1 del plan solo está implementado en parte, y este documento dice
+en qué parte.
 
 ## Qué funciona
 
@@ -57,15 +58,112 @@ binarios se rechaza; stderr del renderizador se guarda en un buffer circular de
   viewport, se desplaza hasta él.
 - `Enter` abre la confirmación explícita; solo `y` entrega el enlace al abridor
   del sistema, y solo si el esquema es `http`, `https` o `mailto`.
-- Las cajas de imagen se informan con su tamaño y, si caben, con el origen o el
-  motivo de bloqueo. No se descargan ni se dibujan.
+- Las imágenes disponibles se dibujan con SIXEL dentro de la caja que informa
+  `get_images`, recortadas al viewport y, si hace falta, a su caja. Una imagen
+  bloqueada, ilegible o sin píxeles conserva su marcador: tamaño declarado y
+  motivo, sin red. El detalle está en [Imágenes SIXEL](#imágenes-sixel).
 - Sin binario del renderizador el visor lo dice, muestra el texto plano del
   fixture y sigue siendo navegable.
 
+## Imágenes SIXEL
+
+### De dónde salen los píxeles
+
+`get_images` informa la caja, el tamaño, el tipo y el motivo de bloqueo de cada
+`<img>`, pero **no** transporta los píxeles. La única fuente binaria del
+protocolo es la respuesta de `render`, que devuelve un PNG del viewport en su
+frame binario. Cuando SIXEL está activo y hay al menos una imagen disponible
+dentro del viewport, el visor:
+
+1. pide `render` para el mismo viewport y desplazamiento que acaba de maquetar;
+2. decodifica ese PNG —el cliente ya comprobó firma, `IHDR`, tamaño, viewport y
+   SHA-256— y calcula el rectángulo de cada caja con `cropForImage`;
+3. codifica solo ese recorte como SIXEL y lo coloca en la celda de origen de la
+   caja.
+
+No se rasteriza el documento: el frame es del viewport y de él solo se codifican
+las zonas de las cajas de imagen. No se pide nada a la red; los bytes locales
+(`cid:`, `data:`, ficheros bajo `-root`) llegan al frame porque el renderizador
+ya los tenía, y una imagen remota bloqueada no tiene píxeles que recortar.
+
+### Detección de soporte
+
+`-graphics` acepta `auto` (por defecto), `sixel` y `none`.
+
+- `none` nunca emite una secuencia de gráficos: cada imagen deja su caja
+  etiquetada.
+- `sixel` es la orden explícita y se obedece aunque el entorno no anuncie nada.
+- `auto` solo activa SIXEL si el entorno declara la capacidad: `TERM` con
+  `sixel` (por ejemplo `xterm-sixel`), `TERM` igual a `foot`, `mlterm`, `yaft` o
+  `mintty` (con o sin sufijo), o `TERM_PROGRAM=WezTerm`. Cualquier otra
+  terminal, incluida `xterm-kitty`, se queda con marcadores. La detección es por
+  capacidad declarada, no una prueba activa de la terminal.
+
+Sin SIXEL el visor no envía ni un byte de gráfico: lo comprueban las pruebas y
+el modo `-snapshot` en este entorno (`TERM=xterm-256color`), cuyo frame no
+contiene ningún `ESC P`.
+
+### Secuencias exactas
+
+Todo lo que se escribe alrededor de la geometría del mensaje lo genera el visor;
+del correo solo sale texto saneado. Las secuencias son:
+
+| Secuencia | Qué hace | Cuándo |
+|---|---|---|
+| `ESC[2J` | borra la pantalla | al principio de **cada** frame y al salir |
+| `ESC[H` | cursor al origen | tras el borrado |
+| `ESC[<fila>;<col>H` | cursor a una celda (base 1) | antes de cada fila de texto y de cada imagen |
+| `ESC P 0;1;0q` | abre el bloque SIXEL: DCS, macro de píxel 1:1, fondo transparente, rejilla 0 | por imagen |
+| `"1;1;<ancho>;<alto>` | atributos de trama en píxeles | por imagen |
+| `#<n>;2;<r>;<g>;<b>` | registro de color RGB (0–100 por canal) | paleta 6×6×6 de la imagen |
+| `#<n>` + datos | selecciona el registro y pinta una banda de 6 filas; `?`–`~` son los píxeles, `!n` repite, `$` vuelve al inicio de la banda, `-` baja 6 filas | datos |
+| `ESC \` | cierra el bloque (ST) | por imagen |
+
+La paleta es fija de 6×6×6 (216 registros) y cada banda de seis filas declara
+solo los dieciséis colores más frecuentes de esa banda; el resto se aproxima al
+más cercano de los dieciséis para que una foto no abra un paso por color. Una
+zona de más de 240 000 píxeles se reduce por muestreo entero; una secuencia de
+más de 1 MiB no se codifica: esa imagen conserva su marcador y la línea de
+estado lo dice.
+
+### Limpieza: un escritor y un borrado por frame
+
+El visor escribe cada frame completo por un único escritor (`os.Stdout`), con el
+dibujo de Bubble Tea desactivado (`View()` del programa devuelve la cadena
+vacía). Un frame es siempre: `ESC[2J` + `ESC[H`, cada fila de texto en su celda y
+después cada bloque SIXEL en la celda de su caja. Como el borrado va antes de
+todo, no puede quedar un píxel de un frame anterior al desplazar,
+redimensionar, recargar el mensaje o cambiar de documento.
+
+Además:
+
+- Al cambiar el tamaño o la maquetación, el modelo **vacía** los gráficos antes
+  de pedir los nuevos: un frame intermedio nunca repinta píxeles de la
+  geometría vieja. Lo mismo con un `relayout` fallido.
+- Una tecla de scroll no adelanta el desplazamiento: se aplica cuando `scroll`
+  lo confirma, así que no se dibuja el gráfico con la celda anterior.
+- Un frame idéntico al último no se reenvía: el gráfico no se repite dos veces
+  por pulsación.
+- Al salir (`q` o `Ctrl+C`) se escribe `ESC[2J` + `ESC[H` y después Bubble Tea
+  desactiva el pegado entre corchetes, muestra el cursor y abandona la pantalla
+  alternativa con `ESC[?1049l`; la pantalla original vuelve sin gráficos.
+- El visor de esta rebanada muestra un único fixture, así que «cambiar de
+  mensaje» en la práctica es `R` (recargar): un `loadedMsg` nuevo entra por el
+  mismo frame con borrado previo y, mientras no llega, no queda ningún gráfico
+  del documento anterior.
+- Con `-snapshot` el frame se imprime tal cual y el informe de gráficos va a
+  stderr, así que se puede verificar sin terminal interactiva.
+
+El coste de tanta limpieza es que cada frame se repinta entero. Es una decisión
+explícita para esta rebanada: limpiar solo la zona de imágenes exigiría conocer
+el mapa de celdas que ocupa cada bloque, que la geometría no informa.
+
 ## Qué queda fuera de esta rebanada
 
-- Kitty Graphics Protocol y Sixel (secciones 5.1, 5.2 y 7.2 del plan).
-- Dibujar imágenes, recortarlas o resolverlas; aquí solo se informan sus cajas.
+- Kitty Graphics Protocol (sección 5.1 y 7.2 del plan).
+- Escalar la imagen a la caja de celdas: se dibuja a sus píxeles CSS y hace
+  falta el tamaño de celda de la terminal para ajustarla, que esta rebanada no
+  consulta.
 - Ratón, selección y copia de texto, e hipervínculos OSC 8.
 - `load_resources`, `get_metrics` y el gestor de recursos.
 - Comparación de modos híbrido y visual (`5.3`) y decisión arquitectónica.
@@ -103,9 +201,28 @@ COLUMNS=100 LINES=30 /tmp/render-viewer -snapshot \
   mailrail-renderer-poc/fixtures/password-reset.html
 ```
 
-En `newsletter.html` la misma orden muestra el peso aplicado: la cabecera sale
-con `ESC[1m` y el párrafo del cuerpo sin atributo, que es lo que distingue una
-cabecera de un párrafo en el terminal.
+El frame empieza por `ESC[2J` + `ESC[H` y coloca cada fila con `ESC[<fila>;1H`.
+Con `-graphics=sixel` (o `auto` en una terminal que lo anuncie) lleva además los
+bloques SIXEL; el informe de qué celdas reciben gráficos y con qué prefijo de
+secuencia va a stderr:
+
+```sh
+COLUMNS=80 LINES=20 /tmp/render-viewer -snapshot -graphics=sixel \
+  -renderer mailrail-renderer-poc/target/release/render-poc \
+  mailrail-renderer-poc/fixtures/cid-image.eml >/tmp/frame.bin
+# stderr:
+# graphics: sixel (forced by -graphics=sixel)
+# image 1 at row 5 column 4 (zero-based 4,3): box 180x54 css px, crop 180x54 px,\
+#   sixel 456 bytes, prefix "\x1bP0;1;0q\"1;1;180;54#30;2;0;100;0#35;2;0;"…
+```
+
+La misma orden con `-graphics=auto` en este entorno imprime
+`graphics: placeholders (no sixel support detected)` y ningún `ESC P` en el
+frame.
+
+En `newsletter.html` la misma orden muestra el peso aplicado dentro de las
+filas del frame: la cabecera sale con `ESC[1m` y el párrafo del cuerpo sin
+atributo, que es lo que distingue una cabecera de un párrafo en el terminal.
 
 ```text
               ^[[1mGet this responsive email template^[[0m
@@ -158,8 +275,12 @@ de la sesión es barato:
 | `release_document` | 1 ms | 1 ms |
 | `shutdown` | 1 ms | 1 ms |
 
-Lo medido es arranque en frío (el proceso no existía). No se ha medido el
-arranque en caliente por separado, ni memoria; quedan para la etapa D.
+Con SIXEL activo cada maquetación visible pide además un `render` (4–5 ms) del
+que solo se codifican las zonas de imagen; el recorte y la codificación se
+midieron en «frame 32–52 ms» para `cid-image.eml` en `foot` 1.28.0, que incluye
+la primera pasada. Lo medido es arranque en frío (el proceso no existía). No se
+ha medido el arranque en caliente por separado, ni memoria; quedan para la etapa
+D.
 
 ## Correspondencia entre píxeles CSS y celdas
 
@@ -180,6 +301,12 @@ limitación, no como solución:
 - Una caja de área cero no se dibuja nunca; una tirada de área cero se rechaza
   en el cliente. Varias cajas que caen en la misma celda no se superponen: la
   primera que escribe se queda con la celda.
+- Una imagen se coloca por la celda de su origen y se dibuja a sus píxeles CSS,
+  sin escalar. Como una celda real mide unos 9 px de ancho y aquí se cuentan
+  5,5 px CSS por columna, la imagen cubre menos columnas que las que su caja
+  reserva: se ve más estrecha que su hueco, nunca más ancha. Ajustarla exige el
+  tamaño de celda de la terminal, que esta rebanada no consulta. En vertical la
+  diferencia es de 1–2 px por fila, así que el alto coincide casi exactamente.
 
 Con esos valores, un terminal de 100 columnas maqueta a 550 px CSS y el diseño
 de 525 px del corpus entra completo; la salida es estable y comparable entre
@@ -249,12 +376,29 @@ Las mismas reglas que ya aplica `internal/render`, adaptadas a píxeles CSS:
   de los nodos de texto, así que las líneas se convierten en párrafos antes de
   pasarlas al motor; un multipart anidado más allá de tres niveles no se
   desenvuelve.
-- **Teclado no verificable en este entorno.** La interfaz arranca en un pty,
-  dibuja el frame real e informa su latencia, pero el `script` de este entorno no
-  entrega las pulsaciones a Bubble Tea: un programa mínimo de once líneas se
-  comporta igual. El manejo de teclas está cubierto por pruebas del modelo
-  (foco, confirmación, rechazo de esquemas, scroll, espera del redimensionado),
-  no por una sesión interactiva grabada.
+- **Imagen más estrecha que su caja.** El bloque SIXEL se dibuja a píxeles CSS,
+  así que ocupa menos columnas que las que la caja reserva con la conversión de
+  5,5 px por columna; el hueco a su derecha queda vacío. Ver «Correspondencia
+  entre píxeles CSS y celdas».
+- **Sin texto alternativo en la geometría.** `get_images` informa `src`, caja,
+  tamaño, tipo y motivo de bloqueo, pero ningún campo `alt`. La etiqueta del
+  marcador solo puede mostrar el tamaño y el motivo; si el correo trae alt, el
+  motor ya lo compone como una tirada de texto y el visor la dibuja como tal. No
+  se inventa un texto alternativo.
+- **Presupuesto de secuencia.** Un recorte de más de 240 000 píxeles se reduce
+  por muestreo entero y una secuencia de más de 1 MiB no se emite: esa imagen
+  conserva su marcador y la línea de estado lo dice.
+- **Un `render` por maquetación visible.** Con SIXEL activo, cada scroll o
+  redimensionado pide el frame binario además de la geometría. Son 4–5 ms por
+  paso en el corpus; sin SIXEL no se pide.
+- **Teclado no verificable en `foot` desde este entorno.** La interfaz arranca en
+  un pty real, dibuja el frame con su bloque SIXEL y responde a `j`, `R` y `q`
+  cuando las teclas se escriben en el maestro del pty (así se verificaron el
+  desplazamiento y la salida), pero `wtype` no entregó pulsaciones a la ventana
+  de `foot` de esta sesión. El manejo de teclas está cubierto por pruebas del
+  modelo (foco, confirmación, rechazo de esquemas, scroll, espera del
+  redimensionado) y por la captura del pty, no por una sesión interactiva
+  grabada con teclado real.
 
 ## Pruebas y evidencia
 
@@ -280,6 +424,32 @@ esquemas, espera del redimensionado, recorte del scroll, latencia del primer
 frame, la negrita de una cabecera frente al cuerpo sin atributo, la cursiva que
 solo aparece cuando se informa y la composición de color con negrita.
 
+De imágenes: detección por entorno (una terminal que no anuncia SIXEL nunca
+recibe una secuencia) y bandera explícita, recorte de la caja al frame y a las
+filas disponibles, secuencias SIXEL exactas (DCS, atributos de trama, registros
+RGB, ST, `!n`, `$`, `-`), alfabeto del payload, presupuesto de secuencia,
+marcador conservado para la imagen bloqueada, ausencia de `render` sin soporte,
+gráficos descartados si el frame falla, celda de cada bloque y prefijo de la
+secuencia en el informe, borrado al principio de cada frame, descarte de los
+gráficos viejos al cambiar la maquetación o el tamaño, frame idéntico no
+reenviado, offset del scroll aplicado solo cuando el renderizador lo confirma y
+borrado antes de salir.
+
+Comprobación manual en una terminal con SIXEL (verificada en `foot` 1.28.0):
+
+```sh
+go build -o /tmp/render-viewer ./cmd/render-viewer
+/tmp/render-viewer -graphics=sixel \
+  -renderer mailrail-renderer-poc/target/release/render-poc \
+  mailrail-renderer-poc/fixtures/cid-image.eml
+```
+
+Debe verse el PNG incrustado (bloques magenta, cian y verde) bajo la frase «This
+route diagram is embedded in the MIME message.», la línea de estado con
+`1 sixel`, y ningún píxel al desplazar, redimensionar o salir con `q`. En
+`base64-images.html` el `data:` válido se dibuja como un cuadrado verde y el
+inválido conserva su marcador `▣` con su tamaño y su motivo, sin red.
+
 La prueba viva del cliente comprueba contra el binario real que la cabecera
 de `password-reset.html` llega con peso `700` y que el párrafo del cuerpo no es
 negrita.
@@ -293,8 +463,8 @@ mise exec rust@latest -- cargo test
 
 ## Siguiente paso de la etapa C
 
-Con el cliente y el texto nativo en pie, la etapa C sigue con lo que el plan
-nombra y esta rebanada deja fuera: imágenes por Kitty (5.1 y 7.2), apertura de
-enlaces con ratón, selección y copia de texto mediante la geometría (validando
-`6`), y la comparación de modos de `5.3` con las mismas mediciones de latencia y
-memoria.
+Con el cliente, el texto nativo y las imágenes SIXEL en pie, la etapa C sigue
+con lo que el plan nombra y esta rebanada deja fuera: Kitty Graphics Protocol
+(5.1 y 7.2), apertura de enlaces con ratón, selección y copia de texto mediante
+la geometría (validando `6`), y la comparación de modos de `5.3` con las mismas
+mediciones de latencia y memoria.

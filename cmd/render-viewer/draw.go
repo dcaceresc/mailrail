@@ -216,7 +216,9 @@ func readableColor(color string) string {
 // La colocación vertical usa el centro de la caja: un bloque de línea de 22,5 px
 // cae en una fila en vez de pintarse en todas las que toca. La horizontal usa el
 // origen de la caja, y el ancho de la tirada acota hasta dónde puede escribir.
-func drawLayout(layout renderclient.Layout, cols, rows int, focusHref string) []string {
+// `drawnImage` dice qué cajas de imagen ya tienen sus píxeles dibujados: esas no
+// escriben su etiqueta.
+func drawLayout(layout renderclient.Layout, cols, rows int, focusHref string, drawnImage func(index int) bool) []string {
 	canvas := newCanvas(cols, rows)
 	for _, run := range layout.TextRuns {
 		row := int(math.Floor((run.Y + run.Height/2) / cellHeightPX))
@@ -229,7 +231,10 @@ func drawLayout(layout renderclient.Layout, cols, rows int, focusHref string) []
 		}
 		canvas.textRun(row, int(math.Round(run.X/cellWidthPX)), int(math.Round(run.Width/cellWidthPX)), run.Text, style)
 	}
-	for _, image := range layout.ReportableImages() {
+	for index, image := range layout.ReportableImages() {
+		if drawnImage != nil && drawnImage(index) {
+			continue
+		}
 		row := int(math.Floor((image.Y + image.Height/2) / cellHeightPX))
 		if row < 0 || row >= rows {
 			continue
