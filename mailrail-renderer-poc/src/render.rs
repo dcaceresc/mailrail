@@ -17,7 +17,7 @@ use std::sync::{Arc, Mutex};
 
 use anyrender_vello_cpu::VelloCpuImageRenderer;
 use blitz_dom::net::Resource as BlitzResource;
-use blitz_dom::{local_name, BaseDocument, DocumentConfig};
+use blitz_dom::{local_name, BaseDocument, DocumentConfig, Point};
 use blitz_html::HtmlDocument;
 use blitz_traits::net::{BoxedHandler, Bytes, NetCallback, NetProvider, Request, Url};
 use blitz_traits::shell::{ColorScheme, Viewport};
@@ -378,12 +378,92 @@ pub struct Scene {
     pub markers: Vec<Marker>,
     /// The blocked-image policy that ran.
     pub blocked_images: BlockedImages,
+    /// Blitz entrega los recursos de forma asíncrona desde su proveedor de red;
+    /// conservar el sink permite que un [`Scene::relayout`] posterior cargue lo
+    /// que pida un viewport nuevo sin volver a parsear el documento.
+    sink: Arc<Mutex<Vec<BlitzResource>>>,
+    /// El fixture original, para reconstruir el estado por imagen tras un
+    /// relayout.
+    fixture: Fixture,
+    /// URL base contra la que se resuelven las referencias relativas.
+    base_url: String,
 }
 
 impl Scene {
     /// The laid-out document.
     pub fn document(&self) -> &HtmlDocument {
         &self.document
+    }
+
+    /// El fixture con el que se construyó este documento.
+    pub fn fixture(&self) -> &Fixture {
+        &self.fixture
+    }
+
+    /// Repite el layout para un viewport o scroll nuevos sin volver a parsear el
+    /// documento. Esto es lo que permite a un renderizador persistente reutilizar
+    /// un documento Blitz entre muchos renders del mismo mensaje.
+    pub fn relayout(&mut self, viewport: Size, offset_y: f64) -> Result<(), String> {
+        let Size { width, height } = viewport;
+        if width == 0 || height == 0 {
+            return Err(format!(
+                "render: viewport must have a visible size, got {width}x{height}"
+            ));
+        }
+        if !offset_y.is_finite() {
+            return Err(format!(
+                "render: offset must be a finite number, got {offset_y}"
+            ));
+        }
+
+        // Un scroll absoluto no debe heredar el offset del viewport anterior:
+        // se limpia antes de cambiar el viewport y se aplica el pedido después
+        // de que el layout produzca la nueva altura del documento.
+        self.document.set_viewport_scroll(Point::ZERO);
+        self.document
+            .set_viewport(Viewport::new(width, height, 1.0, ColorScheme::Light));
+        self.document.resolve(0.0);
+        load_pending(&mut self.document, &self.sink);
+
+        self.document.set_viewport_scroll(Point::ZERO);
+        if offset_y != 0.0 {
+            self.document.scroll_viewport_by(0.0, -offset_y);
+        }
+        let scroll_y = self.document.viewport_scroll().y;
+        let root_layout = self.document.root_element().final_layout.size;
+
+        self.viewport = viewport;
+        self.requested_offset_y = offset_y;
+        self.scroll_y = scroll_y;
+        self.document_size = Size::new(
+            root_layout.width.max(0.0).round() as u32,
+            root_layout.height.max(0.0).round() as u32,
+        );
+        self.images = describe_images(
+            &self.document,
+            &self.fixture,
+            &self.network,
+            &self.base_url,
+        );
+        Ok(())
+    }
+}
+
+/// Carga cada recurso que pidió Blitz y vuelve a maquetar, con un límite para
+/// que un recurso que pide otro recurso no pueda entrar en bucle.
+fn load_pending(document: &mut HtmlDocument, sink: &Arc<Mutex<Vec<BlitzResource>>>) {
+    for _ in 0..4 {
+        let pending = match sink.lock() {
+            Ok(mut sink) => std::mem::take(&mut *sink),
+            Err(poisoned) => std::mem::take(&mut *poisoned.into_inner()),
+        };
+        if pending.is_empty() {
+            break;
+        }
+        for resource in pending {
+            document.load_resource(resource);
+        }
+        document.resolve(0.0);
     }
 }
 
@@ -457,19 +537,7 @@ pub fn build_with_resources(
     // Load what came back, then lay out again so intrinsic sizes, stylesheets
     // and fonts take part in the result. Four passes is more than any fixture
     // needs (a stylesheet can request a font, which is the deepest chain here).
-    for _ in 0..4 {
-        let pending = match sink.lock() {
-            Ok(mut sink) => std::mem::take(&mut *sink),
-            Err(poisoned) => std::mem::take(&mut *poisoned.into_inner()),
-        };
-        if pending.is_empty() {
-            break;
-        }
-        for resource in pending {
-            document.load_resource(resource);
-        }
-        document.resolve(0.0);
-    }
+    load_pending(&mut document, &sink);
 
     // Scroll after layout: Blitz clamps the offset to the document it just laid
     // out, which is what makes the reported offset trustworthy.
@@ -493,6 +561,9 @@ pub fn build_with_resources(
         images,
         markers,
         blocked_images: options.blocked_images,
+        sink,
+        fixture: fixture.clone(),
+        base_url,
         document,
     })
 }
@@ -509,7 +580,7 @@ fn locally_available(src: &str, fixture: &Fixture, map: Option<&ResourceMap>) ->
     if trimmed.to_ascii_lowercase().starts_with("data:") {
         return decode_data_url(trimmed).is_ok();
     }
-    map.is_some_and(|map| map.lookup(trimmed).is_some())
+    map.is_some_and(|map| map.contains_url(trimmed))
 }
 
 /// Per-image bookkeeping: which node asked for which URL and what it got.

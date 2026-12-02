@@ -604,13 +604,52 @@ impl Collector<'_> {
     }
 }
 
-fn rect_intersects(rect: Rect, viewport: Size, scroll_y: f64) -> bool {
-    let x = round(rect.x);
-    let y = round(rect.y - scroll_y);
-    x + rect.width >= 0.0
-        && y + rect.height >= 0.0
-        && x <= f64::from(viewport.width)
-        && y <= f64::from(viewport.height)
+/// Qué toca un punto del viewport. Cada caja ya está en píxeles CSS de viewport:
+/// el origen del documento menos el scroll que aplicó Blitz.
+#[derive(Debug, Clone, Serialize)]
+pub struct HitTest {
+    pub x: f64,
+    pub y: f64,
+    pub in_viewport: bool,
+    /// El primer rectángulo clicable que contiene el punto, en orden de documento.
+    pub link: Option<LinkBox>,
+    /// La primera caja de imagen que contiene el punto.
+    pub image: Option<ImageBox>,
+    /// La primera tirada de texto que contiene el punto.
+    pub text_run: Option<TextRun>,
+}
+
+/// Hit-test sobre un documento maquetado. Los enlaces ganan a imágenes y texto
+/// cuando sus cajas se solapan, porque el enlace es el único objetivo interactivo.
+pub fn hit_test(outline: &Outline, x: f64, y: f64) -> HitTest {
+    let inside = x >= 0.0
+        && y >= 0.0
+        && x <= f64::from(outline.viewport.width)
+        && y <= f64::from(outline.viewport.height);
+    HitTest {
+        x,
+        y,
+        in_viewport: inside,
+        link: outline
+            .links
+            .iter()
+            .find(|box_| contains(box_.x, box_.y, box_.width, box_.height, x, y))
+            .cloned(),
+        image: outline
+            .images
+            .iter()
+            .find(|box_| contains(box_.x, box_.y, box_.width, box_.height, x, y))
+            .cloned(),
+        text_run: outline
+            .text_runs
+            .iter()
+            .find(|run| contains(run.x, run.y, run.width, run.height, x, y))
+            .cloned(),
+    }
+}
+
+fn contains(left: f64, top: f64, width: f64, height: f64, x: f64, y: f64) -> bool {
+    width > 0.0 && height > 0.0 && x >= left && x <= left + width && y >= top && y <= top + height
 }
 
 /// Text of one glyph run segment.
@@ -634,6 +673,15 @@ fn segment_text(source: &str, run: &parley::GlyphRun<'_, blitz_dom::node::TextBr
         text.push_str(source.get(cluster.text_range()).unwrap_or_default());
     }
     text
+}
+
+fn rect_intersects(rect: Rect, viewport: Size, scroll_y: f64) -> bool {
+    let x = round(rect.x);
+    let y = round(rect.y - scroll_y);
+    x + rect.width >= 0.0
+        && y + rect.height >= 0.0
+        && x <= f64::from(viewport.width)
+        && y <= f64::from(viewport.height)
 }
 
 fn round(value: f64) -> f64 {

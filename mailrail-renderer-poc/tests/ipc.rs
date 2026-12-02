@@ -1,0 +1,654 @@
+//! Pruebas de protocolo de extremo a extremo: proceso hijo, frames y Blitz reales.
+//!
+//! Cada prueba usa el binario compilado, así se ejercitan el aislamiento de
+//! stdout, la negociación de versión, los límites y el ciclo de vida persistente
+//! exactamente como los ve un llamador.
+
+use std::io::{BufReader, Read, Write};
+use std::process::{Child, ChildStdin, ChildStdout, Command, Stdio};
+use std::sync::{Arc, Mutex};
+use std::thread::JoinHandle;
+use std::time::{Duration, Instant};
+
+use mailrail_renderer_poc::protocol::{
+    Frame, FrameKind, DEFAULT_MAX_FRAME_BYTES, MAGIC, VERSION,
+};
+use mailrail_renderer_poc::render::Size;
+use mailrail_renderer_poc::{ClientError, RendererClient};
+use serde_json::{json, Value};
+
+fn binary() -> &'static str {
+    env!("CARGO_BIN_EXE_render-poc")
+}
+
+fn crate_root() -> std::path::PathBuf {
+    std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+}
+
+struct RawSession {
+    child: Child,
+    stdin: ChildStdin,
+    stdout: BufReader<ChildStdout>,
+    stderr: Arc<Mutex<String>>,
+    stderr_thread: Option<JoinHandle<()>>,
+    sequence: u64,
+    max_frame_bytes: usize,
+}
+
+struct RawResponse {
+    value: Value,
+    frames: Vec<Frame>,
+}
+
+impl RawSession {
+    fn start(extra: &[&str], max_frame_bytes: usize) -> Self {
+        let mut command = Command::new(binary());
+        command.args([
+            "ipc",
+            "--stdio",
+            "--root",
+            crate_root().to_str().expect("crate root is UTF-8"),
+            "--idle-timeout-ms",
+            "10000",
+            "--max-frame-bytes",
+            &max_frame_bytes.to_string(),
+        ]);
+        command.args(extra);
+        command
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped());
+        let mut child = command.spawn().expect("the renderer starts");
+        let stdin = child.stdin.take().expect("stdin pipe");
+        let stdout = child.stdout.take().expect("stdout pipe");
+        let mut stderr_pipe = child.stderr.take().expect("stderr pipe");
+        let stderr = Arc::new(Mutex::new(String::new()));
+        let sink = Arc::clone(&stderr);
+        let stderr_thread = std::thread::spawn(move || {
+            let mut buffer = [0_u8; 4096];
+            loop {
+                match stderr_pipe.read(&mut buffer) {
+                    Ok(0) | Err(_) => return,
+                    Ok(read) => {
+                        if let Ok(mut text) = sink.lock() {
+                            text.push_str(&String::from_utf8_lossy(&buffer[..read]));
+                        }
+                    }
+                }
+            }
+        });
+        Self {
+            child,
+            stdin,
+            stdout: BufReader::new(stdout),
+            stderr,
+            stderr_thread: Some(stderr_thread),
+            sequence: 0,
+            max_frame_bytes,
+        }
+    }
+
+    fn send_request(&mut self, id: u64, op: &str, params: Value) {
+        let body = serde_json::to_vec(&json!({"op": op, "params": params})).expect("JSON");
+        self.sequence += 1;
+        let frame = Frame::json(FrameKind::RequestJson, self.sequence, id, body);
+        frame
+            .write(&mut self.stdin, self.max_frame_bytes)
+            .expect("request frame writes");
+    }
+
+    fn read_until(&mut self, id: u64) -> RawResponse {
+        let mut frames = Vec::new();
+        loop {
+            let frame = Frame::read(&mut self.stdout, self.max_frame_bytes)
+                .expect("frame parses")
+                .expect("the server is still connected");
+            assert_eq!(frame.version, VERSION, "server version");
+            assert_eq!(frame.request_id, id, "frame belongs to the request");
+            let is_json = frame.kind == FrameKind::ResponseJson;
+            if is_json {
+                let value: Value = serde_json::from_slice(&frame.payload)
+                    .expect("a JSON response is valid JSON");
+                assert_eq!(
+                    value.get("id").and_then(Value::as_u64),
+                    Some(id),
+                    "response carries its request id"
+                );
+                frames.push(frame);
+                return RawResponse { value, frames };
+            }
+            assert_eq!(frame.kind, FrameKind::ResponseBinary);
+            frames.push(frame);
+        }
+    }
+
+    fn call(&mut self, id: u64, op: &str, params: Value) -> RawResponse {
+        self.send_request(id, op, params);
+        self.read_until(id)
+    }
+
+    fn stderr_text(&mut self) -> String {
+        if let Some(thread) = self.stderr_thread.take() {
+            let _ = thread.join();
+        }
+        self.stderr.lock().map(|text| text.clone()).unwrap_or_default()
+    }
+
+    fn wait_exit(&mut self, timeout: Duration) -> Option<Duration> {
+        let started = Instant::now();
+        while started.elapsed() < timeout {
+            match self.child.try_wait() {
+                Ok(Some(_)) => return Some(started.elapsed()),
+                Ok(None) => std::thread::sleep(Duration::from_millis(5)),
+                Err(_) => return None,
+            }
+        }
+        None
+    }
+}
+
+impl Drop for RawSession {
+    fn drop(&mut self) {
+        let _ = self.child.kill();
+        let _ = self.child.wait();
+        if let Some(thread) = self.stderr_thread.take() {
+            let _ = thread.join();
+        }
+    }
+}
+
+#[test]
+fn parser_diagnostics_never_enter_the_protocol_channel() {
+    let mut session = RawSession::start(&[], DEFAULT_MAX_FRAME_BYTES);
+    let init = session.call(
+        1,
+        "initialize",
+        json!({"protocol_version": VERSION, "client": "test"}),
+    );
+    assert!(init.value["ok"].as_bool().unwrap());
+
+    let loaded = session.call(
+        2,
+        "load_document",
+        json!({
+            "path": "fixtures/parser-diagnostics.html",
+            "viewport": {"width": 320, "height": 240},
+        }),
+    );
+    assert!(loaded.value["ok"].as_bool().unwrap());
+    let document_id = loaded.value["result"]["document_id"].as_u64().unwrap();
+
+    let rendered = session.call(
+        3,
+        "render",
+        json!({
+            "document_id": document_id,
+            "viewport": {"width": 320, "height": 240},
+        }),
+    );
+    assert!(rendered.value["ok"].as_bool().unwrap());
+
+    let binary_frame = rendered
+        .frames
+        .iter()
+        .find(|frame| frame.kind == FrameKind::ResponseBinary)
+        .expect("render sends a binary frame");
+    assert!(
+        binary_frame.payload.starts_with(b"\x89PNG\r\n\x1a\n"),
+        "the binary frame is a PNG, not Base64 text"
+    );
+    assert_eq!(
+        rendered.value["result"]["image"]["bytes"].as_u64(),
+        Some(binary_frame.payload.len() as u64)
+    );
+
+    let shutdown = session.call(4, "shutdown", json!({}));
+    assert!(shutdown.value["ok"].as_bool().unwrap());
+    assert!(session.wait_exit(Duration::from_secs(5)).is_some());
+
+    let stderr = session.stderr_text();
+    assert!(
+        stderr.contains("ERROR:"),
+        "blitz-html diagnostics must reach stderr, saw: {stderr}"
+    );
+
+    // Cada frame JSON se parseó, el binario del render es un PNG y ningún texto
+    // de diagnóstico aparece en un frame de control. Esta es la propiedad que
+    // "la última línea de stdout" no podía ofrecer.
+    for response in [init, loaded, rendered, shutdown] {
+        for frame in response.frames {
+            if frame.kind == FrameKind::ResponseJson {
+                let text = String::from_utf8(frame.payload).expect("JSON is UTF-8");
+                assert!(
+                    !text.contains("ERROR:"),
+                    "a parser diagnostic reached a JSON frame: {text}"
+                );
+            }
+        }
+    }
+}
+
+#[test]
+fn a_full_session_answers_every_documented_operation() {
+    let mut session = RawSession::start(&[], DEFAULT_MAX_FRAME_BYTES);
+    let mut raw_frames = 0_usize;
+    let mut json_frames = 0_usize;
+
+    let init = session.call(
+        1,
+        "initialize",
+        json!({"protocol_version": VERSION, "client": "test"}),
+    );
+    assert_eq!(
+        init.value["result"]["protocol_version"].as_u64(),
+        Some(u64::from(VERSION))
+    );
+    assert_eq!(
+        init.value["result"]["operations"].as_array().unwrap().len(),
+        13
+    );
+    raw_frames += init.frames.len();
+    json_frames += 1;
+
+    let loaded = session.call(
+        2,
+        "load_document",
+        json!({
+            "path": "fixtures/newsletter.html",
+            "viewport": {"width": 525, "height": 958},
+        }),
+    );
+    let document_id = loaded.value["result"]["document_id"].as_u64().unwrap();
+    assert_eq!(
+        loaded.value["result"]["summary"]["images"]["total"].as_u64(),
+        Some(9)
+    );
+    raw_frames += loaded.frames.len();
+    json_frames += 1;
+
+    let rendered = session.call(
+        3,
+        "render",
+        json!({"document_id": document_id, "viewport": {"width": 525, "height": 958}}),
+    );
+    assert!(rendered.value["result"]["image"]["sha256"].is_string());
+    raw_frames += rendered.frames.len();
+    json_frames += 1;
+
+    let layout = session.call(
+        4,
+        "get_layout",
+        json!({"document_id": document_id, "viewport": {"width": 525, "height": 958}}),
+    );
+    assert_eq!(
+        layout.value["result"]["outline"]["engine"].as_str(),
+        Some("blitz")
+    );
+    assert!(layout.value["result"]["outline"]["text_runs"]
+        .as_array()
+        .unwrap()
+        .len()
+        > 10);
+    raw_frames += layout.frames.len();
+    json_frames += 1;
+
+    let images = session.call(
+        5,
+        "get_images",
+        json!({"document_id": document_id}),
+    );
+    assert_eq!(
+        images.value["result"]["images"].as_array().unwrap().len(),
+        9
+    );
+    raw_frames += images.frames.len();
+    json_frames += 1;
+
+    let links = session.call(
+        6,
+        "get_links",
+        json!({"document_id": document_id}),
+    );
+    assert!(!links.value["result"]["links"].as_array().unwrap().is_empty());
+    raw_frames += links.frames.len();
+    json_frames += 1;
+
+    let resized = session.call(
+        7,
+        "resize",
+        json!({"document_id": document_id, "viewport": {"width": 320, "height": 400}}),
+    );
+    assert_eq!(
+        resized.value["result"]["summary"]["viewport"]["width"].as_u64(),
+        Some(320)
+    );
+    raw_frames += resized.frames.len();
+    json_frames += 1;
+
+    let scrolled = session.call(
+        8,
+        "scroll",
+        json!({"document_id": document_id, "offset_y": 200.0}),
+    );
+    assert_eq!(
+        scrolled.value["result"]["summary"]["scroll"]["applied"].as_f64(),
+        Some(200.0)
+    );
+    raw_frames += scrolled.frames.len();
+    json_frames += 1;
+
+    let after_scroll = session.call(
+        9,
+        "get_layout",
+        json!({"document_id": document_id}),
+    );
+    let clickable = after_scroll.value["result"]["outline"]["links"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|link| {
+            link["width"].as_f64().unwrap_or(0.0) > 0.0
+                && link["height"].as_f64().unwrap_or(0.0) > 0.0
+                && link["in_viewport"].as_bool().unwrap_or(false)
+        })
+        .expect("a clickable link is visible");
+    let x = clickable["x"].as_f64().unwrap() + clickable["width"].as_f64().unwrap() / 2.0;
+    let y = clickable["y"].as_f64().unwrap() + clickable["height"].as_f64().unwrap() / 2.0;
+    raw_frames += after_scroll.frames.len();
+    json_frames += 1;
+
+    let hit = session.call(
+        10,
+        "hit_test",
+        json!({"document_id": document_id, "x": x, "y": y}),
+    );
+    assert!(hit.value["result"]["hit"]["link"]["href"].is_string());
+    raw_frames += hit.frames.len();
+    json_frames += 1;
+
+    let released = session.call(
+        11,
+        "release_document",
+        json!({"document_id": document_id}),
+    );
+    assert!(released.value["result"]["released"].as_bool().unwrap());
+    raw_frames += released.frames.len();
+    json_frames += 1;
+
+    let metrics = session.call(12, "get_metrics", json!({}));
+    assert!(metrics.value["result"]["rss_bytes"].as_u64().unwrap() > 0);
+    assert_eq!(
+        metrics.value["result"]["documents_loaded"].as_u64(),
+        Some(0)
+    );
+    raw_frames += metrics.frames.len();
+    json_frames += 1;
+
+    let shutdown = session.call(13, "shutdown", json!({}));
+    assert!(shutdown.value["ok"].as_bool().unwrap());
+    raw_frames += shutdown.frames.len();
+    json_frames += 1;
+    assert!(session.wait_exit(Duration::from_secs(5)).is_some());
+
+    let stderr = session.stderr_text();
+    assert!(
+        stderr.contains("ERROR:"),
+        "newsletter has a parse diagnostic; it must be on stderr"
+    );
+    // 13 solicitudes, una de las cuales lleva un frame binario extra.
+    assert_eq!(json_frames, 13);
+    assert_eq!(raw_frames, 14);
+}
+
+#[test]
+fn unknown_operations_and_versions_get_structured_errors() {
+    let mut session = RawSession::start(&[], DEFAULT_MAX_FRAME_BYTES);
+    let wrong = session.call(1, "initialize", json!({"protocol_version": 999}));
+    assert_eq!(wrong.value["ok"].as_bool(), Some(false));
+    assert_eq!(
+        wrong.value["error"]["code"].as_str(),
+        Some("unsupported_version")
+    );
+
+    let init = session.call(2, "initialize", json!({"protocol_version": VERSION}));
+    assert!(init.value["ok"].as_bool().unwrap());
+
+    let unknown = session.call(3, "make_coffee", json!({}));
+    assert_eq!(unknown.value["error"]["code"].as_str(), Some("unknown_operation"));
+
+    let missing = session.call(4, "render", json!({}));
+    assert_eq!(missing.value["error"]["code"].as_str(), Some("no_document"));
+
+    let _ = session.call(5, "shutdown", json!({}));
+}
+
+#[test]
+fn a_frame_above_the_configured_limit_is_rejected() {
+    let max = 128;
+    let mut session = RawSession::start(&[], max);
+    let id = 7_u64;
+    let declared = 4096_u32;
+    let frame_length = 28 + declared;
+    let mut header = [0_u8; 32];
+    header[0..4].copy_from_slice(&frame_length.to_be_bytes());
+    header[4..8].copy_from_slice(&MAGIC);
+    header[8] = VERSION;
+    header[9] = FrameKind::RequestJson as u8;
+    header[20..28].copy_from_slice(&id.to_be_bytes());
+    header[28..32].copy_from_slice(&declared.to_be_bytes());
+    session.stdin.write_all(&header).expect("header writes");
+    session.stdin.flush().expect("header flushes");
+
+    let response = session.read_until(id);
+    assert_eq!(response.value["error"]["code"].as_str(), Some("frame_too_large"));
+    let response_frame = &response.frames[0];
+    assert_eq!(response_frame.request_id, id);
+    assert!(session.wait_exit(Duration::from_secs(5)).is_some());
+}
+
+#[test]
+fn the_client_times_out_and_restarts_a_dead_process() {
+    let mut client = RendererClient::new(binary()).with_root(crate_root());
+    let started = Instant::now();
+    let error = client
+        .call("get_metrics", json!({}), Duration::from_millis(0))
+        .unwrap_err();
+    assert_eq!(error, ClientError::Timeout);
+    println!("zero timeout returned after {:?}", started.elapsed());
+    assert!(
+        started.elapsed() < Duration::from_secs(2),
+        "a zero timeout returns immediately"
+    );
+
+    let metrics = client
+        .call("get_metrics", json!({}), Duration::from_secs(10))
+        .expect("the process still answers");
+    assert!(metrics.value["rss_bytes"].as_u64().unwrap() > 0);
+    let first_pid = client.child_id().expect("a child is running");
+
+    client.terminate();
+    assert!(client.child_id().is_none());
+    let restarted = client
+        .call("get_metrics", json!({}), Duration::from_secs(10))
+        .expect("the next call restarts the renderer");
+    let second_pid = client.child_id().expect("a new child is running");
+    assert_ne!(first_pid, second_pid);
+    assert!(restarted.value["rss_bytes"].as_u64().unwrap() > 0);
+    assert!(client.is_available());
+}
+
+#[test]
+fn the_client_streams_resource_bytes_as_binary_frames() {
+    let mut client = RendererClient::new(binary()).with_root(crate_root());
+    let png = std::fs::read(
+        crate_root().join("fixtures/resources/newsletter/img/list-item.png"),
+    )
+    .expect("the fixture image reads");
+    let loaded = client
+        .load_resources(&[(
+            "/img/list-item.png".to_string(),
+            "image/png".to_string(),
+            png.clone(),
+        )])
+        .expect("binary resources load");
+    assert_eq!(loaded["loaded"].as_u64(), Some(1));
+
+    let value = client
+        .call(
+            "load_document",
+            json!({
+                "html": "<!doctype html><html><body><img src=\"http://127.0.0.1:8787/img/list-item.png\" width=\"50\" height=\"50\"></body></html>",
+                "viewport": {"width": 200, "height": 200},
+            }),
+            Duration::from_secs(15),
+        )
+        .expect("the document loads");
+    let document_id = value.value["document_id"].as_u64().unwrap();
+    let images = client
+        .call(
+            "get_images",
+            json!({"document_id": document_id}),
+            Duration::from_secs(15),
+        )
+        .expect("images read back");
+    let image = &images.value["images"][0];
+    assert_eq!(
+        image["available"].as_bool(),
+        Some(true),
+        "images response: {}",
+        images.value
+    );
+    assert_eq!(image["bytes"].as_u64(), Some(png.len() as u64));
+}
+
+#[test]
+fn idle_timeout_exits_without_a_shutdown_request() {
+    // El último --idle-timeout-ms gana; 250 ms reemplaza el valor por defecto
+    // que también pasa el helper.
+    let mut session = RawSession::start(&["--idle-timeout-ms", "250"], DEFAULT_MAX_FRAME_BYTES);
+    let init = session.call(1, "initialize", json!({"protocol_version": VERSION}));
+    assert!(init.value["ok"].as_bool().unwrap());
+    let started = Instant::now();
+    let observed = session.wait_exit(Duration::from_secs(5));
+    let elapsed = observed.expect("the server exits on idle");
+    assert_eq!(session.child.try_wait().unwrap().is_some(), true);
+    println!("idle exit after {elapsed:?} (started at {:?})", started);
+    assert!(
+        elapsed >= Duration::from_millis(200) && elapsed < Duration::from_secs(4),
+        "idle exit took {elapsed:?} (started at {:?})",
+        started
+    );
+}
+
+#[test]
+fn a_superseded_render_is_cancelled_while_the_worker_is_busy() {
+    let mut session = RawSession::start(&[], DEFAULT_MAX_FRAME_BYTES);
+    let init = session.call(1, "initialize", json!({"protocol_version": VERSION}));
+    assert!(init.value["ok"].as_bool().unwrap());
+    let loaded = session.call(
+        2,
+        "load_document",
+        json!({
+            "path": "fixtures/newsletter.html",
+            "viewport": {"width": 525, "height": 958},
+        }),
+    );
+    let document_id = loaded.value["result"]["document_id"].as_u64().unwrap();
+
+    // El primer render mantiene ocupado al único worker el tiempo suficiente
+    // para que el lector encole dos solicitudes nuevas con el mismo cancel_key.
+    // La clave hace determinista la supersesión; no hay más suposición de tiempo
+    // que "un pintado de 1800x1800 tarda más que escribir dos frames".
+    session.send_request(
+        3,
+        "render",
+        json!({
+            "document_id": document_id,
+            "viewport": {"width": 1800, "height": 1800},
+        }),
+    );
+    session.send_request(
+        4,
+        "render",
+        json!({
+            "document_id": document_id,
+            "viewport": {"width": 320, "height": 240},
+            "cancel_key": "viewer",
+        }),
+    );
+    session.send_request(
+        5,
+        "render",
+        json!({
+            "document_id": document_id,
+            "viewport": {"width": 400, "height": 300},
+            "cancel_key": "viewer",
+        }),
+    );
+
+    let blocker = session.read_until(3);
+    assert!(blocker.value["ok"].as_bool().unwrap());
+    let cancelled_at = Instant::now();
+    let cancelled = session.read_until(4);
+    let cancellation_latency = cancelled_at.elapsed();
+    assert_eq!(cancelled.value["error"]["code"].as_str(), Some("cancelled"));
+    let winner = session.read_until(5);
+    assert!(winner.value["ok"].as_bool().unwrap());
+    assert_eq!(
+        winner.value["result"]["summary"]["viewport"]["width"].as_u64(),
+        Some(400)
+    );
+    println!("cancelled request answered after {cancellation_latency:?}");
+    assert!(
+        cancellation_latency < Duration::from_secs(2),
+        "the cancelled request was answered after {cancellation_latency:?}"
+    );
+    let _ = session.call(6, "shutdown", json!({}));
+}
+
+#[test]
+fn release_frees_the_document_and_a_reload_still_renders() {
+    let mut client = RendererClient::new(binary()).with_root(crate_root());
+    let viewport = Size::new(320, 400);
+    let first = client
+        .load_document(&crate_root().join("fixtures/newsletter.html"), viewport, 0.0)
+        .expect("first load");
+    let second = client
+        .load_document(
+            &crate_root().join("fixtures/complex-tables.html"),
+            viewport,
+            0.0,
+        )
+        .expect("second load");
+    assert_ne!(first, second);
+
+    client
+        .call(
+            "release_document",
+            json!({"document_id": first}),
+            Duration::from_secs(10),
+        )
+        .expect("release");
+    let metrics = client
+        .call("get_metrics", json!({}), Duration::from_secs(10))
+        .expect("metrics");
+    assert_eq!(metrics.value["documents_loaded"].as_u64(), Some(1));
+
+    let rendered = client.render(second, viewport, 0.0).expect("render");
+    assert!(rendered.png.starts_with(b"\x89PNG"));
+
+    let error = client
+        .call(
+            "get_images",
+            json!({"document_id": first}),
+            Duration::from_secs(10),
+        )
+        .unwrap_err();
+    assert!(matches!(error, ClientError::Api { code, .. } if code == "document_not_found"));
+
+    let reloaded = client
+        .load_document(&crate_root().join("fixtures/newsletter.html"), viewport, 0.0)
+        .expect("reload after release");
+    let again = client.render(reloaded, viewport, 0.0).expect("render again");
+    assert!(again.png.starts_with(b"\x89PNG"));
+}

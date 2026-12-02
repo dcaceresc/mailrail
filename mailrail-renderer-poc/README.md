@@ -45,6 +45,8 @@ render-poc compare  [--resources <dir>|--map <file>] [--results <dir>] [--port <
                     [--chromium <path>] <fixture> <config> [width] [height]
 render-poc variants [--out <dir>] [--resources <dir>] [<source>]
 render-poc serve    [--resources <dir>|--map <file>] [--document <file>] [--port <n>]
+render-poc ipc      --stdio [--root <dir>] [--resources <dir>|--map <file>]
+                    [--idle-timeout-ms <n>] [--max-frame-bytes <n>]
 render-poc probe    [--chromium <path>]
 ```
 
@@ -72,6 +74,12 @@ render-poc probe    [--chromium <path>]
 - `serve` binds `127.0.0.1` and prints one JSON line with its origin, then answers
   until the process is stopped. It is the server `compare` uses, exposed so a
   caller can drive Chromium by hand.
+- `ipc --stdio` is the persistent renderer, not the HTTP server: a versioned,
+  length-prefixed binary protocol over stdin/stdout, with a private descriptor
+  for frames so `blitz-html` diagnostics and panics go to stderr. It keeps one
+  process and one parsed document across renders, answers the thirteen operations
+  in [`docs/renderer/ipc-protocol.md`](../docs/renderer/ipc-protocol.md), and
+  exits on `shutdown`, EOF or `--idle-timeout-ms`.
 - `probe` measures the JavaScript policy on both engines with the control fixture
   and prints the pixels it observed.
 - `<fixture>` is a `.html` file or an `.eml` message. Blitz resolves an `.eml`'s
@@ -121,6 +129,7 @@ HTML5 parse diagnostics to stdout with `println!` (see [Blitz finding](#blitz-fi
 | `fixtures/plain-text.eml` | **synthetic** | a message with no `text/html` part: `text/plain` becomes escaped preformatted text |
 | `fixtures/base64-images.html` | **synthetic** | inline `data:` images, one valid and one reported `image-undecodable` |
 | `fixtures/invalid-html.html` | **synthetic** | malformed HTML 5, recovered without running its `<script>` |
+| `fixtures/parser-diagnostics.html` | **synthetic** | four HTML5 parse errors that `blitz-html` prints with `println!`, used to prove the IPC channel cannot be corrupted |
 | `fixtures/responsive-css.html` | **synthetic** | two media queries, percentage widths, a fluid image, stacking columns |
 | `fixtures/long-message.html` | **synthetic**, generated | forty sections, far taller than a viewport |
 | `fixtures/multi-line-links.html` | **synthetic** | links that wrap, links split by inline elements, a link around a block image |
@@ -449,8 +458,11 @@ zero elsewhere). The comparison composites both over white and records the count
 - **Blitz writes to stdout.** `blitz-html`'s parse sink ends with
   `println!("ERROR: {error}")`, so a document with HTML5 parse errors writes
   `ERROR: Unexpected token` to stdout before anything else.
-  `fixtures/newsletter.html` triggers exactly one; the others trigger none. The
-  contract is therefore "the JSON object is the last line".
+  `fixtures/newsletter.html` triggers exactly one; `fixtures/parser-diagnostics.html`
+  triggers four. The CLI contract is therefore "the JSON object is the last
+  line". The `ipc` command solves it at the source: fd 1 is duplicated before
+  Blitz starts, stderr is moved onto fd 1, and frames use only the saved
+  descriptor. See `docs/renderer/ipc-protocol.md`.
 - **No concurrent painting.** `blitz-paint` keeps its layer accounting in
   process-global `AtomicUsize` statics. Two paints in parallel threads corrupt
   the counters: the test suite reproduced `attempt to add with overflow` in
@@ -463,9 +475,9 @@ zero elsewhere). The comparison composites both over white and records the count
 
 ## Tests
 
-`mise exec rust@latest -- cargo test` runs 118 tests:
+`mise exec rust@latest -- cargo test` runs 135 tests:
 
-- 50 unit tests: MIME decoding (quoted-printable, base64, boundaries, header
+- 58 unit tests: MIME decoding (quoted-printable, base64, boundaries, header
   folding, errors), the target comparison helper, Servo helpers (CID counting,
   binary validation, process tree), the resource map (directory and mapping file,
   path lookup, `data:` decoding, the origin token), the local HTTP server (routes,
@@ -473,7 +485,9 @@ zero elsewhere). The comparison composites both over white and records the count
   hidden images, escaped values), the metrics (pixel difference, SSIM, ink
   profiles and shifts, regions, the white composite), SHA-256 against the standard
   vectors, Chromium command-line construction and preferences, and the variant
-  generator (four documents, eight stand-ins, determinism).
+  generator (four documents, eight stand-ins, determinism), the frame codec
+  (round trip, clean EOF, size limit, bad magic), the cancellation key and the
+  operation list.
 - 14 CLI tests: JSON on the last stdout line, offset argument, PNG output, bench
   JSON, usage errors, missing fixture, help text, `--engine` parsing, unknown
   engine, Servo-only restrictions, and `MAILRAIL_SERVOSHELL` end-to-end with a
@@ -504,6 +518,14 @@ zero elsewhere). The comparison composites both over white and records the count
 - 5 comparison tests: the whole evidence set for both engines with the manifest
   fields, the same document and bytes on both sides, determinism of the renderer,
   a missing browser is an error, an unknown config is rejected.
+- 9 IPC tests (`tests/ipc.rs`): all thirteen operations in one persistent
+  process, parser diagnostics on stderr with a parseable frame stream, binary
+  resource frames, unknown operation, wrong version, frame above the limit,
+  client timeout, restart after a killed child, idle timeout, cancellation of a
+  superseded render, and release/reload.
+- 1 stability test (`tests/stability.rs`): 1.000 renders in one process,
+  alternating documents and viewports, with RSS before and after written to
+  `results/ipc/stability.json`.
 
 Tests that need the real `servoshell` skip with an explanation when neither
 `MAILRAIL_SERVOSHELL` nor the cache is present, and the comparison tests skip the

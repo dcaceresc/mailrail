@@ -14,6 +14,7 @@ claims to be a real message from a real sender.
 | `plain-text.eml` | **synthetic**, written for this crate | A message with no `text/html` part. The `text/plain` body becomes a preformatted monospaced document: escaped, no markup interpreted, no line break invented. |
 | `base64-images.html` | **synthetic**, written for this crate | Inline `data:` images: one valid PNG payload that renders, and one payload that is not base64 and is reported as `image-undecodable`. |
 | `invalid-html.html` | **synthetic**, written for this crate | Malformed HTML 5: unclosed elements, a stray end tag, unquoted attributes, a `<table>` without rows, a `<p>` inside a `<p>`, an unknown element, and a `<script>` that must never run. |
+| `parser-diagnostics.html` | **synthetic**, written for this crate | Four HTML5 parse errors that `blitz-html` reports through `println!`. The IPC tests load it to prove those lines reach stderr and never a protocol frame. |
 | `responsive-css.html` | **synthetic**, written for this crate | Responsive CSS: `max-width`, percentage widths, a fluid image, two media queries (480 px and 700 px) and a two-column block that stacks below 480 px. |
 | `long-message.html` | **synthetic**, generated from one template | Forty repeated sections, generated rather than hand-written forty times, so the document is far taller than a 958 px viewport. |
 | `multi-line-links.html` | **synthetic**, written for this crate | Links that wrap over several lines, a link split by `<b>`/`<i>`, a link wrapping a block image, and two links in one paragraph. |

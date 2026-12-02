@@ -1,0 +1,41 @@
+{
+  "command": "mise exec rust@latest -- cargo test --test stability",
+  "documents": [
+    "fixtures/base64-images.html",
+    "fixtures/password-reset.html"
+  ],
+  "documents_released": 0,
+  "first_100_median_ms": 98.5600575,
+  "hangs": 0,
+  "label": "one measured run; not proof of stability on its own",
+  "last_100_median_ms": 98.556343,
+  "panics": 0,
+  "parser_diagnostics_on_stderr": 0,
+  "pid": 173341,
+  "png_bytes_rendered": 55236750,
+  "render_after_release_bytes": 50632,
+  "renders": 1000,
+  "rss_after_release_bytes": 42762240,
+  "rss_end_bytes": 45551616,
+  "rss_growth_bytes": 1527808,
+  "rss_start_bytes": 44023808,
+  "timeouts": 0,
+  "viewports": [
+    {
+      "height": 240,
+      "width": 320
+    },
+    {
+      "height": 300,
+      "width": 400
+    },
+    {
+      "height": 400,
+      "width": 525
+    },
+    {
+      "height": 320,
+      "width": 360
+    }
+  ]
+}

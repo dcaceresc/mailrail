@@ -16,33 +16,45 @@
 //!   prebuilt `servoshell`, with time and process-tree memory measured and the
 //!   geometry it cannot expose stated instead of invented.
 //!
-//! Two backend behaviours are worth knowing up front. Blitz writes to stdout:
-//! `blitz-html` prints HTML5 parse diagnostics with `println!` in its parse
-//! sink, so a document with parse errors writes `ERROR: ...` lines to stdout
-//! before any caller output. The crate cannot intercept that, so `render-poc`
-//! prints its JSON as the last line and the README says so. And Servo is a
-//! browser engine: it runs scripts and fetches remote resources, which Blitz
-//! never does, so `outline --engine servo` reports geometry as unavailable and
-//! the README states the difference per engine.
+//! Hay dos comportamientos de backend que conviene conocer de antemano. Blitz
+//! escribe en stdout: el sink de parseo de `blitz-html` imprime diagnósticos
+//! HTML5 con `println!`, así que un documento con errores de parseo escribe
+//! líneas `ERROR: ...` en stdout antes de cualquier salida del llamador. La CLI
+//! no puede interceptarlo sin cambiar su propio stdout, así que `render-poc`
+//! imprime su JSON como última línea y el README lo explica. El [`ipc_server`]
+//! persistente sí lo intercepta: [`stdio_channel`] duplica fd 1 antes de
+//! arrancar Blitz, mueve stderr a fd 1 y los frames usan solo el descriptor
+//! guardado, así que los diagnósticos y los pánicos nunca entran en el
+//! protocolo. Y Servo es un motor de navegador: ejecuta scripts y descarga
+//! recursos remotos, algo que Blitz nunca hace, así que `outline --engine servo`
+//! informa la geometría como no disponible y el README indica la diferencia
+//! por motor.
 
 pub mod bench;
 pub mod compare;
 pub mod fixture;
 pub mod geometry;
+pub mod ipc_client;
+pub mod ipc_server;
 pub mod markers;
 pub mod metrics;
 pub mod mime;
+pub mod protocol;
 pub mod reference;
 pub mod render;
 pub mod resources;
 pub mod server;
 pub mod sha256;
 pub mod servo;
+pub mod stdio_channel;
 pub mod variants;
 
 pub use fixture::{Fixture, FixtureKind};
-pub use geometry::Outline;
+pub use geometry::{HitTest, Outline};
+pub use ipc_client::{ClientError, RenderResponse, RendererClient};
+pub use ipc_server::ServerConfig;
 pub use markers::{Marker, MarkerSizing, MarkedDocument};
 pub use render::{BlockedImages, RenderOptions, Raster, Scene, Size};
 pub use resources::{ResourceMap, ResourceOrigin};
+pub use protocol::{Frame, FrameKind, VERSION};
 pub use server::Server;

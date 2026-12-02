@@ -55,12 +55,23 @@ impl ResourceOrigin {
     }
 }
 
+/// Un recurso cuyos bytes llegaron por el canal IPC en vez de un archivo.
+#[derive(Debug, Clone)]
+struct InlineResource {
+    bytes: Vec<u8>,
+    media_type: String,
+}
+
 /// URL or path to local file, with the media type the file declares.
 #[derive(Debug, Clone, Default)]
 pub struct ResourceMap {
     /// Keyed by an absolute URL (`https://…`, `http://…`) when the key contains
     /// a scheme, or by a path (`/img/logo.png`) otherwise.
     entries: BTreeMap<String, PathBuf>,
+    /// Bytes entregados por el llamador por el canal binario del protocolo. No
+    /// tocan el sistema de archivos y tienen prioridad sobre un archivo con la
+    /// misma clave.
+    inline: BTreeMap<String, InlineResource>,
     /// Where the map was read from, for the evidence.
     source: Option<String>,
 }
@@ -89,6 +100,7 @@ impl ResourceMap {
         }
         Ok(Self {
             entries,
+            inline: BTreeMap::new(),
             source: Some(format!("directory {}", directory.display())),
         })
     }
@@ -155,16 +167,57 @@ impl ResourceMap {
         }
         Ok(Self {
             entries,
+            inline: BTreeMap::new(),
             source: Some(format!("mapping file {}", path.display())),
         })
     }
 
+    /// Añade bytes entregados por el canal IPC. La clave debe ser una ruta o una
+    /// URL absoluta, la misma forma que acepta un archivo de mapeo.
+    pub fn insert_bytes(
+        &mut self,
+        key: &str,
+        bytes: Vec<u8>,
+        media_type: String,
+    ) -> Result<(), String> {
+        let key = key.trim();
+        if key.is_empty() {
+            return Err("resources: an inline resource needs a URL or path".to_string());
+        }
+        if !key.starts_with('/') && !key.contains("://") {
+            return Err(format!(
+                "resources: inline key {key:?} must start with '/' or be an absolute URL"
+            ));
+        }
+        if bytes.is_empty() {
+            return Err(format!("resources: inline resource {key:?} has no bytes"));
+        }
+        self.inline.insert(
+            key.to_string(),
+            InlineResource {
+                bytes,
+                media_type,
+            },
+        );
+        Ok(())
+    }
+
+    /// Cuántos recursos llegaron por el canal IPC.
+    pub fn inline_len(&self) -> usize {
+        self.inline.len()
+    }
+
     pub fn is_empty(&self) -> bool {
-        self.entries.is_empty()
+        self.entries.is_empty() && self.inline.is_empty()
     }
 
     pub fn len(&self) -> usize {
-        self.entries.len()
+        self.entries.len() + self.inline.len()
+    }
+
+    /// Si `url` tiene bytes, de un archivo o de una entrega inline.
+    pub fn contains_url(&self, url: &str) -> bool {
+        self.lookup(url).is_some() || self.inline_lookup(url).is_some()
     }
 
     /// How this map was loaded, for the evidence.
@@ -202,12 +255,25 @@ impl ResourceMap {
 
     /// Bytes and media type for `url`, when the map holds it.
     pub fn read(&self, url: &str) -> Result<Option<(Vec<u8>, String)>, String> {
+        if let Some(resource) = self.inline_lookup(url) {
+            return Ok(Some((resource.bytes.clone(), resource.media_type.clone())));
+        }
         let Some(file) = self.lookup(url) else {
             return Ok(None);
         };
         let bytes = std::fs::read(file)
             .map_err(|error| format!("resources: cannot read {}: {error}", file.display()))?;
         Ok(Some((bytes, media_type_for(file))))
+    }
+
+    /// Bytes inline para una URL o ruta, con la clave completa primero y luego
+    /// por ruta de URL, igual que las entradas de archivo.
+    fn inline_lookup(&self, url: &str) -> Option<&InlineResource> {
+        if let Some(resource) = self.inline.get(url) {
+            return Some(resource);
+        }
+        let path = url_path(url)?;
+        self.inline.get(&path)
     }
 
     /// The routes the local server answers: path to bytes and media type.

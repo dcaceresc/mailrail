@@ -11,6 +11,8 @@
 //!                     [--chromium <path>] <fixture> <config> [width] [height]
 //! render-poc variants [--out <dir>] [--resources <dir>] [<source>]
 //! render-poc serve    [--resources <dir>|--map <file>] [--document <file>] [--port <n>]
+//! render-poc ipc      --stdio [--root <dir>] [--resources <dir>|--map <file>]
+//!                     [--idle-timeout-ms <n>] [--max-frame-bytes <n>]
 //! render-poc probe    [--chromium <path>]
 //! ```
 //!
@@ -35,12 +37,14 @@ use mailrail_renderer_poc::bench;
 use mailrail_renderer_poc::compare;
 use mailrail_renderer_poc::fixture;
 use mailrail_renderer_poc::geometry;
+use mailrail_renderer_poc::ipc_server::{self, ServerConfig};
 use mailrail_renderer_poc::reference;
 use mailrail_renderer_poc::render::{self, BlockedImages, RenderOptions, Size};
 use mailrail_renderer_poc::resources::{self, ResourceMap};
 use mailrail_renderer_poc::server::Server;
 use mailrail_renderer_poc::servo;
 use mailrail_renderer_poc::sha256;
+use mailrail_renderer_poc::stdio_channel;
 use mailrail_renderer_poc::variants;
 
 const DEFAULT_WIDTH: u32 = 525;
@@ -57,6 +61,8 @@ usage:
                       [--chromium <path>] <fixture> <config> [width] [height]
   render-poc variants [--out <dir>] [--resources <dir>] [<source>]
   render-poc serve    [--resources <dir>|--map <file>] [--document <file>] [--port <n>]
+  render-poc ipc      --stdio [--root <dir>] [--resources <dir>|--map <file>]
+                      [--idle-timeout-ms <n>] [--max-frame-bytes <n>]
   render-poc probe    [--chromium <path>]
 
 engine: blitz (default, CPU raster plus geometry) or servo (prebuilt servoshell,
@@ -74,6 +80,10 @@ offset-y: document-space y of the first visible row, default 0; Blitz only
 compare config: blocked, local, placeholders or no-images
 serve: prints one JSON line with the origin, then answers until the process is
         stopped; only 127.0.0.1 is bound
+ipc: the persistent renderer over stdin/stdout. `--stdio` is required. Protocol
+        frames use a private descriptor, so Blitz's parse diagnostics cannot
+        corrupt them; they go to stderr. --idle-timeout-ms 0 disables the idle
+        exit. See docs/renderer/ipc-protocol.md.
 
 Blitz fetches nothing: remote images stay blocked and are reported in the JSON.
 Servo is a browser engine: it runs scripts and fetches remote resources, and the
@@ -109,10 +119,14 @@ struct Flags {
     chromium: Option<PathBuf>,
     document: Option<PathBuf>,
     out: Option<PathBuf>,
+    stdio: bool,
+    idle_timeout_ms: Option<u64>,
+    max_frame_bytes: Option<usize>,
+    root: Option<PathBuf>,
     seen: BTreeSet<String>,
 }
 
-const KNOWN_FLAGS: [&str; 9] = [
+const KNOWN_FLAGS: [&str; 13] = [
     "engine",
     "resources",
     "map",
@@ -122,6 +136,10 @@ const KNOWN_FLAGS: [&str; 9] = [
     "chromium",
     "document",
     "out",
+    "stdio",
+    "idle-timeout-ms",
+    "max-frame-bytes",
+    "root",
 ];
 
 fn main() -> ExitCode {
@@ -144,6 +162,7 @@ fn main() -> ExitCode {
         "compare" => compare_command(&rest),
         "variants" => variants_command(&rest),
         "serve" => serve_command(&rest),
+        "ipc" => ipc_command(&rest),
         "probe" => probe_command(&rest),
         other => Err(Failure::usage(format!(
             "unknown command {other:?}\n\n{USAGE}"
@@ -206,6 +225,19 @@ fn parse_flags(args: &[String], allowed: &[&str]) -> Result<(Flags, Vec<String>)
                 "--{name} is not an option of this command\n\n{USAGE}"
             )));
         }
+        if name == "stdio" {
+            match inline.as_deref() {
+                None | Some("true") => flags.stdio = true,
+                Some(other) => {
+                    return Err(Failure::usage(format!(
+                        "--stdio takes no value, got {other:?}"
+                    )))
+                }
+            }
+            flags.seen.insert(name);
+            index += 1;
+            continue;
+        }
         let value = match inline {
             Some(value) => value,
             None => {
@@ -238,6 +270,21 @@ fn parse_flags(args: &[String], allowed: &[&str]) -> Result<(Flags, Vec<String>)
             "chromium" => flags.chromium = Some(PathBuf::from(value)),
             "document" => flags.document = Some(PathBuf::from(value)),
             "out" => flags.out = Some(PathBuf::from(value)),
+            "root" => flags.root = Some(PathBuf::from(value)),
+            "idle-timeout-ms" => {
+                flags.idle_timeout_ms = Some(value.parse::<u64>().map_err(|_| {
+                    Failure::usage(format!(
+                        "--idle-timeout-ms must be a whole number, got {value:?}"
+                    ))
+                })?);
+            }
+            "max-frame-bytes" => {
+                flags.max_frame_bytes = Some(value.parse::<usize>().map_err(|_| {
+                    Failure::usage(format!(
+                        "--max-frame-bytes must be a whole number, got {value:?}"
+                    ))
+                })?);
+            }
             "port" => {
                 flags.port = Some(value.parse::<u16>().map_err(|_| {
                     Failure::usage(format!("--port must be a whole number, got {value:?}"))
@@ -580,6 +627,57 @@ fn serve_command(args: &[String]) -> Result<(), Failure> {
     loop {
         std::thread::sleep(Duration::from_secs(3600));
     }
+}
+
+/// `ipc --stdio [...]`: el renderizador persistente que usa Mailrail.
+fn ipc_command(args: &[String]) -> Result<(), Failure> {
+    let (flags, args) = parse_flags(
+        args,
+        &[
+            "stdio",
+            "root",
+            "resources",
+            "map",
+            "idle-timeout-ms",
+            "max-frame-bytes",
+        ],
+    )?;
+    if !args.is_empty() {
+        return Err(Failure::usage(format!(
+            "ipc takes no positional arguments\n\n{USAGE}"
+        )));
+    }
+    if !flags.stdio {
+        return Err(Failure::usage(format!(
+            "ipc needs --stdio: the protocol runs on stdin/stdout\n\n{USAGE}"
+        )));
+    }
+    let resources = resource_map(&flags)?;
+    let root = match flags.root {
+        Some(root) => root,
+        None => std::env::current_dir().map_err(|error| {
+            Failure::runtime(format!("ipc: cannot read the current directory: {error}"))
+        })?,
+    };
+    let idle_timeout = Duration::from_millis(flags.idle_timeout_ms.unwrap_or(300_000));
+    let max_frame_bytes = flags
+        .max_frame_bytes
+        .unwrap_or(mailrail_renderer_poc::protocol::DEFAULT_MAX_FRAME_BYTES);
+    if max_frame_bytes == 0 {
+        return Err(Failure::usage("--max-frame-bytes must be greater than zero"));
+    }
+
+    let output = stdio_channel::take_protocol_stdout().map_err(Failure::runtime)?;
+    ipc_server::run(
+        ServerConfig {
+            max_frame_bytes,
+            idle_timeout,
+            root,
+            resources,
+        },
+        output,
+    )
+    .map_err(Failure::runtime)
 }
 
 /// `probe [--chromium <path>]`: measured evidence that both engines ignore
