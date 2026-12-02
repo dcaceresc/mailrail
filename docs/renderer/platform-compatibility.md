@@ -4,16 +4,18 @@ Estado verificado del crate `mailrail-renderer-poc` y de la vía Go/cgo. Toda fi
 
 ## Rust + Blitz
 
-| Comprobación | Resultado | Fecha y comando |
+| Comprobación | Resultado | Evidencia |
 | --- | --- | --- |
 | Compilación nativa Linux | **Funciona** | `cargo build --release`, binario de 14 MB |
-| Tipos para Windows GNU | **Funciona** | `rustup target add x86_64-pc-windows-gnu` y `cargo check --offline --locked --target x86_64-pc-windows-gnu`, 26 s, exit 0 |
-| Enlace para Windows GNU | **Pendiente** | `cargo check` no enlaza: falta el enlazador `x86_64-w64-mingw32-gcc` |
-| Ejecución en Windows real | **Pendiente** | Requiere una máquina o VM con Windows |
+| Compilación nativa Windows | **Funciona** | toolchain `stable-x86_64-pc-windows-gnu` con MinGW-w64 y Python 3.13; binario release de 20,7 MB |
+| Pruebas en Windows | **145 en verde** | `cargo test --locked`: 12 suites, incluida la de 1.000 renders en un proceso persistente |
+| Medición de memoria en Windows | **Funciona** | conjunto de trabajo vía `K32GetProcessMemoryInfo`: 30,9 MB al inicio, 34,4 MB al final de 1.000 renders |
+| Visor de Go contra el renderizador de Windows | **Funciona** | primera vista en 141 ms; 14 tiradas de texto, enlaces y cajas de imagen en marcador |
+| Enlazador MSVC | **No disponible en esta máquina** | Visual Studio 2022 está instalado sin el componente C++; se usa GNU |
 | Target MSVC | **Pendiente** | Sin probar |
-| Medición de memoria en Windows | **Pendiente** | El banco lee `/proc/self/status`; Windows necesita otra API |
+| Tamaño de celda en Windows | **Pendiente** | `TIOCGWINSZ` es de Unix; el visor cae a 1:1 y lo declara en la barra de estado |
 
-`cargo check` demuestra que las dependencias de Blitz —stylo, taffy, parley, vello_cpu— compilan para Windows. **No** demuestra que el binario se enlace, arranque ni renderice con las fuentes del sistema en Windows. No se presenta como compatibilidad verificada.
+Blitz compila, se enlaza y **renderiza en Windows**, no solo compila sus tipos. Lo que sigue sin verificarse en esa plataforma es el tamaño de celda del terminal —de ahí que las imágenes se dibujen a 1:1— y los protocolos gráficos en Windows Terminal.
 
 ## Go + cgo con litehtml
 
