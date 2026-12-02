@@ -280,6 +280,12 @@ func (conn *connection) stopWithin(grace time.Duration) error {
 		go func() { exited <- conn.cmd.Wait() }()
 		select {
 		case err := <-exited:
+			// El proceso ya salió, pero un descendiente suyo puede seguir vivo
+			// en el grupo: terminar no cambia el resultado de Wait ni convierte
+			// la salida limpia en error, porque Wait ya la recolectó. En Windows
+			// Kill sobre un proceso terminado no hace nada y el trabajo, que se
+			// cierra justo después, cubre a los descendientes.
+			terminate(conn.cmd)
 			conn.isolation.release()
 			return err
 		case <-time.After(grace):
