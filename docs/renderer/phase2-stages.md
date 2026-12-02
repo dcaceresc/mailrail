@@ -56,11 +56,11 @@ Leyenda: **[x]** hecho y verificado · **[~]** parcial, con la parte que falta d
 | D.3 | `cid:` resuelto sin red | [x] | `cid-image.eml` |
 | D.4 | Saneamiento de secuencias de terminal | [x] | controles rechazados en el cliente y en el visor |
 | D.5 | Límites de tamaño y presupuesto de imagen | [x] | 1 MiB por imagen, 64 KiB de respuesta |
-| **D.6** | **Manejadores de eventos, iframes, formularios y descargas** | [x] | `tests/security.rs`: los tres marcadores siguen verdes y borrar los manejadores deja un ráster byte a byte idéntico; iframe, formulario, meta refresh, descarga, `object` y `embed` no generan ninguna solicitud |
+| **D.6** | **Manejadores de eventos, iframes, formularios y descargas** | [x] | `tests/security.rs`: los tres marcadores siguen verdes y borrar los manejadores deja un ráster byte a byte idéntico (la prueba comprueba antes que el fixture declara los tres atributos); iframe, formulario, meta refresh, descarga, `object` y `embed` no generan ninguna solicitud, y cada URL se verifica presente en el fixture antes de afirmar su ausencia |
 | **D.7** | **Recursos pedidos por CSS (`url()`, `@import`, fuentes)** | [x] | `css_resources_are_refused_and_a_data_uri_is_delivered`: `<link>`, `@import` y los dos `background-image` remotos registrados y rechazados; el `data:` local entregado y pintado. `@font-face` no se pide nunca en Blitz 0.2: la prueba fija esa ausencia |
 | **D.8** | **Restricciones de `file://` y redes privadas** | [x] | `local_files_and_private_network_targets_are_refused_and_recorded`: 11 direcciones (archivos, loopback, 10/8, 192.168/16, 172.16/12, IPv6) registradas, 0 bytes y motivo por imagen |
 | **D.9** | **Validación de redirecciones HTTP** | [~] | no hay cliente HTTP: `a_live_local_listener_receives_no_connection` (0 conexiones) y `the_dependency_graph_has_no_http_client`. Una redirección no se valida porque no puede ocurrir; se reabre si se añade cliente |
-| **D.10** | **Aislamiento del proceso renderizador** | [~] | medido en `docs/renderer/security-validation.md` §5: mismo usuario, lectura de todo el sistema de archivos, sin seccomp, AppContainer ni Job Object. Mecanismo propuesto, sin implementar |
+| **D.10** | **Aislamiento del proceso renderizador** | [~] | medido en `docs/renderer/security-validation.md` §5: mismo usuario, lectura de todo el sistema de archivos, sin seccomp, AppContainer ni Job Object. La prueba `the_renderer_reads_any_file_the_process_can_read` lo mide sobre el proceso hijo que arranca el cliente IPC: con `--root` en el directorio temporal el hijo lee y compone el archivo, con `--root` en el crate lo rechaza con `forbidden_path`. Mecanismo propuesto, sin implementar |
 | D.11 | Pruebas con servidor HTTP local controlado | [~] | existe para comparación; falta para seguridad |
 | D.12 | Validación en Linux | [x] | suites y ejecución real |
 | D.13 | Validación en Windows | [~] | renderizador y visor funcionan; sin terminal gráfico |
@@ -94,6 +94,6 @@ Leyenda: **[x]** hecho y verificado · **[~]** parcial, con la parte que falta d
 
 1. **C.9** — tamaño de celda en Windows.
 2. **C.10** — SIXEL y OSC 8 en Windows Terminal.
-3. **D.10** — implementar el confinamiento del proceso renderizador que `docs/renderer/security-validation.md` §5 propone; D.6 a D.9 quedan cerrados con la evidencia de ese documento.
+3. **D.10** — implementar el confinamiento del proceso renderizador que `docs/renderer/security-validation.md` §5 propone. D.6, D.7 y D.8 quedan cerrados con la evidencia de ese documento; D.9 sigue en `[~]` porque sin cliente HTTP no hay redirección que validar: la prueba solo demuestra que no sale ninguna conexión.
 4. **C.11 y C.12** — selección de texto y ratón, con la geometría ya disponible.
 5. **E.1 a E.5** — decisión arquitectónica, más los documentos que faltan.

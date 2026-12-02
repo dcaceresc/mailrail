@@ -27,18 +27,26 @@
 //!
 //! Rendering is serialised through `common::exclusive_render` because
 //! `blitz-paint` keeps process-global layer counters.
+//!
+//! Every assertion of the form "the log lacks X" first asserts that the source
+//! fixture declares X. Without that half, a fixture that lost the construct
+//! would make the absence true for the wrong reason and the test would pass
+//! vacuously.
 
 mod common;
 
 use std::io::ErrorKind;
 use std::net::TcpListener;
 use std::path::Path;
+use std::time::Duration;
 
 use common::{exclusive_render, fixture_path, load, Scratch};
 use mailrail_renderer_poc::fixture::{self, Fixture};
 use mailrail_renderer_poc::geometry;
 use mailrail_renderer_poc::render::{self, Raster, RenderOptions, Size};
 use mailrail_renderer_poc::resources::ResourceOrigin;
+use mailrail_renderer_poc::{ClientError, RendererClient};
+use serde_json::json;
 
 const VIEWPORT: Size = Size {
     width: 400,
@@ -48,6 +56,18 @@ const VIEWPORT: Size = Size {
 const GREEN: [u8; 4] = [0, 255, 0, 255];
 const RED: [u8; 4] = [255, 0, 0, 255];
 const WHITE: [u8; 4] = [255, 255, 255, 255];
+
+/// The colour the `data:` background of `css-resources.html` paints, and the
+/// number of bytes the document carries for it.
+///
+/// Both numbers appear in `docs/renderer/security-validation.md`; pinning them
+/// here is what keeps that row from quoting a measurement nothing asserts.
+const DATA_BACKGROUND: [u8; 4] = [32, 138, 92, 255];
+const DATA_BACKGROUND_BYTES: usize = 88;
+
+/// The three handler attributes `active-content.html` declares, one per line so
+/// the test can drop exactly those lines.
+const HANDLERS: [&str; 3] = ["onload=", "onerror=", "onclick="];
 
 fn options() -> RenderOptions {
     RenderOptions::new(VIEWPORT)
@@ -123,6 +143,11 @@ fn read_fixture(name: &str) -> String {
 ///    handler attributes change no pixel at all;
 /// 3. `active-content-executed.html`, where the handlers' effect is static CSS:
 ///    red at the same coordinates, so a handler that *had* run could not pass.
+///
+/// The removal in (2) is only evidence while the source still declares the three
+/// attributes, so the test asserts their presence first: a fixture that lost one
+/// would make the two rasters agree for a reason that has nothing to do with the
+/// handler being inert.
 #[test]
 fn html_event_handlers_never_execute() {
     let _guard = exclusive_render();
@@ -138,13 +163,19 @@ fn html_event_handlers_never_execute() {
     }
 
     let html = read_fixture("active-content.html");
+    for attribute in HANDLERS {
+        assert!(
+            html.contains(attribute),
+            "active-content.html has to declare {attribute} before removing it proves anything: {html}"
+        );
+    }
     let inert_html = without_lines(&html, |line| {
         let trimmed = line.trim_start();
         trimmed.starts_with("onload=")
             || trimmed.starts_with("onerror=")
             || trimmed.starts_with("onclick=")
     });
-    for attribute in ["onload=", "onerror=", "onclick="] {
+    for attribute in HANDLERS {
         assert!(
             !inert_html.contains(attribute),
             "the control has to lose {attribute}: {inert_html}"
@@ -172,30 +203,60 @@ fn html_event_handlers_never_execute() {
 /// D.6 — iframes, forms, meta refresh and downloads.
 ///
 /// The request log is the whole observable surface: it lists every URL Blitz
-/// handed to the net provider. None of these four constructs appears in it, so
-/// no document was loaded for the iframe, no form was submitted, no refresh was
-/// followed and no download started. The rasters agree: deleting the iframe or
-/// the meta refresh from the document changes nothing.
+/// handed to the net provider. None of these constructs appears in it, so no
+/// document was loaded for the iframe, no form was submitted, no refresh was
+/// followed, no download started and no plugin was fetched. Every path asserted
+/// absent is first asserted present in the fixture, and the log is shown to be
+/// live (it records the broken image the provider refused), so each absence is a
+/// real absence and not an empty log.
+///
+/// The rasters agree as well, for the two constructs whose removal leaves the
+/// document flow untouched: the iframe box is zero-sized and the meta refresh
+/// lives in `<head>`. Removing the form, the links or the plugin elements would
+/// move every following box, so their no-paint evidence is the request log, not
+/// a raster comparison — which is exactly what
+/// `docs/renderer/security-validation.md` says.
 #[test]
 fn iframes_forms_meta_refresh_and_downloads_produce_no_request() {
     let _guard = exclusive_render();
+    let html = read_fixture("active-content.html");
+
+    // Each channel the log is checked for, with the label the failure message
+    // needs. The broken image is the control that proves the log is live.
+    let channels = [
+        ("iframe", "/iframe.html", false),
+        ("form action", "/submit", false),
+        ("meta refresh", "/meta-refresh", false),
+        ("download link", "/download.bin", false),
+        ("link target", "/onclick-target", false),
+        ("object plugin", "/plugin.swf", false),
+        ("embed plugin", "/plugin-embed.swf", false),
+        ("broken image", "/onerror.png", true),
+    ];
+    for (label, path, _) in channels {
+        assert!(
+            html.contains(&format!("http://127.0.0.1:9{path}")),
+            "active-content.html has to declare the {label} URL {path} before its absence from the log means anything: {html}"
+        );
+    }
+
     let fixture = load("active-content.html");
     let scene = render::build(&fixture, options()).expect("document lays out");
     let requests = scene.network.requests();
 
-    for path in [
-        "/iframe.html",
-        "/submit",
-        "/meta-refresh",
-        "/download.bin",
-        "/onclick-target",
-        "/plugin.swf",
-        "/plugin-embed.swf",
-    ] {
-        assert!(
-            requests.iter().all(|url| !url.contains(path)),
-            "{path} was requested, so the construct acted: {requests:?}"
-        );
+    for (label, path, recorded) in channels {
+        let present = requests.iter().any(|url| url.contains(path));
+        if recorded {
+            assert!(
+                present,
+                "the {label} {path} is the control that keeps the log live, but it was not recorded: {requests:?}"
+            );
+        } else {
+            assert!(
+                !present,
+                "the {label} requested {path}, so the construct acted: {requests:?}"
+            );
+        }
     }
     assert_eq!(scene.network.bytes_delivered(), 0, "nothing was fetched");
     assert!(
@@ -205,9 +266,15 @@ fn iframes_forms_meta_refresh_and_downloads_produce_no_request() {
     );
 
     let baseline = render::rasterise(&scene);
-    let html = read_fixture("active-content.html");
     let scratch = Scratch::new("security-inert-constructs");
-    for (name, needle) in [("no-iframe.html", "<iframe"), ("no-refresh.html", "http-equiv=\"refresh\"")] {
+    for (name, needle) in [
+        ("no-iframe.html", "<iframe"),
+        ("no-refresh.html", "http-equiv=\"refresh\""),
+    ] {
+        assert!(
+            html.contains(needle),
+            "the source document has to contain {needle} before removing it proves anything: {html}"
+        );
         let control_html = without_lines(&html, |line| line.contains(needle));
         assert!(
             !control_html.contains(needle),
@@ -274,7 +341,10 @@ fn css_resources_are_refused_and_a_data_uri_is_delivered() {
         .expect("the data: background is delivered");
     assert_eq!(local.origin, ResourceOrigin::DataUri);
     assert_eq!(local.media_type, "image/png");
-    assert!(local.bytes > 0, "the local bytes are not empty");
+    assert_eq!(
+        local.bytes, DATA_BACKGROUND_BYTES,
+        "the delivered data: bytes are exactly the ones the document carries"
+    );
 
     let raster = render::rasterise(&scene);
     assert_eq!(
@@ -282,9 +352,9 @@ fn css_resources_are_refused_and_a_data_uri_is_delivered() {
         WHITE,
         "a refused background-image from a style rule paints nothing"
     );
-    assert_ne!(
+    assert_eq!(
         pixel(&raster, 100, 150),
-        WHITE,
+        DATA_BACKGROUND,
         "the data: background is painted from bytes the document already carries"
     );
     assert_eq!(
@@ -361,10 +431,16 @@ fn local_files_and_private_network_targets_are_refused_and_recorded() {
 
 /// D.9 — no HTTP client, therefore no egress and no redirect.
 ///
-/// The document points every channel at a real TCP listener this test owns. The
-/// renderer records those URLs and refuses them; the listener is then asked,
-/// without blocking, whether anything connected. Zero connections is the proof
-/// that no request can leave: a redirect would require a request to follow.
+/// The document points every channel at a real TCP listener this test owns. Of
+/// those channels exactly four are resource references the engine resolves —
+/// the stylesheet, the two `<img>` sources and the CSS background — so exactly
+/// four URLs reach the provider and are refused. The other five (iframe, form
+/// action, meta refresh, download link and the plain link) produce no request at
+/// all, and each of those five is asserted absent from the log explicitly: the
+/// plain link is the one the document claims no request reaches. Then the
+/// listener is asked, without blocking, whether anything connected. Zero
+/// connections is the proof that no request can leave: a redirect would require
+/// a request to follow.
 #[test]
 fn a_live_local_listener_receives_no_connection() {
     let _guard = exclusive_render();
@@ -372,22 +448,51 @@ fn a_live_local_listener_receives_no_connection() {
     let port = listener.local_addr().expect("listener has an address").port();
     let origin = format!("http://127.0.0.1:{port}");
 
+    let html = read_fixture("network-egress.html");
+    // `recorded` must reach the provider; `silent` must not. Both lists are
+    // asserted against the fixture first, so neither absence is vacuous.
+    let recorded = [
+        "egress.css",
+        "egress-image.png",
+        "egress-redirect",
+        "egress-background.png",
+    ];
+    let silent = [
+        "egress-frame.html",
+        "egress-submit",
+        "egress-refresh",
+        "egress-download.bin",
+        "egress-page",
+    ];
+    for path in recorded.iter().chain(silent.iter()) {
+        assert!(
+            html.contains(&format!("{{{{RESOURCE_ORIGIN}}}}/{path}")),
+            "network-egress.html has to declare {path} before its presence or absence in the log means anything: {html}"
+        );
+    }
+
     let fixture = load("network-egress.html");
     let scene = render::build_with_resources(&fixture, options(), None, &origin)
         .expect("document lays out");
     let requests = scene.network.requests();
 
-    for path in [
-        "egress.css",
-        "egress-image.png",
-        "egress-redirect",
-        "egress-background.png",
-    ] {
+    for path in recorded {
         assert!(
             requests.iter().any(|request| request == &format!("{origin}/{path}")),
             "{origin}/{path} was not recorded: {requests:?}"
         );
     }
+    for path in silent {
+        assert!(
+            requests.iter().all(|request| !request.contains(path)),
+            "{origin}/{path} was requested, so that channel acted: {requests:?}"
+        );
+    }
+    assert_eq!(
+        requests.len(),
+        recorded.len(),
+        "exactly the four resource references reach the provider: {requests:?}"
+    );
     assert_eq!(scene.network.bytes_delivered(), 0, "nothing was fetched");
     assert!(
         scene.network.deliveries().is_empty(),
@@ -449,16 +554,27 @@ fn the_dependency_graph_has_no_http_client() {
     }
 }
 
-/// D.10 — what the process can touch today.
+/// D.10 — what the renderer process can touch today.
 ///
-/// The renderer is an ordinary child process. A fixture that lives outside the
-/// crate is loaded and rendered like any other, which is the measured statement
-/// "any file the user can read, this process can read". Nothing here claims a
-/// sandbox: `docs/renderer/security-validation.md` records the isolation facts
-/// and the mechanism that would change them.
+/// The renderer is an ordinary child process, and this test drives it the way
+/// Mailrail does: [`RendererClient`] spawns `render-poc ipc --stdio`, so the
+/// document is parsed and laid out by the child, not by this test binary. That is
+/// what makes the result a statement about the process and not about the library
+/// linked into the test.
+///
+/// Two facts, both measured at the process boundary:
+///
+/// 1. a fixture outside the crate, in the system temporary directory, is loaded
+///    and laid out by that child when the child's `--root` is the temporary
+///    directory — "any file the user can read, this process can read";
+/// 2. the same file is refused with `forbidden_path` when the child's `--root`
+///    is the crate, so the only restriction in place is the path comparison in
+///    `fixture_from_params`, not an operating-system mechanism.
+///
+/// Nothing here claims a sandbox: `docs/renderer/security-validation.md` §5
+/// records the isolation facts and the mechanism that would change them.
 #[test]
 fn the_renderer_reads_any_file_the_process_can_read() {
-    let _guard = exclusive_render();
     let scratch = Scratch::new("security-isolation");
     let path = scratch.join("outside-the-crate.html");
     std::fs::write(
@@ -468,23 +584,59 @@ fn the_renderer_reads_any_file_the_process_can_read() {
     .expect("the scratch fixture is writable");
 
     let crate_root = Path::new(env!("CARGO_MANIFEST_DIR"));
+    let canonical = std::fs::canonicalize(&path).expect("the scratch fixture resolves");
     assert!(
-        !path.starts_with(crate_root),
+        !canonical.starts_with(crate_root),
         "the fixture has to live outside the crate: {}",
-        path.display()
+        canonical.display()
     );
+    let viewport = Size::new(320, 200);
 
-    let fixture = fixture::load(&path).expect("a file outside the crate loads");
-    let scene = render::build(&fixture, options()).expect("document lays out");
-    let outline = geometry::outline(&scene, &fixture);
-    let text: String = outline
-        .text_runs
+    // The child is rooted at the temporary directory, which is all the renderer
+    // needs to read a file that no crate-local root would cover.
+    let mut client = RendererClient::new(env!("CARGO_BIN_EXE_render-poc")).with_root(scratch.path());
+    let document = client
+        .load_document(&path, viewport, 0.0)
+        .expect("the child loads a file outside the crate");
+    let layout = client
+        .call(
+            "get_layout",
+            json!({"document_id": document}),
+            Duration::from_secs(30),
+        )
+        .expect("the child lays the document out");
+    let runs = layout.value["outline"]["text_runs"]
+        .as_array()
+        .expect("the outline carries text runs");
+    let text: String = runs
         .iter()
-        .map(|run| run.text.as_str())
+        .filter_map(|run| run.get("text").and_then(|text| text.as_str()))
         .collect();
     assert!(
         text.contains("mailrail-d10-outside-crate-file"),
-        "the file outside the crate is rendered, not denied: {text}"
+        "the child renders the file outside the crate, not denies it: {text}"
+    );
+    let pid = client.child_id().expect("a renderer process is running");
+    assert_ne!(
+        pid,
+        std::process::id(),
+        "the read above happened in the spawned renderer, not in the test process"
+    );
+
+    // The same file, refused when the same binary is rooted at the crate: the
+    // restriction is a path check on the argument, and it is the only one.
+    let mut confined = RendererClient::new(env!("CARGO_BIN_EXE_render-poc")).with_root(crate_root);
+    let error = confined
+        .load_document(&path, viewport, 0.0)
+        .expect_err("a file outside --root is refused");
+    assert!(
+        matches!(&error, ClientError::Api { code, .. } if code == "forbidden_path"),
+        "the refusal names the root check: {error:?}"
+    );
+    let confined_pid = confined.child_id().expect("a renderer process is running");
+    assert_ne!(
+        confined_pid, pid,
+        "the refused load has to be a second spawned process, not the first child"
     );
 }
 
