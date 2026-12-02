@@ -154,6 +154,13 @@ type model struct {
 
 	confirm *confirmation
 
+	// sel es la selección de texto del modo híbrido: un rectángulo anclado en
+	// coordenadas del documento que se dibuja invertido y se copia con OSC 52.
+	// selCursor es la celda del panel donde queda el cursor de selección, incluso
+	// fuera del modo de selección, para que v vuelva a empezar ahí.
+	sel       selectionState
+	selCursor cellPos
+
 	plain       []string
 	plainOffset int
 	fallback    string
@@ -386,6 +393,7 @@ func (m *model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.visualPath = ""
 			m.visualScale = ""
 			m.focus = -1
+			m.clearSelection()
 			m.plain = msg.plain
 			m.plainOffset = 0
 			if msg.fallback != "" {
@@ -402,6 +410,7 @@ func (m *model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.fallback = ""
 		m.plain = nil
 		m.document = msg.document
+		m.clearSelection()
 		m.setLayout(msg.layout, msg.graphics, msg.visual)
 		if m.firstFrame == 0 {
 			m.firstFrame = msg.elapsed
@@ -442,11 +451,26 @@ func (m *model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	return m, nil
 }
 
-// handleMouse es la capa de interacción del modo visual: un clic resuelve el
-// objetivo con hit_test y la rueda desplaza. En el modo híbrido el ratón no forma
-// parte de esta rebanada y el mensaje se ignora, como antes.
+// handleMouse es la capa de interacción del ratón, compartida por los dos
+// modos: la rueda desplaza por el mismo camino del teclado y un clic izquierdo
+// resuelve el objetivo con hit_test. Abrir un enlace sigue exigiendo la
+// confirmación explícita, en los dos modos. Sin documento cargado no hay
+// geometría que preguntar: el clic no hace nada, aunque la rueda sigue
+// desplazando el respaldo de texto plano.
 func (m *model) handleMouse(msg tea.MouseMsg) (tea.Model, tea.Cmd) {
-	if m.mode != modeVisual || !m.loaded {
+	if msg.Action != tea.MouseActionPress {
+		return m, nil
+	}
+	switch msg.Button {
+	case tea.MouseButtonWheelUp:
+		return m, m.scrollBy(-scrollRows)
+	case tea.MouseButtonWheelDown:
+		return m, m.scrollBy(scrollRows)
+	case tea.MouseButtonLeft:
+	default:
+		return m, nil
+	}
+	if !m.loaded {
 		return m, nil
 	}
 	if msg.Action != tea.MouseActionPress {
@@ -523,6 +547,41 @@ func (m *model) handleKey(key tea.KeyMsg) (tea.Model, tea.Cmd) {
 		}
 		return m, nil
 	}
+	// El modo de selección es modal: las flechas y hjkl mueven el cursor de
+	// celda en vez de desplazar el documento. Las demás teclas conservan su
+	// comportamiento, así que el scroll sigue posible con la selección abierta.
+	if m.sel.active {
+		switch key.String() {
+		case "up", "k":
+			m.moveSelectionCursor(0, -1)
+			return m, nil
+		case "down", "j":
+			m.moveSelectionCursor(0, 1)
+			return m, nil
+		case "left", "h":
+			m.moveSelectionCursor(-1, 0)
+			return m, nil
+		case "right", "l":
+			m.moveSelectionCursor(1, 0)
+			return m, nil
+		case "v":
+			m.reanchorSelection()
+			return m, nil
+		case "y", "Y":
+			payload, _, err := m.copySelection()
+			if err != nil {
+				return m, nil
+			}
+			if m.out != nil {
+				_, _ = io.WriteString(m.out, payload)
+			}
+			return m, nil
+		case "esc":
+			m.clearSelection()
+			m.notice = "Selection cleared."
+			return m, nil
+		}
+	}
 	switch key.String() {
 	case "ctrl+c", "q":
 		m.quitting = true
@@ -545,6 +604,13 @@ func (m *model) handleKey(key tea.KeyMsg) (tea.Model, tea.Cmd) {
 		return m, m.focusShift(-1)
 	case "enter":
 		return m, m.beginOpen()
+	case "v":
+		if m.mode != modeHybrid {
+			m.notice = "Selection is a hybrid-mode feature."
+			return m, nil
+		}
+		m.startSelection()
+		return m, nil
 	case "R":
 		m.resizeSeq++
 		// Cambiar de mensaje no puede dejar en pantalla los píxeles del anterior:
@@ -659,6 +725,129 @@ func (m *model) beginOpen() tea.Cmd {
 	return nil
 }
 
+// cellDocPoint convierte una celda del panel al punto del documento, en
+// píxeles CSS, que esa celda muestra ahora: el centro de la celda más el
+// desplazamiento aplicado. Es lo que hace que la selección ancle al documento y
+// sobreviva al scroll.
+func (m *model) cellDocPoint(c cellPos) floatPoint {
+	x, y := cellToPoint(c.col, c.row)
+	return floatPoint{x: x, y: y + m.offsetY}
+}
+
+// clampCell recorta una celda al panel dibujado: la selección nunca sale de
+// las columnas y filas del terminal.
+func (m *model) clampCell(c cellPos) cellPos {
+	if c.col < 0 {
+		c.col = 0
+	}
+	if c.col > m.width-1 {
+		c.col = m.width - 1
+	}
+	if c.row < 0 {
+		c.row = 0
+	}
+	if c.row > m.contentRows()-1 {
+		c.row = m.contentRows() - 1
+	}
+	return c
+}
+
+// startSelection abre el modo de selección con el ancla en el cursor de celda.
+// Sin geometría del renderizador no hay tiradas que seleccionar: el respaldo
+// de texto plano lo dice y no entra en el modo.
+func (m *model) startSelection() {
+	if !m.loaded {
+		m.notice = "Selection needs the renderer geometry."
+		return
+	}
+	m.sel = selectionState{active: true, anchor: m.selCursor, cursor: m.selCursor}
+	point := m.cellDocPoint(m.selCursor)
+	m.sel.anchorPt, m.sel.headPt = point, point
+	m.notice = ""
+}
+
+// reanchorSelection vuelve a fijar el ancla en el cursor actual.
+func (m *model) reanchorSelection() {
+	m.sel.anchor = m.sel.cursor
+	point := m.cellDocPoint(m.sel.cursor)
+	m.sel.anchorPt = point
+	m.notice = ""
+}
+
+// moveSelectionCursor mueve el cursor de celda dentro del panel y extiende la
+// selección hasta él. La cabeza se captura con el desplazamiento del momento,
+// así que un scroll posterior no la mueve.
+func (m *model) moveSelectionCursor(dc, dr int) {
+	c := m.clampCell(cellPos{col: m.sel.cursor.col + dc, row: m.sel.cursor.row + dr})
+	m.sel.cursor = c
+	m.selCursor = c
+	m.sel.headPt = m.cellDocPoint(c)
+}
+
+// clearSelection deja la selección vacía: al cambiar de mensaje no puede
+// sobrevivir ninguna selección del mensaje anterior.
+func (m *model) clearSelection() {
+	m.sel = selectionState{}
+}
+
+// applySelectionCells fija la selección a dos celdas del panel, recortadas a
+// él. Es el camino de -snapshot: reproduce con celdas lo que el teclado hace
+// con v y los movimientos, sin interacción.
+func (m *model) applySelectionCells(anchor, head cellPos) {
+	anchor, head = m.clampCell(anchor), m.clampCell(head)
+	m.selCursor = head
+	m.sel = selectionState{active: true, anchor: anchor, cursor: head}
+	anchorPt, headPt := m.cellDocPoint(anchor), m.cellDocPoint(head)
+	m.sel.anchorPt, m.sel.headPt = anchorPt, headPt
+}
+
+// copySelection reúne el texto de la selección y construye la secuencia OSC 52.
+// Devuelve la secuencia para que cada llamador la escriba con su único
+// escritor: el modo interactivo escribe en m.out y -snapshot la imprime junto
+// al frame. Una selección vacía o por encima del tope se rechaza con el motivo
+// en la línea de aviso: nunca se copia nada sin decirlo.
+func (m *model) copySelection() (string, int, error) {
+	text := m.selectionText()
+	payload, err := buildClipboardPayload(text)
+	if err != nil {
+		m.notice = "Not copied: " + err.Error()
+		return "", 0, err
+	}
+	m.notice = fmt.Sprintf("Copied %d bytes to the clipboard (OSC 52).", len(text))
+	return payload, len(text), nil
+}
+
+// selectionText reúne el texto de las celdas dentro de la selección, con la
+// misma rejilla que dibuja el frame: seleccionar es seleccionar lo visible.
+func (m *model) selectionText() string {
+	if !m.sel.active || !m.loaded {
+		return ""
+	}
+	box := m.sel.viewBox(m.offsetY, m.viewport())
+	if box == nil {
+		return ""
+	}
+	canvas := layoutCanvas(m.layout, m.width, m.contentRows(), m.focusHref(), func(index int) bool { return m.drawnImages()[index] }, box)
+	return canvas.selectedText(*box)
+}
+
+// focusHref es el href del enlace enfocado, o vacío.
+func (m *model) focusHref() string {
+	if m.focus >= 0 && m.focus < len(m.links) {
+		return m.links[m.focus].Href
+	}
+	return ""
+}
+
+// drawnImages dice qué cajas de imagen ya tienen sus píxeles dibujados.
+func (m *model) drawnImages() map[int]bool {
+	drawn := make(map[int]bool, len(m.images))
+	for _, graphic := range m.images {
+		drawn[graphic.reportIndex] = true
+	}
+	return drawn
+}
+
 func statusForError(err error) string {
 	switch {
 	case errors.Is(err, renderclient.ErrUnavailable):
@@ -708,17 +897,13 @@ func (m *model) bodyLines(rows int) []string {
 		}
 		return lines
 	}
-	focusHref := ""
-	if m.focus >= 0 && m.focus < len(m.links) {
-		focusHref = m.links[m.focus].Href
-	}
 	// Una imagen que ya tiene sus píxeles no dibuja su etiqueta: los taparía el
 	// propio gráfico, o quedaría texto a través de su fondo transparente.
-	drawn := make(map[int]bool, len(m.images))
-	for _, graphic := range m.images {
-		drawn[graphic.reportIndex] = true
+	var selection *renderclient.Box
+	if m.sel.active {
+		selection = m.sel.viewBox(m.offsetY, m.viewport())
 	}
-	return drawLayout(m.layout, m.width, rows, focusHref, func(index int) bool { return drawn[index] })
+	return drawLayout(m.layout, m.width, rows, m.focusHref(), func(index int) bool { return m.drawnImages()[index] }, selection)
 }
 
 func (m *model) statusLine() string {
@@ -796,6 +981,17 @@ func (m *model) hintLine() string {
 	}
 	if m.notice != "" {
 		return styleDim(truncate(plainText(m.notice), m.width))
+	}
+	if m.sel.active {
+		cols := m.sel.cursor.col - m.sel.anchor.col
+		if cols < 0 {
+			cols = -cols
+		}
+		rows := m.sel.cursor.row - m.sel.anchor.row
+		if rows < 0 {
+			rows = -rows
+		}
+		return styleDim(fmt.Sprintf("select %d cells · y copy · esc cancel", (cols+1)*(rows+1)))
 	}
 	if m.focus >= 0 && m.focus < len(m.links) {
 		link := m.links[m.focus]

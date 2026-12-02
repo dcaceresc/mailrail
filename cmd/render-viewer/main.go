@@ -18,8 +18,10 @@
 // anunciado. -mode elige la representación: hybrid (por defecto, sin cambios) o
 // visual (un render del viewport visible por frame, sin get_images). -measure N
 // recorre N pasos de scroll sin interfaz y escribe a stderr las mediciones de la
-// comparación de modos. Fuera del alcance de esta rebanada a propósito: gráficos
-// Kitty, selección de texto y ratón en el modo híbrido. Ver
+// comparación de modos. La selección de texto se copia con OSC 52 y el ratón
+// resuelve clics y rueda en los dos modos; -select y -copy reproducen ambos
+// caminos en -snapshot. Fuera del alcance de esta rebanada a propósito: gráficos
+// Kitty, la verificación en Windows Terminal y la selección por ratón. Ver
 // docs/renderer/interactive-viewer.md.
 package main
 
@@ -28,6 +30,7 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -51,8 +54,10 @@ func main() {
 	imageFrom := flag.String("image-source", imageSourceAutoFlag, "image pixels: auto (per-image bytes, viewport render as fallback), bytes or viewport")
 	modeValue := flag.String("mode", modeHybridFlag, "representation: hybrid (native text and per-image sixels) or visual (one viewport raster with an interaction layer)")
 	measure := flag.Int("measure", 0, "run this many scroll steps without the UI, print timings, process-tree memory and raster fidelity to stderr, then exit")
+	selectSpec := flag.String("select", "", `selection for -snapshot as "col,row:col,row", content cells, zero-based: the frame renders it reversed`)
+	copyFlag := flag.Bool("copy", false, "with -snapshot: copy the -select selection to the clipboard with OSC 52 and report it; without -select it refuses")
 	flag.Usage = func() {
-		fmt.Fprintf(flag.CommandLine.Output(), "usage: render-viewer [-renderer path] [-root dir] [-mode hybrid|visual] [-graphics auto|sixel|none] [-image-source auto|bytes|viewport] [-snapshot] [-measure N] <file.html|file.eml>\n\n")
+		fmt.Fprintf(flag.CommandLine.Output(), "usage: render-viewer [-renderer path] [-root dir] [-mode hybrid|visual] [-graphics auto|sixel|none] [-image-source auto|bytes|viewport] [-snapshot] [-select col,row:col,row] [-copy] [-measure N] <file.html|file.eml>\n\n")
 		flag.PrintDefaults()
 	}
 	flag.Parse()
@@ -88,6 +93,20 @@ func main() {
 			measureSet = true
 		}
 	})
+	// La selección invertida y la copia son caminos de un frame sin interfaz:
+	// en el terminal interactivo las maneja el teclado.
+	if (*selectSpec != "" || *copyFlag) && !*snapshot {
+		fmt.Fprintf(os.Stderr, "select/copy: only supported with -snapshot\n")
+		flag.Usage()
+		os.Exit(2)
+	}
+	if *selectSpec != "" {
+		if _, _, err := parseSelect(*selectSpec); err != nil {
+			fmt.Fprintf(os.Stderr, "select: %v\n", err)
+			flag.Usage()
+			os.Exit(2)
+		}
+	}
 	// El modo visual pinta el viewport entero: pedir píxeles por imagen no
 	// tiene efecto ahí, así que se rechaza en vez de ignorarlo en silencio.
 	if err := checkOptionConflict(representation, source); err != nil {
@@ -140,7 +159,7 @@ func main() {
 		}
 	}
 	if *snapshot {
-		if err := runSnapshot(viewer, *cols, *rows); err != nil {
+		if err := runSnapshot(viewer, *cols, *rows, os.Stdout, *selectSpec, *copyFlag); err != nil {
 			fmt.Fprintf(os.Stderr, "snapshot: %v\n", err)
 			os.Exit(1)
 		}
@@ -150,12 +169,10 @@ func main() {
 	// solo aporta el modo crudo, los eventos de tamaño y la pantalla alternativa.
 	// Su View está vacío para que no intercale su propio repintado con los gráficos.
 	viewer.out = os.Stdout
-	options := []tea.ProgramOption{tea.WithAltScreen()}
-	if representation == modeVisual {
-		// El clic y la rueda son la capa de interacción del modo visual; el modo
-		// híbrido sigue sin pedir eventos de ratón.
-		options = append(options, tea.WithMouseCellMotion())
-	}
+	// El clic y la rueda son la capa de interacción en los dos modos: el modo
+	// híbrido resuelve el clic con hit_test igual que el visual, y siempre con
+	// la confirmación explícita antes de abrir.
+	options := []tea.ProgramOption{tea.WithAltScreen(), tea.WithMouseCellMotion()}
 	program := tea.NewProgram(programModel{viewer}, options...)
 	if _, err := program.Run(); err != nil {
 		fmt.Fprintf(os.Stderr, "viewer: %v\n", err)
@@ -258,7 +275,7 @@ func (e *serialEngine) Close() error {
 // de capturar la salida del visor y la latencia de su primer frame. El frame va a
 // stdout, con las secuencias de borrado y de posición incluidas; el informe de
 // gráficos va a stderr para no mezclarse con él.
-func runSnapshot(viewer *model, cols, rows int) error {
+func runSnapshot(viewer *model, cols, rows int, out io.Writer, selectSpec string, copySelection bool) error {
 	if cols <= 0 {
 		cols = envInt("COLUMNS", 100)
 	}
@@ -269,7 +286,16 @@ func runSnapshot(viewer *model, cols, rows int) error {
 	if msg := viewer.loadCmd()(); msg != nil {
 		viewer.Update(msg)
 	}
-	fmt.Println(viewer.frame())
+	if selectSpec != "" {
+		anchor, head, err := parseSelect(selectSpec)
+		if err != nil {
+			return err
+		}
+		viewer.applySelectionCells(anchor, head)
+		fmt.Fprintf(os.Stderr, "selection: cells %d,%d → %d,%d · %d bytes of text\n",
+			viewer.sel.anchor.col, viewer.sel.anchor.row, viewer.sel.cursor.col, viewer.sel.cursor.row, len(viewer.selectionText()))
+	}
+	fmt.Fprintln(out, viewer.frame())
 	for _, line := range viewer.graphicsReport() {
 		fmt.Fprintln(os.Stderr, line)
 	}
@@ -283,6 +309,14 @@ func runSnapshot(viewer *model, cols, rows int) error {
 		viewer.viewport().Width, viewer.viewport().Height, viewer.width, viewer.contentRows(),
 		formatPX(cellWidthPX)+" x "+formatPX(cellHeightPX), viewer.metrics.note())
 	fmt.Fprintf(os.Stderr, "images: %s\n", imagePathSummary(viewer))
+	if copySelection {
+		payload, copied, err := viewer.copySelection()
+		if err != nil {
+			return fmt.Errorf("copy: %v", err)
+		}
+		_, _ = io.WriteString(out, payload)
+		fmt.Fprintf(os.Stderr, "clipboard: OSC 52 · %d bytes of text · %d bytes of base64 payload\n", copied, len(payload))
+	}
 	return nil
 }
 

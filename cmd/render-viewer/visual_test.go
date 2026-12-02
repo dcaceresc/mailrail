@@ -443,19 +443,9 @@ func TestClickOnEmptyContentSaysNothingToOpen(t *testing.T) {
 	}
 }
 
-// TestMouseIsIgnoredInHybridMode conserva el modo por defecto: el ratón no es
-// parte del modo híbrido de esta rebanada.
-func TestMouseIsIgnoredInHybridMode(t *testing.T) {
-	engine := &fakeEngine{}
-	viewer := sixelModel(t, engine)
-	_, cmd := viewer.Update(tea.MouseMsg{X: 20, Y: 0, Action: tea.MouseActionPress, Button: tea.MouseButtonLeft})
-	if cmd != nil {
-		runCmd(t, cmd)
-	}
-	if engine.hitCalls != 0 {
-		t.Fatalf("hit_test calls = %d in hybrid mode", engine.hitCalls)
-	}
-}
+// El ratón ya no se ignora en el modo híbrido: la capa compartida con el modo
+// visual (clic con hit_test y confirmación, rueda) se prueba en
+// TestMouseInHybridModeFollowsTheVisualRules.
 
 // TestRasterFidelityComparesTheEncodedPixelsWithTheRendererPNG mide lo único que
 // el visor cambia del PNG: el muestreo y la paleta. Un rojo y un azul puros caen

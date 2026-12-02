@@ -3,7 +3,8 @@
 Estado de la etapa C del plan de la fase 2, tal como está en esta rebanada: el
 cliente Go del protocolo IPC persistente y un visor mínimo en Bubble Tea con dos
 modos de representación. El **modo híbrido** (por defecto) dibuja la geometría de
-Blitz con texto nativo, color ANSI e imágenes SIXEL. El **modo visual** dibuja el
+Blitz con texto nativo, color ANSI, imágenes SIXEL, selección de texto con
+copia por OSC 52 y la capa de ratón (clic y rueda). El **modo visual** dibuja el
 viewport entero como un único raster SIXEL y deja encima una capa de interacción.
 El protocolo que se consume es el de `ipc-protocol.md`; el modo híbrido completo
 de la sección 5.1 del plan solo está implementado en parte, y este documento dice
@@ -73,6 +74,101 @@ claves. `visual` se describe en [Modo visual](#modo-visual).
   está en [Imágenes SIXEL](#imágenes-sixel).
 - Sin binario del renderizador el visor lo dice, muestra el texto plano del
   fixture y sigue siendo navegable.
+- Selecciona texto con el teclado y lo copia al portapapeles del terminal con
+  OSC 52; el detalle está en
+  [Selección y portapapeles](#selección-y-portapapeles-osc-52).
+- El ratón funciona en los dos modos con la misma capa: la rueda desplaza y un
+  clic resuelve el objetivo con `hit_test`, siempre con la confirmación
+  explícita antes de abrir.
+
+## Selección y portapapeles (OSC 52)
+
+El modo híbrido selecciona el texto que ya dibuja la geometría, con el
+teclado. La selección es un rectángulo de celdas del panel anclado en
+coordenadas del documento: un scroll no la mueve ni la borra, recargar el
+mensaje con `R` la borra, y el cursor nunca sale del panel dibujado.
+
+### Teclas
+
+| Tecla | Qué hace |
+|---|---|
+| `v` | entra en el modo de selección con el ancla en la celda del cursor (la esquina superior izquierda del panel al principio); otra vez `v` reancla en el cursor |
+| `↑`/`↓`/`←`/`→`, `h`/`j`/`k`/`l` | mueven el cursor de celda y extienden la selección, recortada a las columnas y filas del panel |
+| `y` | copia la selección al portapapeles del terminal con OSC 52 |
+| `esc` | borra la selección y sale del modo |
+| las demás teclas | conservan su comportamiento: el scroll con `PgDn`/`espacio`/`g`/`G` sigue posible con la selección abierta |
+
+Sin renderizador no hay geometría que seleccionar: el respaldo de texto plano
+lo dice y no entra en el modo. En el modo visual el cuerpo es un raster, así
+que `v` también lo dice: la selección es del modo híbrido. La confirmación de
+un enlace (`y` con un enlace propuesto) tiene prioridad sobre el copiado.
+
+### Qué copia
+
+El texto copiado es el de las celdas dentro del rectángulo, con la misma
+rejilla que dibuja el frame: seleccionar es seleccionar lo visible. Las celdas
+de etiquetas de imagen (`▣ …`) no son texto del mensaje y no se copian. Las
+filas sin texto dentro del rectángulo no dejan líneas vacías.
+
+El texto pasa por la misma sanitización que el visor aplica al dibujar (C0,
+DEL y C1 se vuelven espacio): la secuencia jamás lleva un byte de control. No
+se escribe ningún fichero temporal: la copia viaja solo en la secuencia del
+terminal.
+
+### Secuencia y tope
+
+| Secuencia | Qué hace | Cuándo |
+|---|---|---|
+| `ESC ] 52 ; c ; <base64> ESC \` | pone el texto en el portapapeles del terminal (OSC 52, selección de portapapeles `c`) | solo al pulsar `y` con una selección que tenga texto |
+
+- El parámetro es base64 estándar de los bytes UTF‑8 del texto saneado, y
+  cierra con `ESC \` (ST), la misma terminación que los bloques SIXEL.
+- Tope: el texto copiado no puede superar **64 KiB** de bytes UTF‑8 antes de
+  codificar. Hoy ninguna selección de panel puede alcanzarlo (el panel cabe
+  unas decenas de miles de celdas); el guardia existe para el texto que
+  llegue por geometría y para la selección por ratón futura.
+- Una selección sin texto, o por encima del tope, se rechaza con el motivo en
+  la línea de aviso (`Not copied: …`) y no se emite ninguna secuencia: nunca
+  se copia nada sin una acción explícita y sin decirlo.
+- El aviso de copia nombra los bytes: `Copied 31 bytes to the clipboard
+  (OSC 52).`
+
+### Reproducirla sin terminal
+
+`-snapshot` acepta `-select col,row:col,row` (celdas del panel, base cero)
+para renderizar la selección invertida en el frame, y `-copy` para emitir la
+secuencia e informarla por stderr:
+
+```sh
+go build -o /tmp/render-viewer ./cmd/render-viewer
+COLUMNS=100 LINES=30 /tmp/render-viewer -snapshot -select "11,5:40,6" -copy \
+  -renderer mailrail-renderer-poc/target/release/render-poc \
+  mailrail-renderer-poc/fixtures/password-reset.html >/tmp/frame-sel.bin
+# stderr:
+# selection: cells 11,5 → 40,6 · 62 bytes of text
+# clipboard: OSC 52 · 62 bytes of text · 93 bytes of base64 payload
+```
+
+El frame lleva la selección invertida dentro de las filas 6 y 7 (base 1):
+
+```text
+ESC[38;2;52;68;81m ESC[7m Recibimos una solicitud para r ESC[0m …
+```
+
+y el frame termina con la secuencia exacta `ESC ]52;c;<84 bytes de base64>ESC \`
+(93 bytes en total: prefijo de 7, payload y ST de 2). La misma orden con
+`-copy` y sin `-select` es la negación visible del guardia: `snapshot: copy:
+the selection is empty`, código de salida 1 y ningún byte de OSC 52 en el
+frame.
+
+### Qué queda pendiente aquí
+
+- Comprobación en una terminal real de que el emulador acepta la secuencia y
+  pega el texto: aquí solo se capturó el frame y la secuencia, no la respuesta
+  del emulador.
+- Selección por ratón (arrastrar) y copiado con el ratón.
+- Selección en el modo visual.
+- Windows Terminal: verificar teclado, ratón y OSC 52 en esa plataforma.
 
 ## Imágenes SIXEL
 
@@ -264,12 +360,15 @@ se validan antes de la confirmación y otra vez antes de entregar la URL.
 - **Scroll.** `↑`/`↓`, `j`/`k`, `PgUp`/`PgDn`, `espacio`, `g`/`G` y la rueda del
 ratón piden el desplazamiento a `scroll`, y el raster nuevo se pide con el offset
 que el renderizador confirma; no se dibuja nada con el offset viejo.
-- **Sin selección ni portapapeles.** Esta rebanada no selecciona texto ni escribe
-en el portapapeles; es el siguiente corte.
+- **Sin selección en el modo visual.** La selección y la copia por OSC 52 son
+del modo híbrido (ver
+[Selección y portapapeles](#selección-y-portapapeles-osc-52)); el cuerpo del
+modo visual es un raster y `v` lo dice en la línea de aviso.
 
-El modo visual pide eventos de ratón (`tea.WithMouseCellMotion`) solo cuando está
-activo. En modo híbrido el ratón sigue sin formar parte de la rebanada y los
-eventos se ignoran, como antes.
+Los dos modos piden eventos de ratón (`tea.WithMouseCellMotion`): la rueda
+desplaza y el clic se resuelve con `hit_test` en los dos, siempre con la
+confirmación explícita antes de abrir. La capa es la misma; solo cambia qué se
+dibuja en el cuerpo.
 
 ### Limpieza
 
@@ -310,8 +409,9 @@ El modo visual no dibuja un cuerpo vacío cuando no puede dibujar el raster:
 
 - Kitty Graphics Protocol: esta rebanada usa SIXEL, el protocolo que el visor ya
   tenía. La sección 5.2 del plan nombra Kitty y la 7.2 lo deja para más adelante.
-- Selección y copia de texto (siguiente corte).
-- Hipervínculos OSC 8 y ratón en el modo híbrido.
+- Selección en el modo visual: la del modo híbrido ya está en
+  [Selección y portapapeles](#selección-y-portapapeles-osc-52).
+- Hipervínculos OSC 8.
 - Tamaño de celda en Windows: el raster se dibuja 1:1 y lo dice.
 
 ## Comparación de modos (5.3)
@@ -324,8 +424,8 @@ queda como pendiente y no se estima.
 | Criterio | Modo híbrido | Modo visual |
 |---|---|---|
 | Fidelidad visual | Pendiente: exigiría rasterizar el texto del terminal, que esta rebanada no mide. | Medida contra el PNG del renderizador en el raster que el visor codifica: error medio de color 1,17–5,48/255 y 62,09–96,25 % de píxeles dentro de 16/255, con muestreo entero 2:1 a 100×30. La forma (texto, tablas, alineación) no se midió. |
-| Selección de texto | Pendiente (no implementada). | Pendiente (no implementada; siguiente corte). |
-| Interacción con enlaces | Foco con `Tab`/`Shift+Tab`, `Enter`, confirmación `y/n` y rechazo de esquemas: cubierto por pruebas del modelo. Sesión manual en terminal real: pendiente. | Lo mismo más clic por coordenadas con `hit_test` y rueda: cubierto por pruebas del modelo. Sesión manual con ratón en terminal real: pendiente. |
+| Selección de texto | Implementada con el teclado en esta rebanada: ancla en coordenadas del documento, vídeo inverso del rectángulo, copia OSC 52 con tope de 64 KiB y rechazo de una selección vacía. Cubierto por pruebas del modelo y por `-snapshot -select`; el vídeo inverso en terminal real y la recepción del portapapeles: pendientes. | Pendiente (el cuerpo es un raster; la selección es del modo híbrido). |
+| Interacción con enlaces | Foco con `Tab`/`Shift+Tab`, `Enter`, confirmación `y/n`, rechazo de esquemas, y ahora clic con `hit_test` y rueda, la misma capa que el modo visual: cubierto por pruebas del modelo. Sesión manual en terminal real: pendiente. | Lo mismo más clic por coordenadas con `hit_test` y rueda: cubierto por pruebas del modelo. Sesión manual con ratón en terminal real: pendiente. |
 | Memoria | Árbol de procesos (visor + renderizador): 24,0–25,4 MiB tras cargar y 25,4–31,8 MiB tras 30 pasos de scroll, según fixture. | 30,9–32,5 MiB tras cargar y 35,8–41,8 MiB tras 30 pasos. El raster añade el PNG decodificado, el escalado y la secuencia (10–12 KB en estos fixtures). |
 | Latencia | Primer frame visible 41–53 ms. Scroll: mediana 1,0–3,1 ms por paso (p95 1,1–3,7 ms). | Primer frame visible 54–68 ms. Scroll: mediana 13,2–18,0 ms por paso (p95 14,5–19,2 ms), porque cada paso vuelve a pintar el viewport y a codificar el raster. |
 | Fluidez del scroll | Medida como latencia por paso, arriba. La sensación en terminal depende del emulador y no se midió. | Igual: 13–18 ms por paso en esta máquina. La fluidez en un terminal con SIXEL real no se midió. |
@@ -333,8 +433,9 @@ queda como pendiente y no se estima.
 | Complejidad | Una operación `get_images` por maquetación visible (0 renders con bytes por imagen) y una secuencia por imagen con conversión CSS↔celda y recorte por caja. | Una operación `render` por frame visible y un bloque SIXEL de viewport completo; dos caminos de degradación (sin SIXEL, presupuesto) y una capa de interacción de texto. Medido en operaciones por frame, no en líneas de código. |
 
 La decisión de `5.3` —un modo o los dos— no se toma aquí: faltan la fidelidad de
-forma del modo visual, la fluidez y compatibilidad en terminales SIXEL reales y la
-selección de texto, que es el siguiente corte.
+forma del modo visual, la fluidez y compatibilidad en terminales SIXEL reales, la
+selección del modo visual y la sesión manual en terminal real de la selección y
+el ratón del modo híbrido.
 
 ## Mediciones de la comparación
 
@@ -433,12 +534,14 @@ el aviso y el texto híbrido, nunca un panel vacío.
 - Kitty Graphics Protocol (sección 5.1 y 7.2 del plan); el modo visual usa SIXEL.
 - Tamaño de celda en Windows: queda documentado lo que haría falta y la ruta usa
   el respaldo 1:1, también para el raster del modo visual.
-- Selección y copia de texto e hipervínculos OSC 8. El ratón existe solo en el
-  modo visual (clic y rueda); en el modo híbrido sigue sin implementarse.
+- Hipervínculos OSC 8, la selección por ratón (arrastrar) y la selección en el
+  modo visual. La selección de teclado, la copia OSC 52 y el ratón (clic y
+  rueda) ya están en los dos modos.
 - `load_resources`, `get_metrics` y el gestor de recursos.
 - La decisión arquitectónica de `5.3`: la tabla está empezada con las filas
   medidas, pero faltan fidelidad de forma, fluidez y compatibilidad en terminales
-  SIXEL reales y selección de texto.
+  SIXEL reales, la sesión manual de la selección y el ratón, y la selección del
+  modo visual.
 - Fondos y bordes: la geometría no trae color de fondo, así que no se pintan. En
   el modo visual los pone el propio raster del motor.
 
@@ -466,7 +569,9 @@ La raíz legible del renderizador es, por defecto, el directorio del propio
 fixture; `-root` la cambia. Nunca hay una ruta absoluta escrita en el código.
 `-mode` elige la representación (`hybrid` por defecto o `visual`), `-graphics`
 el protocolo de dibujo y `-image-source` la fuente de píxeles (`auto`, `bytes` o
-`viewport`); todas tienen valores por defecto seguros.
+`viewport`); todas tienen valores por defecto seguros. `-select` y `-copy`
+reproducen la selección y la copia en `-snapshot` (ver
+[Selección y portapapeles](#selección-y-portapapeles-osc-52)).
 
 Un frame a stdout, sin interfaz (sirve para capturar la salida y medir):
 
@@ -764,6 +869,18 @@ esquemas, espera del redimensionado, recorte del scroll, latencia del primer
 frame, la negrita de una cabecera frente al cuerpo sin atributo, la cursiva que
 solo aparece cuando se informa y la composición de color con negrita.
 
+De la selección y el portapapeles: `v` ancla y las flechas extienden con vídeo
+inverso (incluidas las celdas vacías del rectángulo), la selección sobrevive al
+scroll y su vuelta, se borra al cambiar de mensaje, el cursor se recorta al
+panel, la secuencia OSC 52 exacta con base64 del texto saneado, el rechazo de
+una selección vacía (sin secuencia y con el aviso visible), el guardia del tope
+de 64 KiB, la ausencia de bytes de control en el payload y que ningún camino
+sin la tecla `y` escribe en el portapapeles. Del ratón compartido: clic con
+`hit_test` y confirmación en los dos modos, rueda, clic en las filas de estado
+y clic fuera de enlace. De `-snapshot`: `-select` renderiza la selección
+invertida y `-copy` emite la secuencia; sin selección, `-copy` se niega con un
+error y ningún byte.
+
 De imágenes: detección por entorno (una terminal que no anuncia SIXEL nunca
 recibe una secuencia) y bandera explícita, recorte de la caja al frame y a las
 filas disponibles en el respaldo, secuencias SIXEL exactas (DCS, atributos de
@@ -840,9 +957,10 @@ mise exec rust@latest -- cargo test
 
 ## Siguiente paso de la etapa C
 
-Con el cliente, el texto nativo, las imágenes SIXEL y el modo visual en pie, la
-etapa C sigue con lo que el plan nombra y esta rebanada deja fuera: selección y
-copia de texto mediante la geometría (validando `6`), Kitty Graphics Protocol
-(5.1 y 7.2), ratón en el modo híbrido, y cerrar la comparación de `5.3` con las
-filas que aquí quedan pendientes: fidelidad de forma del raster, fluidez y
-compatibilidad en terminales SIXEL reales y selección de texto.
+Con el cliente, el texto nativo, las imágenes SIXEL, el modo visual, la
+selección de teclado con copia OSC 52 y el ratón en los dos modos en pie, la
+etapa C sigue con lo que el plan nombra y esta rebanada deja fuera: Kitty
+Graphics Protocol (5.1 y 7.2), la selección por ratón y en el modo visual, la
+verificación en Windows Terminal (teclado, ratón, selección y OSC 52), y cerrar
+la comparación de `5.3` con las filas que aquí quedan pendientes: fidelidad de
+forma del raster, fluidez y compatibilidad en terminales SIXEL reales.

@@ -631,7 +631,7 @@ func TestDrawLayoutClipsInsteadOfOverflowingTheTerminal(t *testing.T) {
 		{Text: strings.Repeat("a", 200), Box: renderclient.Box{X: 0, Y: 0, Width: 2000, Height: 18}, FontSize: 15},
 		{Text: "fuera", Box: renderclient.Box{X: 0, Y: 44, Width: 40, Height: 18}, FontSize: 15},
 	}
-	lines := drawLayout(layout, 20, 4, "", nil)
+	lines := drawLayout(layout, 20, 4, "", nil, nil)
 	if width := len(strings.ReplaceAll(lines[0], "\x1b", "")); width > 20 {
 		t.Fatalf("row is %d cells wide, want at most 20: %q", width, lines[0])
 	}
@@ -648,7 +648,7 @@ func TestDrawLayoutMarksTextCutByItsOwnBox(t *testing.T) {
 	layout.TextRuns = []renderclient.TextRun{
 		{Text: "una tirada mucho mas larga que su caja", Box: renderclient.Box{X: 0, Y: 0, Width: 65, Height: 18}, FontSize: 15},
 	}
-	line := drawLayout(layout, 40, 1, "", nil)[0]
+	line := drawLayout(layout, 40, 1, "", nil, nil)[0]
 	if !strings.Contains(line, "…") {
 		t.Fatalf("a run cut by its own box is not marked: %q", line)
 	}
@@ -659,7 +659,7 @@ func TestDrawLayoutMarksTextCutByItsOwnBox(t *testing.T) {
 
 func TestDrawLayoutDropsGeometryOutsideTheViewport(t *testing.T) {
 	layout, _ := fixtureLayout()
-	lines := drawLayout(layout, 40, 1, "", nil)
+	lines := drawLayout(layout, 40, 1, "", nil, nil)
 	if strings.Contains(strings.Join(lines, "\n"), "Enlace") {
 		t.Fatalf("a run below the last row was drawn: %q", lines)
 	}
