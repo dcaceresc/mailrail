@@ -1,0 +1,30 @@
+[package]
+name = "mailrail-renderer-poc"
+version = "0.1.0"
+edition = "2021"
+description = "Standalone Blitz proof of concept: CPU raster plus terminal-UI layout geometry as JSON"
+license = "Apache-2.0"
+publish = false
+
+[[bin]]
+name = "render-poc"
+path = "src/main.rs"
+
+[dependencies]
+base64 = "0.22"
+blitz-dom = "0.2"
+blitz-html = "0.2"
+blitz-paint = { version = "0.2", default-features = false }
+blitz-traits = "0.2"
+parley = "0.6"
+png = "0.17"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+anyrender = "0.6"
+anyrender_vello_cpu = "0.8"
+# Blitz's style engine, used only to read computed font-size, colour and
+# visibility. It is already in the dependency graph through blitz-dom.
+style = { package = "stylo", version = "0.8" }
+
+[profile.release]
+strip = true

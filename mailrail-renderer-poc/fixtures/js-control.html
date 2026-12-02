@@ -1,0 +1,21 @@
+<!doctype html>
+<!--
+  SYNTHETIC FIXTURE, written for mailrail-renderer-poc. It is a one-pixel-quality
+  control for the JavaScript rule, not a vendor email and not a message.
+
+  The div starts green. The script turns it red. A renderer that never runs
+  JavaScript keeps it green; a renderer that runs it paints red. Both engines
+  are measured against this same file.
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Synthetic JavaScript control</title>
+</head>
+<body style="margin: 0; padding: 0; background: #ffffff">
+<div id="marker" style="width: 200px; height: 100px; background: #00ff00"></div>
+<script>
+  document.getElementById('marker').style.background = '#ff0000';
+</script>
+</body>
+</html>
