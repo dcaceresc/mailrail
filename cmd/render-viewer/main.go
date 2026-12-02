@@ -10,18 +10,20 @@
 // una ruta absoluta escrita en el código. Sin binario utilizable el visor lo dice
 // y muestra el texto plano, el mismo respaldo que usa la aplicación.
 //
-// SIXEL se elige con -graphics=auto (detección por entorno), -graphics=sixel (orden
-// explícita) o -graphics=none. Sin soporte, cada imagen conserva su caja
-// etiquetada. Los píxeles de cada imagen salen de get_images (un frame binario por
-// imagen) y el tamaño real de celda se consulta al terminal con TIOCGWINSZ;
-// -image-source elige la fuente y deja el render del viewport como respaldo
-// anunciado. -mode elige la representación: hybrid (por defecto, sin cambios) o
-// visual (un render del viewport visible por frame, sin get_images). -measure N
-// recorre N pasos de scroll sin interfaz y escribe a stderr las mediciones de la
-// comparación de modos. La selección de texto se copia con OSC 52 y el ratón
-// resuelve clics y rueda en los dos modos; -select y -copy reproducen ambos
-// caminos en -snapshot. Fuera del alcance de esta rebanada a propósito: gráficos
-// Kitty, la verificación en Windows Terminal y la selección por ratón. Ver
+// El protocolo de gráficos se elige con -graphics=auto (detección por entorno,
+// Kitty antes que SIXEL), -graphics=sixel (orden explícita), -graphics=kitty
+// (orden explícita que exige soporte declarado y retrocede a SIXEL o a
+// marcadores) o -graphics=none. Sin soporte, cada imagen conserva su caja
+// etiquetada. Los píxeles de cada imagen salen de get_images (un frame binario
+// por imagen) y el tamaño real de celda se consulta al terminal con
+// TIOCGWINSZ; -image-source elige la fuente y deja el render del viewport como
+// respaldo anunciado. -mode elige la representación: hybrid (por defecto, sin
+// cambios) o visual (un render del viewport visible por frame, sin get_images).
+// -measure N recorre N pasos de scroll sin interfaz y escribe a stderr las
+// mediciones de la comparación de modos. La selección de texto se copia con
+// OSC 52 y el ratón resuelve clics y rueda en los dos modos; -select y -copy
+// reproducen ambos caminos en -snapshot. Fuera del alcance de esta rebanada a
+// propósito: la verificación en Windows Terminal y la selección por ratón. Ver
 // docs/renderer/interactive-viewer.md.
 package main
 
@@ -50,7 +52,7 @@ func main() {
 	cols := flag.Int("cols", 0, "columns for -snapshot; 0 uses $COLUMNS or 100")
 	rows := flag.Int("rows", 0, "rows for -snapshot; 0 uses $LINES or 40")
 	snapshot := flag.Bool("snapshot", false, "draw one frame to stdout and exit instead of opening the terminal UI")
-	graphics := flag.String("graphics", graphicsAuto, "image drawing: auto, sixel or none")
+	graphics := flag.String("graphics", graphicsAuto, "image drawing: auto, sixel, kitty or none")
 	imageFrom := flag.String("image-source", imageSourceAutoFlag, "image pixels: auto (per-image bytes, viewport render as fallback), bytes or viewport")
 	modeValue := flag.String("mode", modeHybridFlag, "representation: hybrid (native text and per-image sixels) or visual (one viewport raster with an interaction layer)")
 	measure := flag.Int("measure", 0, "run this many scroll steps without the UI, print timings, process-tree memory and raster fidelity to stderr, then exit")
@@ -65,8 +67,8 @@ func main() {
 		flag.Usage()
 		os.Exit(2)
 	}
-	if *graphics != graphicsAuto && *graphics != graphicsFlagOn && *graphics != graphicsFlagOf {
-		fmt.Fprintf(os.Stderr, "graphics: unknown mode %q; use auto, sixel or none\n", *graphics)
+	if *graphics != graphicsAuto && *graphics != graphicsFlagOn && *graphics != graphicsFlagKitty && *graphics != graphicsFlagOf {
+		fmt.Fprintf(os.Stderr, "graphics: unknown mode %q; use auto, sixel, kitty or none\n", *graphics)
 		flag.Usage()
 		os.Exit(2)
 	}
@@ -325,7 +327,7 @@ func runSnapshot(viewer *model, cols, rows int, out io.Writer, selectSpec string
 func imagePathSummary(viewer *model) string {
 	if viewer.mode == modeVisual {
 		if viewer.raster != nil {
-			return fmt.Sprintf("one viewport raster, %d bytes of sixel, no per-image payload requested", len(viewer.raster.seq))
+			return fmt.Sprintf("one viewport raster, %d bytes of %s, no per-image payload requested", len(viewer.raster.seq), graphicsName(viewer.graphics))
 		}
 		return "no raster; the message is drawn with the hybrid layer"
 	}

@@ -3,9 +3,11 @@
 Estado de la etapa C del plan de la fase 2, tal como está en esta rebanada: el
 cliente Go del protocolo IPC persistente y un visor mínimo en Bubble Tea con dos
 modos de representación. El **modo híbrido** (por defecto) dibuja la geometría de
-Blitz con texto nativo, color ANSI, imágenes SIXEL, selección de texto con
+Blitz con texto nativo, color ANSI, imágenes dibujadas con el protocolo de
+gráficos detectado (SIXEL o Kitty), selección de texto con
 copia por OSC 52 y la capa de ratón (clic y rueda). El **modo visual** dibuja el
-viewport entero como un único raster SIXEL y deja encima una capa de interacción.
+viewport entero como un único raster con ese mismo protocolo y deja encima una
+capa de interacción.
 El protocolo que se consume es el de `ipc-protocol.md`; el modo híbrido completo
 de la sección 5.1 del plan solo está implementado en parte, y este documento dice
 en qué parte. La comparación de `5.3` está empezada con lo que se pudo medir en la
@@ -44,8 +46,8 @@ binarios se rechaza; los bytes de imagen se acotan además a 1 MiB por imagen y
 ### Visor (`cmd/render-viewer`)
 
 - `-mode hybrid|visual` elige la representación. `hybrid` es el valor por defecto
-y su salida no cambia: texto nativo, una secuencia SIXEL por imagen y las mismas
-claves. `visual` se describe en [Modo visual](#modo-visual).
+y su salida no cambia: texto nativo, una secuencia de gráficos por imagen y las
+mismas claves. `visual` se describe en [Modo visual](#modo-visual).
 - Carga un fixture local con `load_document` y pide su geometría con
   `get_layout`.
 - Dibuja las tiradas de texto en su celda, con color ANSI TrueColor validado,
@@ -66,12 +68,13 @@ claves. `visual` se describe en [Modo visual](#modo-visual).
   viewport, se desplaza hasta él.
 - `Enter` abre la confirmación explícita; solo `y` entrega el enlace al abridor
   del sistema, y solo si el esquema es `http`, `https` o `mailto`.
-- Las imágenes disponibles se dibujan con SIXEL dentro de la caja que informa
-  `get_images`, a partir de los bytes codificados de cada imagen y no de un
-  render del viewport. Cuando el motor no puede enviar esos bytes, el visor
-  recurre al render del viewport y lo dice. Una imagen bloqueada, ilegible o sin
-  píxeles conserva su marcador: tamaño declarado y motivo, sin red. El detalle
-  está en [Imágenes SIXEL](#imágenes-sixel).
+- Las imágenes disponibles se dibujan con SIXEL o con Kitty, según lo que el
+  entorno declare, dentro de la caja que informa `get_images`, a partir de los
+  bytes codificados de cada imagen y no de un render del viewport. Cuando el
+  motor no puede enviar esos bytes, el visor recurre al render del viewport y lo
+  dice. Una imagen bloqueada, ilegible o sin píxeles conserva su marcador:
+  tamaño declarado y motivo, sin red. El detalle está en
+  [Imágenes: SIXEL y Kitty](#imágenes-sixel-y-kitty).
 - Sin binario del renderizador el visor lo dice, muestra el texto plano del
   fixture y sigue siendo navegable.
 - Selecciona texto con el teclado y lo copia al portapapeles del terminal con
@@ -170,7 +173,7 @@ frame.
 - Selección en el modo visual.
 - Windows Terminal: verificar teclado, ratón y OSC 52 en esa plataforma.
 
-## Imágenes SIXEL
+## Imágenes: SIXEL y Kitty
 
 ### De dónde salen los píxeles
 
@@ -230,58 +233,105 @@ tamaño producen la misma secuencia SIXEL. La línea de estado nombra la regla
 aplicada: `cell 9.0x18.0 px (TIOCGWINSZ)` o `no cell metrics: 1:1 css px`. Nunca
 se supone un tamaño de celda en silencio.
 
+Con Kitty el tamaño y la colocación se reparten en dos partes del mismo
+protocolo: el PNG transmitido lleva la imagen ya escalada al destino de la
+regla de tamaño (los mismos píxeles que SIXEL codifica en su paleta) y la
+colocación `c,r` pide la rejilla de celdas que la caja reserva, derivada del
+destino con el mismo tamaño de celda medido. En el respaldo del recorte del
+viewport, que no escala a píxeles de dispositivo, la rejilla sale de las
+constantes CSS de esta rebanada (5,5 × 22 px), la misma correspondencia que
+hace el dibujo 1:1.
+
 ### Detección de soporte
 
-`-graphics` acepta `auto` (por defecto), `sixel` y `none`.
+`-graphics` acepta `auto` (por defecto), `sixel`, `kitty` y `none`.
 
 - `none` nunca emite una secuencia de gráficos: cada imagen deja su caja
   etiquetada.
-- `sixel` es la orden explícita y se obedece aunque el entorno no anuncie nada.
-- `auto` solo activa SIXEL si el entorno declara la capacidad: `TERM` con
-  `sixel` (por ejemplo `xterm-sixel`), `TERM` igual a `foot`, `mlterm`, `yaft` o
-  `mintty` (con o sin sufijo), o `TERM_PROGRAM=WezTerm`. Cualquier otra
-  terminal, incluida `xterm-kitty`, se queda con marcadores. La detección es por
-  capacidad declarada, no una prueba activa de la terminal.
+- `sixel` es la orden explícita y se obedece aunque el entorno no anuncie nada,
+  como antes.
+- `kitty` es la orden explícita de Kitty, pero a diferencia de `sixel` exige que
+  el entorno declare el soporte: en una terminal que no anuncia Kitty la bandera
+  se niega con el motivo en la línea de estado (`-graphics=kitty refused: …`) y
+  el dibujo retrocede a SIXEL si el entorno lo anuncia (`TERM=foot`, por
+  ejemplo) y a marcadores si no. Nunca se envía una secuencia de Kitty a una
+  terminal que no la pidió.
+- `auto` elige por entorno, Kitty antes que SIXEL: `TERM` con `kitty` (por
+  ejemplo `xterm-kitty`), `TERM_PROGRAM=kitty` o la presencia de
+  `KITTY_WINDOW_ID` activan Kitty; `TERM` con `sixel` (`xterm-sixel`), `TERM`
+  igual a `foot`, `mlterm`, `yaft` o `mintty` (con o sin sufijo), o
+  `TERM_PROGRAM=WezTerm` activan SIXEL. Cualquier otra terminal se queda con
+  marcadores. La detección es por capacidad declarada, no una prueba activa de
+  la terminal.
 
 El tamaño de celda es independiente de esa detección: se consulta igual con
-`-graphics=sixel`, y una terminal que anuncia SIXEL pero no píxeles dibuja a
-1:1. `-image-source` elige la fuente de píxeles y también es ortogonal.
+`-graphics=kitty` y con `-graphics=sixel`, y una terminal que anuncia gráficos
+pero no píxeles dibuja a 1:1. `-image-source` elige la fuente de píxeles y
+también es ortogonal.
 
-Sin SIXEL el visor no envía ni un byte de gráfico: lo comprueban las pruebas y
-el modo `-snapshot` en este entorno (`TERM=xterm-256color`), cuyo frame no
-contiene ningún `ESC P`.
+Sin soporte declarado el visor no envía ni un byte de gráfico, de SIXEL ni de
+Kitty: lo comprueban las pruebas y el modo `-snapshot` en este entorno
+(`TERM=xterm-256color`), cuyo frame no contiene ni `ESC P` ni `ESC _ G`.
 
 ### Secuencias exactas
 
 Todo lo que se escribe alrededor de la geometría del mensaje lo genera el visor;
-del correo solo sale texto saneado. Las secuencias son:
+del correo solo sale texto saneado. Las secuencias comunes a los dos protocolos
+son:
 
 | Secuencia | Qué hace | Cuándo |
 |---|---|---|
 | `ESC[2J` | borra la pantalla | al principio de **cada** frame y al salir |
 | `ESC[H` | cursor al origen | tras el borrado |
 | `ESC[<fila>;<col>H` | cursor a una celda (base 1) | antes de cada fila de texto y de cada imagen |
+| `ESC _ G a=d,d=A,q=1 ESC \` | borra del terminal los gráficos colocados (borrado propio de Kitty) | en cada frame con Kitty, antes de los gráficos, y al salir |
+
+Con SIXEL, por imagen:
+
+| Secuencia | Qué hace | Cuándo |
+|---|---|---|
 | `ESC P 0;1;0q` | abre el bloque SIXEL: DCS, macro de píxel 1:1, fondo transparente, rejilla 0 | por imagen |
 | `"1;1;<ancho>;<alto>` | atributos de trama en píxeles | por imagen |
 | `#<n>;2;<r>;<g>;<b>` | registro de color RGB (0–100 por canal) | paleta 6×6×6 de la imagen |
 | `#<n>` + datos | selecciona el registro y pinta una banda de 6 filas; `?`–`~` son los píxeles, `!n` repite, `$` vuelve al inicio de la banda, `-` baja 6 filas | datos |
 | `ESC \` | cierra el bloque (ST) | por imagen |
 
-La paleta es fija de 6×6×6 (216 registros) y cada banda de seis filas declara
-solo los dieciséis colores más frecuentes de esa banda; el resto se aproxima al
-más cercano de los dieciséis para que una foto no abra un paso por color. Una
-zona de más de 240 000 píxeles se reduce por muestreo entero; una secuencia de
-más de 1 MiB no se codifica: esa imagen conserva su marcador y la línea de
+Con Kitty, por imagen y por el raster del modo visual: cada trozo es un APC
+`ESC _ G <controles>;<payload> ESC \`.
+
+| Controles | Qué hacen | Cuándo |
+|---|---|---|
+| `a=T,f=32,q=1,c=<cols>,r=<rows>` | transmite la imagen (a=T) como bytes PNG (f=32), silencia la respuesta del terminal (q=1) y pide la colocación en la rejilla `c,r` de celdas | en el primer trozo |
+| `m=1` | anuncia que sigue otro trozo de la misma transmisión | en cada trozo menos el último |
+
+El payload es base64 del PNG, troceado a lo sumo en 4096 bytes base64 por APC
+(los intermedios declaran `m=1` y cierran igualmente con `ESC \`); el terminal
+toma las dimensiones del PNG, así que el visor no repite `s`/`v`. La rejilla
+`c,r` es lo que coloca y escala el gráfico en la celda de su caja: sale del
+destino de la regla de tamaño con el tamaño de celda medido, la misma geometría
+que SIXEL. El color lo lleva el PNG, sin paleta compartida: es el mismo
+escalado, sin la cuantización de 6×6×6. El presupuesto de secuencia es el
+mismo de 1 MiB; una imagen que no cabe conserva su marcador y la línea de
 estado lo dice.
+
+La paleta SIXEL es fija de 6×6×6 (216 registros) y cada banda de seis filas
+declara solo los dieciséis colores más frecuentes de esa banda; el resto se
+aproxima al más cercano de los dieciséis para que una foto no abra un paso por
+color. Una zona de más de 240 000 píxeles se reduce por muestreo entero; una
+secuencia de más de 1 MiB no se codifica: esa imagen conserva su marcador y la
+línea de estado lo dice.
 
 ### Limpieza: un escritor y un borrado por frame
 
 El visor escribe cada frame completo por un único escritor (`os.Stdout`), con el
 dibujo de Bubble Tea desactivado (`View()` del programa devuelve la cadena
-vacía). Un frame es siempre: `ESC[2J` + `ESC[H`, cada fila de texto en su celda y
-después cada bloque SIXEL en la celda de su caja. Como el borrado va antes de
-todo, no puede quedar un píxel de un frame anterior al desplazar,
-redimensionar, recargar el mensaje o cambiar de documento.
+vacía). Un frame es siempre: `ESC[2J` + `ESC[H`, con Kitty además `ESC _ G
+a=d,d=A,q=1 ESC \`, cada fila de texto en su celda y después cada bloque de
+gráficos en la celda de su caja. Como el borrado va antes de todo, no puede
+quedar un píxel de un frame anterior al desplazar, redimensionar, recargar el
+mensaje o cambiar de documento. Con Kitty el borrado de pantalla no retira los
+gráficos ya colocados: el borrado propio del protocolo (`a=d,d=A`) se envía en
+cada frame antes de los gráficos y al salir.
 
 Además:
 
@@ -317,8 +367,9 @@ terminal.
 
 Tras cada maquetación visible el visor pide `render` para **el viewport visible**
 y el desplazamiento aplicado, decodifica el PNG y lo codifica como un solo bloque
-SIXEL colocado en el origen del área de contenido. No se pide `get_images`: los
-píxeles de cada imagen ya están dentro del render.
+de gráficos (SIXEL o Kitty, el protocolo detectado) colocado en el origen del
+área de contenido. No se pide `get_images`: los píxeles de cada imagen ya están
+dentro del render.
 
 El tamaño del render es siempre el del panel, nunca el del documento:
 
@@ -373,8 +424,8 @@ dibuja en el cuerpo.
 ### Limpieza
 
 Se reutiliza el escritor único y el borrado del principio de cada frame
-(`ESC[2J` + `ESC[H`). Además, el raster no se reutiliza con una geometría que ya
-no es la suya:
+(`ESC[2J` + `ESC[H`, con Kitty además el borrado `a=d,d=A` antes del raster).
+Además, el raster no se reutiliza con una geometría que ya no es la suya:
 
 - un paso de scroll no adelanta el offset ni repinta: el raster viejo permanece
   visible hasta que `scroll` confirma el desplazamiento y llega el render de ese
@@ -394,10 +445,11 @@ pulsación que no cambia nada.
 
 El modo visual no dibuja un cuerpo vacío cuando no puede dibujar el raster:
 
-- **Sin SIXEL** (`-graphics=none` o un entorno que no lo anuncia) no se pide
-  ningún `render`. La línea de estado dice `visual mode unavailable: no sixel
-  support detected · showing hybrid` y el cuerpo se dibuja con el camino del modo
-  híbrido. Es la misma salida que se obtiene aquí con `TERM=xterm-256color`.
+- **Sin gráficos** (`-graphics=none` o un entorno que no anuncia ni SIXEL ni
+  Kitty) no se pide ningún `render`. La línea de estado dice `visual mode
+  unavailable: no graphics support detected · showing hybrid` y el cuerpo se
+  dibuja con el camino del modo híbrido. Es la misma salida que se obtiene aquí
+  con `TERM=xterm-256color`.
 - **Render fallido o fuera de presupuesto.** Si `render` falla, el PNG no
   decodifica o la secuencia supera los 1 MiB, el raster no se emite, la línea de
   estado nombra el motivo y el cuerpo vuelve al texto nativo. El informe de
@@ -407,8 +459,6 @@ El modo visual no dibuja un cuerpo vacío cuando no puede dibujar el raster:
 
 ### Qué no hace todavía
 
-- Kitty Graphics Protocol: esta rebanada usa SIXEL, el protocolo que el visor ya
-  tenía. La sección 5.2 del plan nombra Kitty y la 7.2 lo deja para más adelante.
 - Selección en el modo visual: la del modo híbrido ya está en
   [Selección y portapapeles](#selección-y-portapapeles-osc-52).
 - Hipervínculos OSC 8.
@@ -508,8 +558,11 @@ COLUMNS=80 LINES=20 /tmp/render-viewer.exe -snapshot -mode visual -graphics=sixe
 ```
 
 El frame contiene un solo `ESC P`; el resto es texto de las dos filas de estado.
-La misma orden sin `-graphics=sixel` (o con `-graphics=none`) imprime `visual mode
-unavailable: no sixel support detected · showing hybrid` y ningún `ESC P`.
+La misma orden con `-graphics=auto` y `TERM=xterm-kitty` imprime `graphics: kitty
+(TERM=xterm-kitty)`, un solo `ESC _ G a=T,f=32,q=1,c=…,r=…;` y el borrado `ESC _ G
+a=d,d=A,q=1 ESC \` al principio del frame; y sin soporte detectado (o con
+`-graphics=none`) imprime `visual mode unavailable: no graphics support detected
+· showing hybrid` sin `ESC P` ni `ESC _ G`.
 
 **Verificación manual pendiente, en un terminal con SIXEL real** (aquí no hay
 ninguno; no se afirma que se vea):
@@ -531,7 +584,6 @@ el aviso y el texto híbrido, nunca un panel vacío.
 
 ## Qué queda fuera de esta rebanada
 
-- Kitty Graphics Protocol (sección 5.1 y 7.2 del plan); el modo visual usa SIXEL.
 - Tamaño de celda en Windows: queda documentado lo que haría falta y la ruta usa
   el respaldo 1:1, también para el raster del modo visual.
 - Hipervínculos OSC 8, la selección por ratón (arrastrar) y la selección en el
@@ -568,8 +620,9 @@ MAILRAIL_RENDERER=mailrail-renderer-poc/target/release/render-poc \
 La raíz legible del renderizador es, por defecto, el directorio del propio
 fixture; `-root` la cambia. Nunca hay una ruta absoluta escrita en el código.
 `-mode` elige la representación (`hybrid` por defecto o `visual`), `-graphics`
-el protocolo de dibujo y `-image-source` la fuente de píxeles (`auto`, `bytes` o
-`viewport`); todas tienen valores por defecto seguros. `-select` y `-copy`
+el protocolo de dibujo (`auto`, `sixel`, `kitty` o `none`) y `-image-source` la
+fuente de píxeles (`auto`, `bytes` o `viewport`); todas tienen valores por
+defecto seguros. `-select` y `-copy`
 reproducen la selección y la copia en `-snapshot` (ver
 [Selección y portapapeles](#selección-y-portapapeles-osc-52)).
 
@@ -615,8 +668,30 @@ en el entorno de esta rebanada; los números del camino real son los mismos
 ejecución con `render-poc`.
 
 La misma orden con `-graphics=auto` en este entorno imprime
-`graphics: placeholders (no sixel support detected)` y ningún `ESC P` en el
-frame.
+`graphics: placeholders (no graphics support detected)` y ningún `ESC P` ni
+`ESC _ G` en el frame.
+
+Con Kitty, la misma orden con `TERM=xterm-kitty` (o `-graphics=kitty` en una
+terminal que lo anuncia) imprime la misma línea de celda con el prefijo Kitty y
+el protocolo nombrado:
+
+```sh
+TERM=xterm-kitty COLUMNS=80 LINES=20 /tmp/render-viewer -snapshot -graphics=auto \
+  -renderer mailrail-renderer-poc/target/release/render-poc \
+  mailrail-renderer-poc/fixtures/cid-image.eml >/tmp/frame.bin
+# stderr:
+# graphics: kitty (TERM=xterm-kitty)
+# image 1 at row 5 column 4 (zero-based 4,3): box 180x54 css px, crop 180x54 px, kitty 359 bytes, prefix "\x1b_Ga=T,f=32,q=1,c=33,r=2;iVBORw0KGgoAAAA"…
+```
+
+y el frame contiene un `ESC _ G a=d,d=A,q=1 ESC \` antes del gráfico y ningún
+`ESC P`.
+
+`-graphics=kitty` en una terminal que no anuncia Kitty se niega y retrocede:
+con `TERM=foot` imprime `graphics: sixel (-graphics=kitty refused: the terminal
+does not declare kitty; TERM=foot)` y dibuja el bloque SIXEL; con
+`TERM=xterm-256color` imprime `graphics: placeholders (-graphics=kitty refused:
+no graphics support detected)` y no envía ni un byte de gráfico.
 
 En `newsletter.html` la misma orden muestra el peso aplicado dentro de las
 filas del frame: la cabecera sale con `ESC[1m` y el párrafo del cuerpo sin
@@ -892,6 +967,24 @@ los gráficos viejos al cambiar la maquetación o el tamaño, frame idéntico no
 reenviado, offset del scroll aplicado solo cuando el renderizador lo confirma y
 borrado antes de salir.
 
+De Kitty: la detección por entorno (`TERM=xterm-kitty`, `TERM_PROGRAM=kitty`,
+`KITTY_WINDOW_ID`) y la preferencia por Kitty en `auto`; la cadena de degradación
+de la bandera forzada (con soporte Kitty se obedece, con `TERM=foot` retrocede a
+SIXEL, en una terminal muda retrocede a marcadores, y `-graphics=sixel` y
+`-graphics=none` se siguen obedeciendo); la forma exacta de la secuencia (APC
+`a=T,f=32,q=1,c,r;` con ST, payload base64 que decodifica como PNG con las
+dimensiones de la imagen, troceado de 4096 bytes base64 por APC con `m=1` en los
+intermedios y cada trozo cerrado con ST); el rechazo de una colocación sin
+columnas o filas, de una imagen vacía y de una secuencia por encima del
+presupuesto de 1 MiB sin emitir nada a medias; el dibujo por imagen con las
+mismas celdas que SIXEL (fila 1, columna 23 para la primera caja del fixture) y
+el marcador de la imagen bloqueada; la misma regla de tamaño que SIXEL (63x18 px
+con una celda de 9x18) y la colocación `c=7,r=1`; el borrado `a=d,d=A` antes de
+cualquier gráfico en el frame, también al desplazar, redimensionar y salir, sin
+ningún `ESC P`; y el modo visual con Kitty: un único raster APC sin `get_images`
+y sin secuencia SIXEL, colocado en el origen, con el mismo tamaño que el raster
+SIXEL y la degradación a texto híbrido sin soporte.
+
 Del camino nuevo: los bytes viajan y se validan (firma, cabecera, tipo, tamaño
 declarado, dimensiones y digest), un payload corrupto se rechaza con un error de
 protocolo que nombra la comprobación que falló (ocho casos: firma, tamaño
@@ -944,6 +1037,27 @@ misma imagen: es el respaldo.
 En `base64-images.html` el `data:` válido se dibuja como un cuadrado verde y el
 inválido conserva su marcador `▣` con su tamaño y su motivo, sin red.
 
+**Comprobación manual pendiente, en una terminal con Kitty real** (aquí no hay
+ninguna; lo que sí está verificado en este entorno es la detección y las bytes
+del frame con `-snapshot`):
+
+```sh
+go build -o /tmp/render-viewer ./cmd/render-viewer
+/tmp/render-viewer -graphics=kitty \
+  -renderer mailrail-renderer-poc/target/release/render-poc \
+  mailrail-renderer-poc/fixtures/cid-image.eml
+```
+
+Debe cumplirse: la línea de estado dice `1 kitty` y el motivo de detección (`kitty (forced by
+-graphics=kitty)` o `kitty (TERM=xterm-kitty)`), el PNG incrustado se ve en la
+celda de su caja con la misma colocación que SIXEL, el desplazamiento
+(`↓`/`j`), el redimensionado y `q` no dejan gráfico residual (el borrado
+`a=d,d=A` se envía en cada frame y al salir), y repetir con
+`-graphics=kitty` dentro de una terminal que no sea Kitty muestra la negación de
+la bandera y el dibujo por el protocolo que el entorno anuncia (SIXEL en `foot`,
+marcadores en `xterm-256color`). Lo que aquí no se puede afirmar: que un Kitty
+real renderice el PNG, porque no hay terminal Kitty en esta máquina.
+
 La prueba viva del cliente comprueba contra el binario real que la cabecera
 de `password-reset.html` llega con peso `700` y que el párrafo del cuerpo no es
 negrita.
@@ -957,10 +1071,10 @@ mise exec rust@latest -- cargo test
 
 ## Siguiente paso de la etapa C
 
-Con el cliente, el texto nativo, las imágenes SIXEL, el modo visual, la
+Con el cliente, el texto nativo, las imágenes SIXEL y Kitty, el modo visual, la
 selección de teclado con copia OSC 52 y el ratón en los dos modos en pie, la
-etapa C sigue con lo que el plan nombra y esta rebanada deja fuera: Kitty
-Graphics Protocol (5.1 y 7.2), la selección por ratón y en el modo visual, la
-verificación en Windows Terminal (teclado, ratón, selección y OSC 52), y cerrar
-la comparación de `5.3` con las filas que aquí quedan pendientes: fidelidad de
-forma del raster, fluidez y compatibilidad en terminales SIXEL reales.
+etapa C sigue con lo que el plan nombra y esta rebanada deja fuera: la
+selección por ratón y en el modo visual, la verificación en Windows Terminal
+(teclado, ratón, selección y OSC 52), y cerrar la comparación de `5.3` con las
+filas que aquí quedan pendientes: fidelidad de forma del raster, fluidez y
+compatibilidad en terminales SIXEL y Kitty reales.

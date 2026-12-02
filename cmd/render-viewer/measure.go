@@ -44,8 +44,8 @@ func runMeasure(viewer *model, rendererPID func() int, cols, rows, steps int) er
 		formatPX(cellWidthPX)+" x "+formatPX(cellHeightPX), viewer.metrics.note())
 	report("first visible frame: %s", viewer.firstFrame.Round(time.Millisecond))
 	if viewer.mode == modeVisual && viewer.raster != nil {
-		report("raster: %dx%d px from the %dx%d px viewport, sixel %d bytes",
-			viewer.raster.width, viewer.raster.height, viewer.raster.naturalWidth, viewer.raster.naturalHeight, len(viewer.raster.seq))
+		report("raster: %dx%d px from the %dx%d px viewport, %s %d bytes",
+			viewer.raster.width, viewer.raster.height, viewer.raster.naturalWidth, viewer.raster.naturalHeight, graphicsName(viewer.graphics), len(viewer.raster.seq))
 	}
 
 	selfBefore, treeBefore, memErr := processTreeBytes(rendererPID())

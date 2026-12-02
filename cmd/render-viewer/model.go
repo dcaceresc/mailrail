@@ -181,7 +181,7 @@ func newModel(engine engine, path string, openURL func(string) error) *model {
 		now:          time.Now,
 		focus:        -1,
 		graphics:     graphicsPlaceholders,
-		graphicsNote: "placeholders (no sixel support detected)",
+		graphicsNote: "placeholders (no graphics support detected)",
 		imageSource:  imageSourceAuto,
 		metrics:      metrics,
 		renderer:     engine.Describe(),
@@ -924,8 +924,8 @@ func (m *model) statusLine() string {
 		parts = append(parts, fmt.Sprintf("scroll %.0f/%.0f", m.offsetY, m.maxOffset()))
 		parts = append(parts, fmt.Sprintf("%d links", len(m.links)))
 		parts = append(parts, fmt.Sprintf("%d images", len(m.layout.ReportableImages())))
-		if m.mode == modeHybrid && m.graphics == graphicsSixel {
-			parts = append(parts, fmt.Sprintf("%d sixel", len(m.images)))
+		if m.mode == modeHybrid && m.graphics != graphicsPlaceholders {
+			parts = append(parts, fmt.Sprintf("%d %s", len(m.images), graphicsName(m.graphics)))
 			// Qué camino dibujó los píxeles y qué regla de tamaño se aplicó: el
 			// respaldo y el dibujo 1:1 se anuncian en la misma línea.
 			if m.imageSourcePath != "" {
@@ -1024,6 +1024,13 @@ func (m *model) frame() string {
 	var out strings.Builder
 	out.WriteString(clearScreen)
 	out.WriteString(cursorHome)
+	// En Kitty el borrado de pantalla no retira los gráficos ya colocados: el
+	// borrado propio del protocolo (a=d,d=A) va antes de cualquier gráfico
+	// nuevo, con lo que un scroll, un redimensionado o un recarga no dejan
+	// residuo ni duplicado.
+	if m.graphics == graphicsKitty {
+		out.WriteString(kittyDeleteAll)
+	}
 	lines := strings.Split(m.View(), "\n")
 	if m.raster != nil {
 		out.WriteString(cursorTo(m.raster.row, m.raster.col))
@@ -1073,5 +1080,11 @@ func (m *model) clear() {
 		return
 	}
 	m.lastFrame = ""
-	_, _ = io.WriteString(m.out, clearScreen+cursorHome)
+	// Al salir, Kitty pide además el borrado propio del protocolo: los gráficos
+	// colocados no desaparecen solo con el borrado de pantalla.
+	suffix := ""
+	if m.graphics == graphicsKitty {
+		suffix = kittyDeleteAll
+	}
+	_, _ = io.WriteString(m.out, clearScreen+cursorHome+suffix)
 }

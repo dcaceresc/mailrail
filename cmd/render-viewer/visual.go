@@ -34,8 +34,8 @@ type visualPlan struct {
 // desplazamiento, así que un correo extenso nunca produce una imagen de sus
 // dimensiones completas.
 func prepareVisualRaster(ctx context.Context, engine engine, layout renderclient.Layout, viewport renderclient.Viewport, cols, rows int, mode graphicsMode, metrics cellMetrics) visualPlan {
-	if mode != graphicsSixel {
-		return visualPlan{note: "no sixel support detected"}
+	if mode == graphicsPlaceholders {
+		return visualPlan{note: "no graphics support detected"}
 	}
 	if !viewport.Valid() || cols <= 0 || rows <= 0 {
 		return visualPlan{note: "no visible viewport to paint"}
@@ -67,9 +67,9 @@ func prepareVisualRaster(ctx context.Context, engine engine, layout renderclient
 	}
 	width, height := viewportTargetSize(viewport, metrics, maxWidth, maxHeight)
 	scaled := scaleImage(frame, width, height)
-	encoded, ok := encodeSixel(scaled, scaled.Bounds())
+	encoded, ok := encodeGraphic(mode, scaled, metrics)
 	if !ok {
-		return visualPlan{note: fmt.Sprintf("the viewport raster exceeds the %d KiB sequence budget", sixelMaxBytes/1024)}
+		return visualPlan{note: fmt.Sprintf("the viewport raster exceeds the %d KiB sequence budget", sequenceBudget(mode)/1024)}
 	}
 	return visualPlan{
 		raster: &imageGraphic{

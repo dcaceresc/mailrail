@@ -529,7 +529,7 @@ func TestPrepareVisualRasterRefusesWithoutSixel(t *testing.T) {
 	if plan.raster != nil {
 		t.Fatal("a plan without sixel support produced a raster")
 	}
-	if !strings.Contains(plan.note, "sixel") {
+	if !strings.Contains(plan.note, "graphics") {
 		t.Fatalf("note = %q, want the missing support named", plan.note)
 	}
 	if engine.renders != 0 {

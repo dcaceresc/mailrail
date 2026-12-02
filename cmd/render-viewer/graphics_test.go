@@ -29,7 +29,7 @@ func TestDetectGraphicsOnlyWhenTheTerminalAdvertisesSixel(t *testing.T) {
 		{"yaft", map[string]string{"TERM": "yaft-256color"}, graphicsSixel},
 		{"wezterm", map[string]string{"TERM": "xterm-256color", "TERM_PROGRAM": "WezTerm"}, graphicsSixel},
 		{"plain xterm", map[string]string{"TERM": "xterm-256color"}, graphicsPlaceholders},
-		{"kitty", map[string]string{"TERM": "xterm-kitty"}, graphicsPlaceholders},
+		{"kitty", map[string]string{"TERM": "xterm-kitty"}, graphicsKitty},
 		{"no environment", map[string]string{}, graphicsPlaceholders},
 	}
 	for _, test := range cases {

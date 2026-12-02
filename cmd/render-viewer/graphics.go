@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"fmt"
+	"image"
 	"math"
 	"strings"
 
@@ -19,14 +20,82 @@ const (
 	graphicsPlaceholders graphicsMode = iota
 	// graphicsSixel dibuja los píxeles de cada imagen con SIXEL.
 	graphicsSixel
+	// graphicsKitty dibuja los píxeles de cada imagen con el protocolo de
+	// gráficos de Kitty: bytes PNG por APC y colocación por rejilla de celdas.
+	graphicsKitty
 )
 
 // Valores de la bandera -graphics.
 const (
-	graphicsAuto   = "auto"
-	graphicsFlagOn = "sixel"
-	graphicsFlagOf = "none"
+	graphicsAuto      = "auto"
+	graphicsFlagOn    = "sixel"
+	graphicsFlagKitty = "kitty"
+	graphicsFlagOf    = "none"
 )
+
+// graphicsName nombra el protocolo en la línea de estado y en el informe de
+// -snapshot. Un modo sin píxeles no recibe nombre: no se dibujó nada.
+func graphicsName(mode graphicsMode) string {
+	switch mode {
+	case graphicsSixel:
+		return "sixel"
+	case graphicsKitty:
+		return "kitty"
+	}
+	return ""
+}
+
+// sequenceBudget es el tope de bytes de una secuencia del protocolo elegido.
+func sequenceBudget(mode graphicsMode) int {
+	if mode == graphicsKitty {
+		return kittyMaxBytes
+	}
+	return sixelMaxBytes
+}
+
+// encodedGraphic es la secuencia y el tamaño en píxeles de dispositivo que
+// declara, en el protocolo que la produjo.
+type encodedGraphic struct {
+	seq           string
+	width, height int
+}
+
+// encodeGraphic convierte la imagen ya escalada en la secuencia del protocolo
+// elegido. Para SIXEL las dimensiones salen del muestreo; para Kitty el PNG
+// lleva el tamaño completo del destino y la colocación c,r las celdas.
+func encodeGraphic(mode graphicsMode, scaled image.Image, metrics cellMetrics) (encodedGraphic, bool) {
+	bounds := scaled.Bounds()
+	switch mode {
+	case graphicsSixel:
+		encoded, ok := encodeSixel(scaled, bounds)
+		return encodedGraphic{seq: encoded.seq, width: encoded.width, height: encoded.height}, ok
+	case graphicsKitty:
+		cols := int(math.Round(float64(bounds.Dx()) / metrics.cellWidth()))
+		rows := int(math.Round(float64(bounds.Dy()) / metrics.cellHeight()))
+		if cols < 1 {
+			cols = 1
+		}
+		if rows < 1 {
+			rows = 1
+		}
+		encoded, ok := encodeKitty(scaled, cols, rows)
+		return encodedGraphic{seq: encoded.seq, width: bounds.Dx(), height: bounds.Dy()}, ok
+	}
+	return encodedGraphic{}, false
+}
+
+// cropImage copia la zona indicada del frame a una imagen nueva. El recorte del
+// viewport es el camino de respaldo; Kitty necesita los píxeles sueltos para
+// reencodearlos como PNG.
+func cropImage(source image.Image, rect image.Rectangle) image.Image {
+	target := image.NewNRGBA(image.Rect(0, 0, rect.Dx(), rect.Dy()))
+	for row := 0; row < rect.Dy(); row++ {
+		for col := 0; col < rect.Dx(); col++ {
+			target.Set(col, row, source.At(rect.Min.X+col, rect.Min.Y+row))
+		}
+	}
+	return target
+}
 
 // imageSource es de dónde salen los píxeles de cada imagen.
 type imageSource int
@@ -87,20 +156,51 @@ func cursorTo(row, col int) string {
 	return fmt.Sprintf("\x1b[%d;%dH", row+1, col+1)
 }
 
-// detectGraphics decide si se pueden enviar secuencias SIXEL. Sin bandera
+// detectGraphics decide qué protocolo de gráficos se puede usar. Sin bandera
 // explícita solo se aceptan terminales que anuncian el soporte en el entorno:
-// mandar un gráfico a una terminal que no lo consume deja basura o texto.
+// mandar un gráfico a una terminal que no lo consume deja basura o texto. La
+// orden explícita de SIXEL se obedece sin entorno; la de Kitty exige que el
+// entorno la declare y retrocede a SIXEL cuando lo anuncian, y a marcadores
+// cuando no.
 func detectGraphics(requested string, getenv func(string) string) (graphicsMode, string) {
 	switch strings.ToLower(strings.TrimSpace(requested)) {
 	case graphicsFlagOn:
 		return graphicsSixel, "sixel (forced by -graphics=sixel)"
+	case graphicsFlagKitty:
+		if reason := kittyEnvironment(getenv); reason != "" {
+			return graphicsKitty, "kitty (forced by -graphics=kitty)"
+		}
+		if reason := sixelEnvironment(getenv); reason != "" {
+			return graphicsSixel, "sixel (-graphics=kitty refused: the terminal does not declare kitty; " + reason + ")"
+		}
+		return graphicsPlaceholders, "placeholders (-graphics=kitty refused: no graphics support detected)"
 	case graphicsFlagOf:
 		return graphicsPlaceholders, "placeholders (-graphics=none)"
+	}
+	if reason := kittyEnvironment(getenv); reason != "" {
+		return graphicsKitty, "kitty (" + reason + ")"
 	}
 	if reason := sixelEnvironment(getenv); reason != "" {
 		return graphicsSixel, "sixel (" + reason + ")"
 	}
-	return graphicsPlaceholders, "placeholders (no sixel support detected)"
+	return graphicsPlaceholders, "placeholders (no graphics support detected)"
+}
+
+// kittyEnvironment devuelve el motivo por el que el entorno anuncia el protocolo
+// de Kitty, o la cadena vacía. Como sixelEnvironment, es detección por
+// capacidad declarada, no una prueba de la terminal.
+func kittyEnvironment(getenv func(string) string) string {
+	term := strings.ToLower(strings.TrimSpace(getenv("TERM")))
+	if term != "" && strings.Contains(term, "kitty") {
+		return "TERM=" + term
+	}
+	if strings.EqualFold(strings.TrimSpace(getenv("TERM_PROGRAM")), "kitty") {
+		return "TERM_PROGRAM=" + getenv("TERM_PROGRAM")
+	}
+	if strings.TrimSpace(getenv("KITTY_WINDOW_ID")) != "" {
+		return "KITTY_WINDOW_ID=" + strings.TrimSpace(getenv("KITTY_WINDOW_ID"))
+	}
+	return ""
 }
 
 // sixelEnvironment devuelve el motivo por el que el entorno anuncia SIXEL, o la
@@ -169,7 +269,7 @@ type graphicsPlan struct {
 // Un fallo aquí nunca deja el mensaje sin dibujar: se vuelve a las cajas
 // etiquetadas.
 func prepareGraphics(ctx context.Context, engine engine, layout renderclient.Layout, viewport renderclient.Viewport, cols, rows int, mode graphicsMode, source imageSource, metrics cellMetrics) graphicsPlan {
-	if mode != graphicsSixel {
+	if mode == graphicsPlaceholders {
 		return graphicsPlan{}
 	}
 	wanted := 0
@@ -184,21 +284,21 @@ func prepareGraphics(ctx context.Context, engine engine, layout renderclient.Lay
 	scale := metrics.note()
 	switch source {
 	case imageSourceViewport:
-		plan := prepareFromViewport(ctx, engine, layout, viewport, cols, rows)
+		plan := prepareFromViewport(ctx, engine, layout, viewport, cols, rows, mode)
 		plan.scale = scale
 		return plan
 	case imageSourceBytes:
-		plan := prepareFromBytes(ctx, engine, layout, cols, rows, metrics)
+		plan := prepareFromBytes(ctx, engine, layout, cols, rows, mode, metrics)
 		plan.scale = scale
 		return plan
 	default:
-		plan := prepareFromBytes(ctx, engine, layout, cols, rows, metrics)
+		plan := prepareFromBytes(ctx, engine, layout, cols, rows, mode, metrics)
 		if len(plan.images) > 0 {
 			plan.scale = scale
 			return plan
 		}
 		reason := plan.note
-		plan = prepareFromViewport(ctx, engine, layout, viewport, cols, rows)
+		plan = prepareFromViewport(ctx, engine, layout, viewport, cols, rows, mode)
 		plan.scale = scale
 		if reason != "" {
 			if plan.note != "" {
@@ -211,7 +311,7 @@ func prepareGraphics(ctx context.Context, engine engine, layout renderclient.Lay
 }
 
 // prepareFromBytes dibuja desde los bytes que `get_images` envía por imagen.
-func prepareFromBytes(ctx context.Context, engine engine, layout renderclient.Layout, cols, rows int, metrics cellMetrics) graphicsPlan {
+func prepareFromBytes(ctx context.Context, engine engine, layout renderclient.Layout, cols, rows int, mode graphicsMode, metrics cellMetrics) graphicsPlan {
 	plan := graphicsPlan{path: "per-image bytes"}
 	served, err := engine.Images(ctx, layout.DocumentID)
 	if err != nil {
@@ -261,7 +361,7 @@ func prepareFromBytes(ctx context.Context, engine engine, layout renderclient.La
 		}
 		width, height := imageTargetSize(image.Box, metrics, maxWidth, maxHeight)
 		scaled := scaleImage(decoded, width, height)
-		encoded, ok := encodeSixel(scaled, scaled.Bounds())
+		encoded, ok := encodeGraphic(mode, scaled, metrics)
 		if !ok {
 			refused++
 			continue
@@ -280,14 +380,14 @@ func prepareFromBytes(ctx context.Context, engine engine, layout renderclient.La
 	}
 	plan.images = graphics
 	if refused > 0 {
-		plan.note = fmt.Sprintf("%d image(s) exceed the %d KiB sequence budget", refused, sixelMaxBytes/1024)
+		plan.note = fmt.Sprintf("%d image(s) exceed the %d KiB sequence budget", refused, sequenceBudget(mode)/1024)
 	}
 	return plan
 }
 
 // prepareFromViewport es el camino anterior: pinta el viewport y recorta de ese
 // PNG la zona de cada caja. Se conserva como respaldo explícito.
-func prepareFromViewport(ctx context.Context, engine engine, layout renderclient.Layout, viewport renderclient.Viewport, cols, rows int) graphicsPlan {
+func prepareFromViewport(ctx context.Context, engine engine, layout renderclient.Layout, viewport renderclient.Viewport, cols, rows int, mode graphicsMode) graphicsPlan {
 	plan := graphicsPlan{path: "viewport render"}
 	reportable := layout.ReportableImages()
 	rendered, err := engine.Render(ctx, layout.DocumentID, viewport, layout.Scroll.Applied)
@@ -314,15 +414,25 @@ func prepareFromViewport(ctx context.Context, engine engine, layout renderclient
 		if !drawableImage(image) {
 			continue
 		}
-		row, col, ok := graphicCell(image, cols, rows)
-		if !ok {
+		row, col, inCell := graphicCell(image, cols, rows)
+		if !inCell {
 			continue
 		}
 		// El alto disponible deja un margen inferior para que el terminal no
 		// desplace la pantalla al pintar el bloque.
 		available := float64(rows-row)*cellHeightPX - sixelBottomMarginPX
 		rect := cropForImage(image.Box, bounds.Dx(), bounds.Dy(), available)
-		encoded, ok := encodeSixel(frame, rect)
+		var encoded encodedGraphic
+		var ok bool
+		if mode == graphicsKitty {
+			// El recorte del viewport es el camino 1:1: el recorte va en píxeles
+			// CSS, así que la colocación sale de las mismas constantes de celda.
+			encoded, ok = encodeGraphic(mode, cropImage(frame, rect), cellMetrics{})
+		} else {
+			sixelEncoded, sixelOK := encodeSixel(frame, rect)
+			encoded = encodedGraphic{seq: sixelEncoded.seq, width: sixelEncoded.width, height: sixelEncoded.height}
+			ok = sixelOK
+		}
 		if !ok {
 			refused++
 			continue
@@ -339,7 +449,7 @@ func prepareFromViewport(ctx context.Context, engine engine, layout renderclient
 	}
 	plan.images = graphics
 	if refused > 0 {
-		plan.note = fmt.Sprintf("%d image crop(s) exceed the %d KiB sequence budget", refused, sixelMaxBytes/1024)
+		plan.note = fmt.Sprintf("%d image crop(s) exceed the %d KiB sequence budget", refused, sequenceBudget(mode)/1024)
 	}
 	return plan
 }
@@ -426,9 +536,9 @@ func (m *model) graphicsReport() []string {
 	if m.mode == modeVisual {
 		if m.raster != nil {
 			lines = append(lines, fmt.Sprintf(
-				"visual: viewport render %dx%d px scaled to %dx%d px, sixel %d bytes, prefix %s",
+				"visual: viewport render %dx%d px scaled to %dx%d px, %s %d bytes, prefix %s",
 				m.raster.naturalWidth, m.raster.naturalHeight, m.raster.width, m.raster.height,
-				len(m.raster.seq), escapePrefix(m.raster.seq, 40),
+				graphicsName(m.graphics), len(m.raster.seq), escapePrefix(m.raster.seq, 40),
 			))
 		} else {
 			reason := m.visualNote
@@ -448,19 +558,19 @@ func (m *model) graphicsReport() []string {
 	for index, graphic := range m.images {
 		if graphic.naturalWidth > 0 && graphic.naturalHeight > 0 {
 			lines = append(lines, fmt.Sprintf(
-				"image %d at row %d column %d (zero-based %d,%d): box %.0fx%.0f css px, payload %dx%d px scaled to %dx%d px, sixel %d bytes, prefix %s",
+				"image %d at row %d column %d (zero-based %d,%d): box %.0fx%.0f css px, payload %dx%d px scaled to %dx%d px, %s %d bytes, prefix %s",
 				index+1, graphic.row+1, graphic.col+1, graphic.row, graphic.col,
 				graphic.image.Width, graphic.image.Height,
 				graphic.naturalWidth, graphic.naturalHeight, graphic.width, graphic.height,
-				len(graphic.seq), escapePrefix(graphic.seq, 40),
+				graphicsName(m.graphics), len(graphic.seq), escapePrefix(graphic.seq, 40),
 			))
 			continue
 		}
 		lines = append(lines, fmt.Sprintf(
-			"image %d at row %d column %d (zero-based %d,%d): box %.0fx%.0f css px, crop %dx%d px, sixel %d bytes, prefix %s",
+			"image %d at row %d column %d (zero-based %d,%d): box %.0fx%.0f css px, crop %dx%d px, %s %d bytes, prefix %s",
 			index+1, graphic.row+1, graphic.col+1, graphic.row, graphic.col,
 			graphic.image.Width, graphic.image.Height, graphic.width, graphic.height,
-			len(graphic.seq), escapePrefix(graphic.seq, 40),
+			graphicsName(m.graphics), len(graphic.seq), escapePrefix(graphic.seq, 40),
 		))
 	}
 	drawn := make(map[int]bool, len(m.images))
@@ -474,7 +584,7 @@ func (m *model) graphicsReport() []string {
 		reason := image.BlockedReason
 		switch {
 		case reason != "":
-		case m.graphics != graphicsSixel:
+		case m.graphics == graphicsPlaceholders:
 			reason = "graphics disabled"
 		case !image.Available:
 			reason = "no pixels"
