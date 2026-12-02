@@ -97,7 +97,7 @@ Tipos:
 | 1 | `request-json` | cliente → servidor | `{"op": "...", "params": {...}}` |
 | 2 | `response-json` | servidor → cliente | `{"id": n, "ok": true, "result": {...}}` o `{"id": n, "ok": false, "error": {...}}` |
 | 3 | `request-binary` | cliente → servidor | Bytes crudos de un recurso, inmediatamente después de su `request-json` |
-| 4 | `response-binary` | servidor → cliente | Bytes crudos (PNG), inmediatamente antes de su `response-json` |
+| 4 | `response-binary` | servidor → cliente | Bytes crudos (PNG, imagen), inmediatamente antes de su `response-json` |
 
 Los payloads binarios nunca se codifican en Base64. En `render`, el servidor
 envía primero `response-binary` con el PNG y después `response-json` con
@@ -105,6 +105,13 @@ envía primero `response-binary` con el PNG y después `response-json` con
 metadatos de layout. En `load_resources`, el cliente envía primero el JSON con
 la lista de recursos y después un `request-binary` por recurso, en el mismo
 orden.
+
+Una respuesta puede llevar **varios** frames binarios: `get_images` envía uno por
+imagen seleccionada, todos con el id de la solicitud y en el orden que declara
+`data.frame` de cada imagen (índice base cero dentro de esa respuesta). El frame
+JSON va siempre al final, así que un lector que reciba un `response-json` sin los
+frames que sus imágenes declaran tiene una respuesta incompleta y debe
+rechazarla.
 
 ## 4. Sesión
 
@@ -158,7 +165,12 @@ seleccionado. Un `document_id` liberado devuelve `document_not_found`.
     "configured_idle_timeout_ms": 300000
   },
   "binary": {"encoding": "raw frames", "not_base64": true},
-  "painting": "serialised on one worker thread"
+  "painting": "serialised on one worker thread",
+  "features": {
+    "image_bytes": ["none", "viewport", "all"],
+    "max_image_bytes": 1048576,
+    "max_image_total_bytes": 8388608
+  }
 }
 ```
 
@@ -282,9 +294,93 @@ inline para `<a>`.
 
 ### `get_images`
 
-Devuelve `document_id`, `viewport`, `images`, `blocked_images` y `network`. Cada
-imagen lleva `src`, caja, `available`, `bytes`, `media_type`, `blocked_reason` e
-`in_viewport`.
+```json
+{"document_id": 1}
+{"document_id": 1, "include_bytes": "viewport"}
+{"document_id": 1, "include_bytes": "all", "max_image_bytes": 262144}
+```
+
+Devuelve `document_id`, `viewport`, `images`, `image_bytes`, `blocked_images` y
+`network`. Cada imagen lleva `src`, caja (`x`, `y`, `width`, `height`),
+`available`, `bytes` (tamaño del recurso local), `media_type`,
+`blocked_reason`, `in_viewport` y dos campos nuevos: `data` y `data_reason`.
+Sin `include_bytes`, esos dos campos son `null` y `"not-requested"`, así que la
+forma JSON anterior sigue siendo válida y ningún cliente que no pida bytes paga
+por ellos.
+
+**La selección se nombra en la solicitud, nunca se adivina:**
+
+| `include_bytes` | Qué imágenes llevan bytes |
+|---|---|
+| ausente o `"none"` | Ninguna. Comportamiento histórico. |
+| `"viewport"` | `available: true` y `in_viewport: true`. Es lo que puede dibujar el frame que el cliente está componiendo. |
+| `"all"` | Todas las que tengan píxeles, estén o no dentro del viewport. |
+
+`max_image_bytes` (opcional, entero positivo) **baja** el techo por imagen;
+nunca lo sube por encima del máximo del servidor. Un valor cero, negativo o de
+otro tipo devuelve `invalid_params`, igual que un `include_bytes` desconocido.
+
+Cada imagen seleccionada viaja en un `response-binary` propio y se declara así:
+
+```json
+{
+  "document_id": 1,
+  "viewport": {"width": 525, "height": 958},
+  "images": [
+    {
+      "src": "cid:route",
+      "x": 21.0, "y": 104.0, "width": 180.0, "height": 54.0,
+      "available": true, "bytes": 331, "media_type": "image/png",
+      "blocked_reason": null, "in_viewport": true,
+      "data": {
+        "encoding": "binary-frame",
+        "frame": 0,
+        "media_type": "image/png",
+        "bytes": 331,
+        "sha256": "…",
+        "width": 180,
+        "height": 54
+      },
+      "data_reason": null
+    }
+  ],
+  "image_bytes": {
+    "scope": "viewport",
+    "max_image_bytes": 1048576,
+    "max_total_bytes": 8388608,
+    "sent": 1,
+    "bytes": 331,
+    "skipped": {}
+  }
+}
+```
+
+Reglas:
+
+- **`data.frame`** es el índice del frame binario dentro de esta respuesta. El
+  cliente empareja por ese número, no por el orden de llegada.
+- **`data.width` y `data.height`** son las dimensiones de la cabecera cuando el
+  renderizador pudo leerlas (hoy, PNG); `null` cuando no. Un cliente debe
+  contrastarlas con la cabecera que lea y rechazar la imagen si no coinciden.
+- **`data.bytes`** es la longitud del payload. Debe coincidir con el frame; un
+  cliente no debe recortar ni completar los bytes que faltan.
+- **`data_reason`** dice por qué no hay bytes cuando la selección los pedía:
+  `no-pixels` (la imagen está bloqueada o no se decodificó), `outside-viewport`
+  (fuera del viewport con `include_bytes: "viewport"`), `no-payload` (el motor
+  no conservó los bytes), `no-media-type`, `unsupported-media-type` u
+  `over-budget`.
+- **Tipos admitidos:** `image/png`, `image/jpeg` e `image/gif`. Esta compilación
+  solo decodifica PNG (el códec de `image` está activado para PNG), así que en la
+  práctica solo viajan PNG; un tipo fuera de la lista se informa sin bytes en vez
+  de enviar algo que el cliente no sabría dibujar.
+- **Topes:** 1 MiB por imagen (`1048576` B) y 8 MiB por respuesta (`8388608` B).
+  Una imagen que no cabe se queda sin `data` con `data_reason: "over-budget"`; no
+  se trunca ni se envía a medias. Los topes acotan también lo que el proceso
+  retiene en memoria: el proveedor local solo guarda los payloads de imagen que
+  caben en el tope por imagen.
+- **Bytes ausentes son válidos.** Un motor que no pueda dar los píxeles responde
+  con `data: null` y su motivo; el cliente decide qué hacer, y el visor conserva
+  el marcador de la caja o recurre a su respaldo.
 
 ### `hit_test`
 
@@ -393,7 +489,7 @@ ordenada.
 | `unsupported_version` | versión de protocolo distinta de 1 | sí |
 | `malformed_request` | JSON inválido, falta `op`, frame binario fuera de lugar | sí si el stream queda desincronizado |
 | `unknown_operation` | operación fuera de la lista | no |
-| `invalid_params` | campo ausente, tipo incorrecto, viewport cero | no |
+| `invalid_params` | campo ausente, tipo incorrecto, viewport cero, `include_bytes` desconocido, `max_image_bytes` no positivo | no |
 | `not_initialized` | operación antes de `initialize` | no |
 | `no_document` | no hay documento activo | no |
 | `document_not_found` | id liberado o inexistente | no |
@@ -412,6 +508,10 @@ tenga un diagnóstico estructurado.
   los contadores de capas en `AtomicUsize` globales del proceso; pintar en
   paralelo corrompe esos contadores. La serialización es una regla de
   corrección.
+- **Bytes de imagen.** `get_images` puede enviar varios frames binarios en una
+  sola respuesta (uno por imagen seleccionada). El límite por frame sigue siendo
+  `--max-frame-bytes`; los topes de imagen (1 MiB por imagen, 8 MiB por respuesta)
+  son independientes y más estrictos.
 - **Cola.** Los frames se encolan; el worker los consume de uno en uno.
 - **`cancel_key`.** El hilo lector registra el id más reciente de cada clave. Si
   llega una solicitud nueva con la misma clave antes de que el worker empiece la
@@ -474,5 +574,8 @@ mise exec rust@latest -- cargo test --test ipc -- --test-threads=1
 Los tests de `tests/ipc.rs` abren un proceso real y cubren: diagnóstico de parseo
 por stderr, sesión completa de las trece operaciones, operación desconocida,
 versión desconocida, frame por encima del límite, timeout de cliente, reinicio
-tras matar el proceso, recursos binarios, timeout de inactividad y liberación de
-documentos. La prueba de estabilidad está en `tests/stability.rs`.
+tras matar el proceso, recursos binarios, timeout de inactividad, liberación de
+documentos y los bytes por imagen: ninguna respuesta sin `include_bytes`, un
+frame por imagen seleccionada con tamaño, digest y dimensiones de cabecera, el
+tope de bytes por imagen y la selección de viewport como subconjunto de `all`.
+La prueba de estabilidad está en `tests/stability.rs`.

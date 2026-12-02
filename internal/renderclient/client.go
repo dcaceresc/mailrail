@@ -839,42 +839,6 @@ func (c *Client) GetLinks(ctx context.Context, documentID uint64) ([]Link, error
 	return answer.Links, nil
 }
 
-// GetImages devuelve las cajas de imagen del documento activo. Aquí nunca se piden
-// los bytes: este cliente informa las cajas y deja la carga de recursos fuera de
-// su alcance.
-func (c *Client) GetImages(ctx context.Context, documentID uint64) ([]Image, error) {
-	viewport, err := c.viewportFor(documentID, Viewport{})
-	if err != nil {
-		return nil, err
-	}
-	result, err := c.call(ctx, "get_images", struct {
-		DocumentID uint64 `json:"document_id"`
-	}{DocumentID: documentID})
-	if err != nil {
-		return nil, err
-	}
-	var answer struct {
-		DocumentID uint64   `json:"document_id"`
-		Viewport   Viewport `json:"viewport"`
-		Images     []Image  `json:"images"`
-	}
-	if err := decodeResult("get_images", result, &answer); err != nil {
-		return nil, err
-	}
-	if answer.DocumentID != documentID {
-		return nil, protocolErrorf("malformed_response", false, "get_images answered document %d, asked %d", answer.DocumentID, documentID)
-	}
-	if answer.Viewport != viewport {
-		return nil, protocolErrorf("malformed_response", false, "get_images reported a %dx%d viewport, the document was laid out at %dx%d", answer.Viewport.Width, answer.Viewport.Height, viewport.Width, viewport.Height)
-	}
-	for index, image := range answer.Images {
-		if err := validateImage(index, image, viewport); err != nil {
-			return nil, err
-		}
-	}
-	return answer.Images, nil
-}
-
 // Resize maqueta el mismo documento para otro viewport.
 func (c *Client) Resize(ctx context.Context, documentID uint64, viewport Viewport, offsetY float64) (Summary, error) {
 	if !viewport.Valid() {

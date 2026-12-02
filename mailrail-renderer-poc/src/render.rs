@@ -239,6 +239,16 @@ impl BlockReason {
     }
 }
 
+/// Bytes de una sola imagen que este proceso está dispuesto a enviar por el
+/// canal binario. El límite se aplica al guardar, no al responder: así la
+/// memoria retenida por documento también está acotada.
+pub const MAX_IMAGE_PAYLOAD_BYTES: usize = 1 << 20;
+
+/// Tipos cuyo contenido puede viajar en un frame binario. Es la lista que el
+/// cliente puede decodificar; cualquier otro tipo se informa sin bytes en vez de
+/// enviar algo que el otro extremo no sabría interpretar.
+pub const IMAGE_PAYLOAD_MEDIA_TYPES: [&str; 3] = ["image/png", "image/jpeg", "image/gif"];
+
 /// One `<img>` in the document and whether bytes were available for it.
 #[derive(Debug, Clone)]
 pub struct ImageResource {
@@ -247,6 +257,10 @@ pub struct ImageResource {
     pub bytes: Option<usize>,
     pub media_type: Option<String>,
     pub block_reason: Option<BlockReason>,
+    /// Encoded bytes exactly as the fixture delivered them, when they exist and
+    /// fit in [`MAX_IMAGE_PAYLOAD_BYTES`]. `None` is not an error: an engine or a
+    /// resource that cannot provide them simply has no pixels to send.
+    pub payload: Option<Arc<Vec<u8>>>,
 }
 
 /// A net provider that answers from local bytes and refuses everything else.
@@ -260,6 +274,9 @@ pub struct LocalNetProvider {
     map: Option<Arc<ResourceMap>>,
     cid: Arc<BTreeMap<String, crate::fixture::Resource>>,
     sink: Arc<Mutex<Vec<BlitzResource>>>,
+    /// Bytes de imagen ya entregados, por URL resuelta. `get_images` los
+    /// devuelve sin volver a leer el disco ni a decodificar un `data:` URI.
+    payloads: Arc<Mutex<BTreeMap<String, Arc<Vec<u8>>>>>,
 }
 
 /// The provider the default engine has always used: the same one, with no map.
@@ -283,11 +300,16 @@ impl LocalNetProvider {
             map,
             cid: Arc::new(cid),
             sink: Arc::new(Mutex::new(Vec::new())),
+            payloads: Arc::new(Mutex::new(BTreeMap::new())),
         }
     }
 
     fn sink(&self) -> Arc<Mutex<Vec<BlitzResource>>> {
         Arc::clone(&self.sink)
+    }
+
+    fn payloads(&self) -> Arc<Mutex<BTreeMap<String, Arc<Vec<u8>>>>> {
+        Arc::clone(&self.payloads)
     }
 
     /// What this local source offers for `url`, without touching the network.
@@ -332,9 +354,20 @@ impl NetProvider<BlitzResource> for LocalNetProvider {
                 let delivered = Delivery {
                     url: url.clone(),
                     bytes: bytes.len(),
-                    media_type,
+                    media_type: media_type.clone(),
                     origin,
                 };
+                // Solo las imágenes que este proceso puede enviar se guardan: un
+                // tipo que el cliente no decodifica o un payload por encima del
+                // límite no se retiene para luego negarlo.
+                let lower = media_type.trim().to_ascii_lowercase();
+                if IMAGE_PAYLOAD_MEDIA_TYPES.contains(&lower.as_str())
+                    && bytes.len() <= MAX_IMAGE_PAYLOAD_BYTES
+                {
+                    if let Ok(mut payloads) = self.payloads.lock() {
+                        payloads.insert(url.clone(), Arc::new(bytes.clone()));
+                    }
+                }
                 self.log.deliver(delivered);
 
                 let sink = self.sink();
@@ -382,6 +415,9 @@ pub struct Scene {
     /// conservar el sink permite que un [`Scene::relayout`] posterior cargue lo
     /// que pida un viewport nuevo sin volver a parsear el documento.
     sink: Arc<Mutex<Vec<BlitzResource>>>,
+    /// Bytes codificados de cada imagen entregada, por URL resuelta, para que
+    /// `get_images` pueda enviarlos sin volver a resolverlos.
+    payloads: Arc<Mutex<BTreeMap<String, Arc<Vec<u8>>>>>,
     /// El fixture original, para reconstruir el estado por imagen tras un
     /// relayout.
     fixture: Fixture,
@@ -439,11 +475,16 @@ impl Scene {
             root_layout.width.max(0.0).round() as u32,
             root_layout.height.max(0.0).round() as u32,
         );
+        let payloads = match self.payloads.lock() {
+            Ok(payloads) => payloads.clone(),
+            Err(poisoned) => poisoned.into_inner().clone(),
+        };
         self.images = describe_images(
             &self.document,
             &self.fixture,
             &self.network,
             &self.base_url,
+            &payloads,
         );
         Ok(())
     }
@@ -504,6 +545,7 @@ pub fn build_with_resources(
         fixture.resources.clone(),
     );
     let sink = provider.sink();
+    let payloads = provider.payloads();
     let base_url = base_url(fixture)?;
 
     // Mailrail's own blocked-image policy is a document preparation step: it
@@ -547,7 +589,11 @@ pub fn build_with_resources(
     let scroll_y = document.viewport_scroll().y;
     let root_layout = document.root_element().final_layout.size;
 
-    let images = describe_images(&document, fixture, &network, &base_url);
+    let payloads = match payloads.lock() {
+        Ok(payloads) => payloads.clone(),
+        Err(poisoned) => poisoned.into_inner().clone(),
+    };
+    let images = describe_images(&document, fixture, &network, &base_url, &payloads);
 
     Ok(Scene {
         viewport: Size::new(width, height),
@@ -562,6 +608,7 @@ pub fn build_with_resources(
         markers,
         blocked_images: options.blocked_images,
         sink,
+        payloads,
         fixture: fixture.clone(),
         base_url,
         document,
@@ -589,6 +636,7 @@ fn describe_images(
     fixture: &Fixture,
     network: &NetworkLog,
     base_url: &str,
+    payloads: &BTreeMap<String, Arc<Vec<u8>>>,
 ) -> BTreeMap<usize, ImageResource> {
     let mut pending: Vec<(usize, String)> = Vec::new();
     collect_images(document, document.root_element().id, &mut pending);
@@ -608,6 +656,7 @@ fn describe_images(
     let mut report = BTreeMap::new();
     for (node_id, src) in pending {
         let url = resolve_src(base_url, &src);
+        let payload = payloads.get(&url).cloned();
         let entry = match deliveries.contains(&url) {
             true => match failures.get(&url) {
                 Some(_) => ImageResource {
@@ -616,6 +665,7 @@ fn describe_images(
                     bytes: media_types.get(&url).map(|(bytes, _)| *bytes),
                     media_type: media_types.get(&url).map(|(_, media)| media.clone()),
                     block_reason: Some(BlockReason::Undecodable),
+                    payload,
                 },
                 None => ImageResource {
                     src: src.clone(),
@@ -623,6 +673,7 @@ fn describe_images(
                     bytes: media_types.get(&url).map(|(bytes, _)| *bytes),
                     media_type: media_types.get(&url).map(|(_, media)| media.clone()),
                     block_reason: None,
+                    payload,
                 },
             },
             false => ImageResource {
@@ -631,6 +682,7 @@ fn describe_images(
                 bytes: None,
                 media_type: None,
                 block_reason: Some(block_reason_for(&src, fixture)),
+                payload: None,
             },
         };
         report.insert(node_id, entry);

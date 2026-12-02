@@ -29,7 +29,10 @@ use crate::geometry;
 use crate::protocol::{
     Frame, FrameError, FrameKind, DEFAULT_MAX_FRAME_BYTES, VERSION,
 };
-use crate::render::{self, BlockedImages, RenderOptions, Scene, Size};
+use crate::render::{
+    self, BlockedImages, RenderOptions, Scene, Size, IMAGE_PAYLOAD_MEDIA_TYPES,
+    MAX_IMAGE_PAYLOAD_BYTES,
+};
 use crate::resources::{ResourceMap, DEFAULT_ORIGIN};
 use crate::sha256;
 
@@ -53,6 +56,10 @@ pub const OPERATIONS: [&str; 13] = [
 const DEFAULT_WIDTH: u32 = 525;
 const DEFAULT_HEIGHT: u32 = 958;
 const DEFAULT_IDLE_TIMEOUT_MS: u64 = 300_000;
+/// Presupuesto de bytes de imagen en una sola respuesta `get_images`. Acota el
+/// trabajo y la memoria de una respuesta que, si no, podría sumar un MiB por
+/// cada `<img>` del documento.
+pub const MAX_IMAGE_TOTAL_BYTES: usize = 8 << 20;
 
 /// Cómo se configura el servidor antes de leer su primer frame.
 #[derive(Debug, Clone)]
@@ -429,13 +436,13 @@ fn worker_loop(
                     Ok(Action::Respond(value)) => {
                         send_json(&mut state, &writer, &metrics, id, true, Some(&value), None)?;
                     }
-                    Ok(Action::Binary { binary, result }) => {
+                    Ok(Action::Binary { frames, result }) => {
                         send_binary_response(
                             &mut state,
                             &writer,
                             &metrics,
                             id,
-                            binary,
+                            frames,
                             &result,
                         )?;
                     }
@@ -463,7 +470,7 @@ fn worker_loop(
 
 enum Action {
     Respond(Value),
-    Binary { binary: Vec<u8>, result: Value },
+    Binary { frames: Vec<Vec<u8>>, result: Value },
     Shutdown(Value),
 }
 
@@ -549,6 +556,9 @@ fn initialize(state: &mut State, params: &Map<String, Value>) -> Result<Action, 
             "cancel_key": true,
             "idle_timeout": true,
             "binary_frames": true,
+            "image_bytes": ["none", "viewport", "all"],
+            "max_image_bytes": MAX_IMAGE_PAYLOAD_BYTES,
+            "max_image_total_bytes": MAX_IMAGE_TOTAL_BYTES,
         },
     })))
 }
@@ -627,7 +637,7 @@ fn render(state: &mut State, params: &Map<String, Value>) -> Result<Action, ApiE
         },
         "summary": summary(scene),
     });
-    Ok(Action::Binary { binary: png, result })
+    Ok(Action::Binary { frames: vec![png], result })
 }
 
 fn get_layout(state: &mut State, params: &Map<String, Value>) -> Result<Action, ApiError> {
@@ -667,18 +677,200 @@ fn get_links(state: &mut State, params: &Map<String, Value>) -> Result<Action, A
 
 fn get_images(state: &mut State, params: &Map<String, Value>) -> Result<Action, ApiError> {
     let document_id = resolve_document(state, params)?;
+    let selection = ImageSelection::from_params(params)?;
     let scene = state
         .documents
         .get(&document_id)
         .ok_or_else(|| ApiError::new("document_not_found", "the document was released"))?;
     let outline = geometry::outline(scene, scene.fixture());
-    Ok(Action::Respond(json!({
+
+    let mut images = Vec::with_capacity(outline.images.len());
+    let mut frames: Vec<Vec<u8>> = Vec::new();
+    let mut sent_bytes = 0_usize;
+    let mut skipped: BTreeMap<&'static str, usize> = BTreeMap::new();
+    for image in &outline.images {
+        let mut value = serde_json::to_value(image)
+            .map_err(|error| ApiError::new("render_failed", error.to_string()))?;
+        let object = value.as_object_mut().ok_or_else(|| {
+            ApiError::new("render_failed", "an image did not serialise as an object")
+        })?;
+        match selection.decide(image, sent_bytes) {
+            ImageBytes::Send {
+                bytes,
+                media_type,
+                width,
+                height,
+            } => {
+                object.insert(
+                    "data".to_string(),
+                    json!({
+                        "encoding": "binary-frame",
+                        "frame": frames.len(),
+                        "media_type": media_type,
+                        "bytes": bytes.len(),
+                        "sha256": sha256::hex(&bytes),
+                        "width": width,
+                        "height": height,
+                    }),
+                );
+                object.insert("data_reason".to_string(), Value::Null);
+                sent_bytes += bytes.len();
+                frames.push(bytes);
+            }
+            ImageBytes::Skip(reason) => {
+                object.insert("data".to_string(), Value::Null);
+                object.insert("data_reason".to_string(), json!(reason));
+                *skipped.entry(reason).or_insert(0) += 1;
+            }
+        }
+        images.push(value);
+    }
+
+    let result = json!({
         "document_id": document_id,
         "viewport": outline.viewport,
-        "images": outline.images,
+        "images": images,
+        "image_bytes": {
+            "scope": selection.scope.as_str(),
+            "max_image_bytes": selection.max_image_bytes,
+            "max_total_bytes": selection.max_total_bytes,
+            "sent": frames.len(),
+            "bytes": sent_bytes,
+            "skipped": skipped,
+        },
         "blocked_images": outline.blocked_images,
         "network": outline.network,
-    })))
+    });
+    Ok(Action::Binary { frames, result })
+}
+
+/// Qué imágenes pueden transportar bytes y con qué límites.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum ImageBytesScope {
+    /// Ninguna: la respuesta JSON de siempre. Es el valor por defecto.
+    None,
+    /// Solo las disponibles dentro del viewport.
+    Viewport,
+    /// Todas las que tengan píxeles.
+    All,
+}
+
+impl ImageBytesScope {
+    fn as_str(self) -> &'static str {
+        match self {
+            ImageBytesScope::None => "none",
+            ImageBytesScope::Viewport => "viewport",
+            ImageBytesScope::All => "all",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy)]
+struct ImageSelection {
+    scope: ImageBytesScope,
+    max_image_bytes: usize,
+    max_total_bytes: usize,
+}
+
+/// Lo que se hace con los bytes de una imagen.
+enum ImageBytes {
+    Send {
+        bytes: Vec<u8>,
+        media_type: String,
+        width: Option<u32>,
+        height: Option<u32>,
+    },
+    Skip(&'static str),
+}
+
+impl ImageSelection {
+    /// La selección se nombra en la solicitud, nunca se adivina. Sin el campo no
+    /// hay bytes, así que un cliente anterior a esta rebanada recibe exactamente
+    /// la misma respuesta JSON que antes.
+    fn from_params(params: &Map<String, Value>) -> Result<Self, ApiError> {
+        let scope = match params.get("include_bytes") {
+            None => ImageBytesScope::None,
+            Some(value) => match value.as_str() {
+                Some("none") => ImageBytesScope::None,
+                Some("viewport") => ImageBytesScope::Viewport,
+                Some("all") => ImageBytesScope::All,
+                _ => {
+                    return Err(ApiError::new(
+                        "invalid_params",
+                        "include_bytes must be none, viewport or all",
+                    ))
+                }
+            },
+        };
+        let max_image_bytes = match params.get("max_image_bytes") {
+            None => MAX_IMAGE_PAYLOAD_BYTES,
+            Some(value) => {
+                let requested = value.as_u64().filter(|value| *value > 0).ok_or_else(|| {
+                    ApiError::new(
+                        "invalid_params",
+                        "max_image_bytes must be a positive integer",
+                    )
+                })?;
+                // Un cliente puede pedir menos, nunca más que el límite del
+                // servidor: el techo no se negocia.
+                requested.min(MAX_IMAGE_PAYLOAD_BYTES as u64) as usize
+            }
+        };
+        Ok(Self {
+            scope,
+            max_image_bytes,
+            max_total_bytes: MAX_IMAGE_TOTAL_BYTES,
+        })
+    }
+
+    fn decide(&self, image: &geometry::ImageBox, sent_bytes: usize) -> ImageBytes {
+        if self.scope == ImageBytesScope::None {
+            return ImageBytes::Skip("not-requested");
+        }
+        if !image.available {
+            return ImageBytes::Skip("no-pixels");
+        }
+        if self.scope == ImageBytesScope::Viewport && !image.in_viewport {
+            return ImageBytes::Skip("outside-viewport");
+        }
+        let Some(payload) = image.payload.as_ref() else {
+            return ImageBytes::Skip("no-payload");
+        };
+        let Some(media_type) = image.media_type.as_ref() else {
+            return ImageBytes::Skip("no-media-type");
+        };
+        let media_type = media_type.trim().to_ascii_lowercase();
+        if !IMAGE_PAYLOAD_MEDIA_TYPES.contains(&media_type.as_str()) {
+            return ImageBytes::Skip("unsupported-media-type");
+        }
+        if payload.len() > self.max_image_bytes || sent_bytes + payload.len() > self.max_total_bytes
+        {
+            return ImageBytes::Skip("over-budget");
+        }
+        let (width, height) = match png_dimensions(payload.as_slice()) {
+            Some((width, height)) => (Some(width), Some(height)),
+            None => (None, None),
+        };
+        ImageBytes::Send {
+            bytes: payload.as_ref().clone(),
+            media_type,
+            width,
+            height,
+        }
+    }
+}
+
+/// Dimensiones de la cabecera PNG, o `None` cuando los bytes no son un PNG con
+/// IHDR. El servidor las informa para que el cliente pueda contrastarlas con su
+/// propia lectura; no decodifica la imagen.
+fn png_dimensions(bytes: &[u8]) -> Option<(u32, u32)> {
+    const SIGNATURE: [u8; 8] = [0x89, b'P', b'N', b'G', 0x0d, 0x0a, 0x1a, 0x0a];
+    if bytes.len() < 24 || bytes[0..8] != SIGNATURE || &bytes[12..16] != b"IHDR" {
+        return None;
+    }
+    let width = u32::from_be_bytes(bytes[16..20].try_into().ok()?);
+    let height = u32::from_be_bytes(bytes[20..24].try_into().ok()?);
+    (width > 0 && height > 0).then_some((width, height))
 }
 
 fn hit_test(state: &mut State, params: &Map<String, Value>) -> Result<Action, ApiError> {
@@ -1025,19 +1217,19 @@ fn send_binary_response(
     writer: &Arc<Mutex<File>>,
     metrics: &Arc<SharedMetrics>,
     request_id: u64,
-    binary: Vec<u8>,
+    frames: Vec<Vec<u8>>,
     result: &Value,
 ) -> Result<(), String> {
     let mut body = Map::new();
     body.insert("id".to_string(), json!(request_id));
     body.insert("ok".to_string(), json!(true));
     body.insert("result".to_string(), result.clone());
-    if binary.len() > state.max_frame_bytes {
+    if let Some(oversized) = frames.iter().find(|frame| frame.len() > state.max_frame_bytes) {
         let error = json!({
             "code": "response_too_large",
             "message": format!(
                 "binary response is {} bytes, limit is {}",
-                binary.len(),
+                oversized.len(),
                 state.max_frame_bytes
             ),
             "retryable": false,
@@ -1050,14 +1242,16 @@ fn send_binary_response(
     let mut output = writer
         .lock()
         .map_err(|_| "ipc: output channel poisoned".to_string())?;
-    state.sequence_out += 1;
-    let binary_frame = Frame::binary(
-        FrameKind::ResponseBinary,
-        state.sequence_out,
-        request_id,
-        binary,
-    );
-    write_frame_unlocked(state.max_frame_bytes, &mut *output, metrics, binary_frame)?;
+    for binary in frames {
+        state.sequence_out += 1;
+        let binary_frame = Frame::binary(
+            FrameKind::ResponseBinary,
+            state.sequence_out,
+            request_id,
+            binary,
+        );
+        write_frame_unlocked(state.max_frame_bytes, &mut *output, metrics, binary_frame)?;
+    }
     state.sequence_out += 1;
     let json_frame = Frame::json(
         FrameKind::ResponseJson,
@@ -1177,6 +1371,137 @@ mod tests {
                 "operation {op} has no dispatcher arm"
             );
         }
+    }
+
+    #[test]
+    fn the_scope_names_the_selection_and_defaults_to_no_bytes() {
+        let empty = Map::new();
+        let selection = ImageSelection::from_params(&empty).expect("no params is valid");
+        assert_eq!(selection.scope, ImageBytesScope::None);
+        assert_eq!(selection.max_image_bytes, MAX_IMAGE_PAYLOAD_BYTES);
+
+        let mut viewport = Map::new();
+        viewport.insert("include_bytes".to_string(), json!("viewport"));
+        assert_eq!(
+            ImageSelection::from_params(&viewport).unwrap().scope,
+            ImageBytesScope::Viewport
+        );
+
+        let mut unknown = Map::new();
+        unknown.insert("include_bytes".to_string(), json!("everything"));
+        let error = ImageSelection::from_params(&unknown).unwrap_err();
+        assert_eq!(error.code, "invalid_params");
+    }
+
+    #[test]
+    fn a_client_can_lower_the_image_cap_but_not_raise_it() {
+        let mut params = Map::new();
+        params.insert("include_bytes".to_string(), json!("all"));
+        params.insert("max_image_bytes".to_string(), json!(64));
+        assert_eq!(
+            ImageSelection::from_params(&params).unwrap().max_image_bytes,
+            64
+        );
+
+        params.insert("max_image_bytes".to_string(), json!(u64::MAX));
+        assert_eq!(
+            ImageSelection::from_params(&params).unwrap().max_image_bytes,
+            MAX_IMAGE_PAYLOAD_BYTES
+        );
+
+        params.insert("max_image_bytes".to_string(), json!(0));
+        assert_eq!(
+            ImageSelection::from_params(&params).unwrap_err().code,
+            "invalid_params"
+        );
+    }
+
+    fn image_box(available: bool, in_viewport: bool, payload: Option<Vec<u8>>) -> geometry::ImageBox {
+        geometry::ImageBox {
+            src: "cid:logo".to_string(),
+            x: 0.0,
+            y: 0.0,
+            width: 40.0,
+            height: 20.0,
+            available,
+            bytes: payload.as_ref().map(Vec::len),
+            media_type: payload.as_ref().map(|_| "image/png".to_string()),
+            blocked_reason: None,
+            in_viewport,
+            payload: payload.map(std::sync::Arc::new),
+        }
+    }
+
+    #[test]
+    fn the_viewport_scope_leaves_off_screen_and_blocked_images_out() {
+        let png = {
+            let mut bytes = vec![0x89, b'P', b'N', b'G', 0x0d, 0x0a, 0x1a, 0x0a];
+            bytes.extend_from_slice(&[0, 0, 0, 13]);
+            bytes.extend_from_slice(b"IHDR");
+            bytes.extend_from_slice(&[0, 0, 0, 7, 0, 0, 0, 5, 8, 2, 0, 0, 0]);
+            bytes
+        };
+        let mut params = Map::new();
+        params.insert("include_bytes".to_string(), json!("viewport"));
+        let selection = ImageSelection::from_params(&params).unwrap();
+
+        match selection.decide(&image_box(true, true, Some(png.clone())), 0) {
+            ImageBytes::Send {
+                bytes,
+                media_type,
+                width,
+                height,
+            } => {
+                assert_eq!(bytes, png);
+                assert_eq!(media_type, "image/png");
+                assert_eq!((width, height), (Some(7), Some(5)));
+            }
+            ImageBytes::Skip(reason) => panic!("the image was skipped: {reason}"),
+        }
+        match selection.decide(&image_box(true, false, Some(png.clone())), 0) {
+            ImageBytes::Skip(reason) => assert_eq!(reason, "outside-viewport"),
+            ImageBytes::Send { .. } => panic!("an off-screen image carried bytes"),
+        }
+        match selection.decide(&image_box(false, true, None), 0) {
+            ImageBytes::Skip(reason) => assert_eq!(reason, "no-pixels"),
+            ImageBytes::Send { .. } => panic!("an unavailable image carried bytes"),
+        }
+
+        let mut all = Map::new();
+        all.insert("include_bytes".to_string(), json!("all"));
+        let selection = ImageSelection::from_params(&all).unwrap();
+        assert!(matches!(
+            selection.decide(&image_box(true, false, Some(png)), 0),
+            ImageBytes::Send { .. }
+        ));
+    }
+
+    #[test]
+    fn an_image_over_the_cap_is_skipped_instead_of_truncated() {
+        let mut params = Map::new();
+        params.insert("include_bytes".to_string(), json!("all"));
+        params.insert("max_image_bytes".to_string(), json!(8));
+        let selection = ImageSelection::from_params(&params).unwrap();
+        match selection.decide(&image_box(true, true, Some(vec![7; 9])), 0) {
+            ImageBytes::Skip(reason) => assert_eq!(reason, "over-budget"),
+            ImageBytes::Send { .. } => panic!("an oversized image was sent"),
+        }
+    }
+
+    #[test]
+    fn png_dimensions_come_from_the_header_and_nowhere_else() {
+        let png = {
+            let mut bytes = vec![0x89, b'P', b'N', b'G', 0x0d, 0x0a, 0x1a, 0x0a];
+            bytes.extend_from_slice(&[0, 0, 0, 13]);
+            bytes.extend_from_slice(b"IHDR");
+            bytes.extend_from_slice(&[0, 0, 1, 44, 0, 0, 0, 54, 8, 2, 0, 0, 0]);
+            bytes
+        };
+        assert_eq!(png_dimensions(&png), Some((300, 54)));
+        assert_eq!(png_dimensions(b"not a png at all, not even close"), None);
+        let mut broken = png.clone();
+        broken[12] = b'X';
+        assert_eq!(png_dimensions(&broken), None);
     }
 
     #[test]

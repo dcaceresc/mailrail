@@ -33,8 +33,10 @@ const (
 	// frameOverhead es la cabecera sin su campo de longitud inicial, porque
 	// frame_length cuenta todo lo que sigue a frame_length.
 	frameOverhead = headerBytes - 4
-	// maxBinaryFrames acota los frames binarios de una respuesta.
-	maxBinaryFrames = 8
+	// maxBinaryFrames acota los frames binarios de una respuesta. Con los bytes
+	// de imagen, una respuesta lleva uno por imagen seleccionada; el tope real lo
+	// pone el presupuesto de bytes y la cuenta de `<img>`.
+	maxBinaryFrames = 64
 )
 
 // frameKind es el byte de tipo de frame.

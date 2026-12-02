@@ -132,6 +132,12 @@ pub struct ImageBox {
     /// Why the bytes are missing, when they are.
     pub blocked_reason: Option<String>,
     pub in_viewport: bool,
+    /// Encoded bytes of the image, ready to be sent in a binary frame. It never
+    /// travels in the JSON outline: the protocol sends it as its own frame and
+    /// only when the request asks for it, so `render-poc outline` keeps its shape
+    /// and a client that wants boxes pays for boxes.
+    #[serde(skip)]
+    pub payload: Option<std::sync::Arc<Vec<u8>>>,
 }
 
 /// Viewport in CSS pixels.
@@ -407,6 +413,12 @@ fn field_sources() -> Vec<FieldSource> {
             source: "Blitz ImageData plus the fixture's own bytes".to_string(),
             reason: "true only when the fixture carried the bytes; remote images stay blocked and report blocked_reason.".to_string(),
         },
+        FieldSource {
+            field: "images[].data".to_string(),
+            available: true,
+            source: "the encoded bytes the local net provider delivered".to_string(),
+            reason: "only get_images sends them, only in a binary frame, and only when the request names a selection; otherwise data is null and data_reason says why.".to_string(),
+        },
     ]
 }
 
@@ -554,6 +566,7 @@ impl Collector<'_> {
                 .and_then(|image| image.block_reason)
                 .map(|reason| reason.as_str().to_string()),
             in_viewport: self.intersects_viewport(rect),
+            payload: resource.and_then(|image| image.payload.clone()),
         });
         if let Some(anchor) = self.nearest_anchor(node.id) {
             self.accumulate_link(anchor, rect);

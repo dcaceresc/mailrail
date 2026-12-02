@@ -4,6 +4,8 @@ import (
 	"bytes"
 	"fmt"
 	"image"
+	_ "image/gif"
+	_ "image/jpeg"
 	"image/png"
 	"math"
 	"sort"
@@ -54,6 +56,39 @@ func decodePNG(data []byte) (image.Image, error) {
 		return nil, fmt.Errorf("render frame is not a PNG: %w", err)
 	}
 	return frame, nil
+}
+
+// decodeImage decodifica los bytes de una imagen que el cliente ya validó: firma,
+// cabecera, tipo, tamaño y digest. Los formatos registrados son los que el
+// protocolo admite; cualquier otro se rechaza antes de llegar aquí.
+func decodeImage(payload []byte) (image.Image, error) {
+	decoded, _, err := image.Decode(bytes.NewReader(payload))
+	if err != nil {
+		return nil, fmt.Errorf("image bytes do not decode: %w", err)
+	}
+	return decoded, nil
+}
+
+// scaleImage ajusta una imagen al tamaño que ocupa su caja. El muestreo es entero
+// y determinista: cada posición del destino toma el píxel de origen en la misma
+// proporción, así que la misma entrada produce siempre la misma secuencia.
+func scaleImage(source image.Image, width, height int) image.Image {
+	bounds := source.Bounds()
+	if width <= 0 || height <= 0 || bounds.Dx() <= 0 || bounds.Dy() <= 0 {
+		return source
+	}
+	if bounds.Dx() == width && bounds.Dy() == height {
+		return source
+	}
+	target := image.NewNRGBA(image.Rect(0, 0, width, height))
+	for y := 0; y < height; y++ {
+		sourceY := bounds.Min.Y + y*bounds.Dy()/height
+		for x := 0; x < width; x++ {
+			sourceX := bounds.Min.X + x*bounds.Dx()/width
+			target.Set(x, y, source.At(sourceX, sourceY))
+		}
+	}
+	return target
 }
 
 // cropForImage devuelve la zona del frame que corresponde a una caja de imagen,

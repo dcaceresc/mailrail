@@ -30,10 +30,16 @@ type fakeEngine struct {
 
 	loads, layouts, scrolls, resizes int
 	renders                          int
+	imageCalls                       int
 	offsets                          []float64
 	viewports                        []renderclient.Viewport
 	closed                           bool
 	renderErr                        error
+	// imageBytes son los bytes por imagen que devuelve get_images. Sin ellos, el
+	// motor falso se comporta como uno que no puede enviarlos y el visor usa el
+	// respaldo del viewport.
+	imageBytes []renderclient.Image
+	imagesErr  error
 }
 
 func (f *fakeEngine) Load(_ context.Context, _ string, viewport renderclient.Viewport, offsetY float64) (renderclient.Document, error) {
@@ -68,6 +74,19 @@ func (f *fakeEngine) Resize(_ context.Context, _ uint64, viewport renderclient.V
 	f.resizes++
 	f.viewports = append(f.viewports, viewport)
 	return f.summary(viewport, offsetY), nil
+}
+
+// Images devuelve los bytes por imagen que el motor falso tenga configurados. Un
+// motor sin ellos falla, que es lo que hace que el visor ejerza el respaldo.
+func (f *fakeEngine) Images(_ context.Context, _ uint64) ([]renderclient.Image, error) {
+	f.imageCalls++
+	if f.imagesErr != nil {
+		return nil, f.imagesErr
+	}
+	if len(f.imageBytes) == 0 {
+		return nil, errors.New("the fake renderer sends no per-image bytes")
+	}
+	return f.imageBytes, nil
 }
 
 // Render devuelve un PNG sintético del tamaño del viewport, como el frame
@@ -748,9 +767,9 @@ func TestLayoutChangeDropsStaleGraphicsUntilTheNewRasterArrives(t *testing.T) {
 	if strings.Contains(viewer.frame(), sixelIntroducer) {
 		t.Fatal("the frame repainted pixels from the previous layout")
 	}
-	graphics, reason := prepareGraphics(context.Background(), engine, shifted, viewer.viewport(), viewer.width, viewer.contentRows(), graphicsSixel)
-	if reason != "" {
-		t.Fatalf("prepareGraphics refused the shift: %q", reason)
+	graphics := prepareGraphics(context.Background(), engine, shifted, viewer.viewport(), viewer.width, viewer.contentRows(), graphicsSixel, imageSourceAuto, viewer.metrics)
+	if graphics.note != "" && len(graphics.images) == 0 {
+		t.Fatalf("prepareGraphics refused the shift: %q", graphics.note)
 	}
 	viewer.Update(relayoutMsg{layout: shifted, graphics: graphics})
 	if len(viewer.images) != 2 {

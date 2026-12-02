@@ -28,6 +28,42 @@ const (
 	graphicsFlagOf = "none"
 )
 
+// imageSource es de dónde salen los píxeles de cada imagen.
+type imageSource int
+
+const (
+	// imageSourceAuto pide los bytes por imagen y, si el motor no los da, recurre
+	// al frame del viewport. Es el valor por defecto.
+	imageSourceAuto imageSource = iota
+	// imageSourceBytes solo usa los bytes por imagen: si no llegan, la imagen
+	// conserva su marcador en vez de pedir un render entero.
+	imageSourceBytes
+	// imageSourceViewport fuerza el camino anterior: render del viewport y
+	// recorte de cada caja.
+	imageSourceViewport
+)
+
+// Valores de la bandera -image-source.
+const (
+	imageSourceAutoFlag     = "auto"
+	imageSourceBytesFlag    = "bytes"
+	imageSourceViewportFlag = "viewport"
+)
+
+// parseImageSource lee la bandera y rechaza cualquier otro valor: el camino de
+// dibujo es una elección explícita, no una cadena libre.
+func parseImageSource(value string) (imageSource, error) {
+	switch strings.ToLower(strings.TrimSpace(value)) {
+	case imageSourceAutoFlag:
+		return imageSourceAuto, nil
+	case imageSourceBytesFlag:
+		return imageSourceBytes, nil
+	case imageSourceViewportFlag:
+		return imageSourceViewport, nil
+	}
+	return imageSourceAuto, fmt.Errorf("image source %q: use auto, bytes or viewport", value)
+}
+
 // Secuencias que el visor escribe alrededor de los gráficos. Son las únicas que
 // no salen de la geometría del mensaje.
 const (
@@ -93,8 +129,12 @@ func sixelEnvironment(getenv func(string) string) string {
 type imageGraphic struct {
 	// row y col son la celda base cero donde empieza el gráfico.
 	row, col int
-	// width y height son los píxeles que codifica la secuencia, ya recortados.
+	// width y height son los píxeles que codifica la secuencia.
 	width, height int
+	// naturalWidth y naturalHeight son los píxeles del payload antes de
+	// escalarlo. Cero cuando los píxeles vienen de un recorte del viewport, que no
+	// se escala.
+	naturalWidth, naturalHeight int
 	// seq es la secuencia SIXEL completa, de DCS a ST.
 	seq string
 	// image es la caja de la geometría que originó el gráfico.
@@ -103,40 +143,170 @@ type imageGraphic struct {
 	reportIndex int
 }
 
+// graphicsPlan es el resultado de preparar los gráficos de una maquetación: las
+// secuencias, de dónde salieron los píxeles y qué regla de tamaño se aplicó.
+type graphicsPlan struct {
+	images []imageGraphic
+	// note explica por qué faltan gráficos o por qué se usó el respaldo.
+	note string
+	// path nombra el camino de dibujo: "per-image bytes" o "viewport render".
+	path string
+	// scale describe el tamaño de celda aplicado o su ausencia.
+	scale string
+}
+
 // prepareGraphics convierte las cajas de imagen visibles en secuencias SIXEL.
-// Los píxeles salen del frame binario que el renderizador devuelve en `render`:
-// `get_images` informa cajas, no contenido, así que el visor recorta del frame
-// solo la zona de cada caja y no rasteriza el documento entero.
 //
-// Devuelve las secuencias y, si algo impidió dibujarlas, el motivo para la línea
-// de estado. Un fallo aquí nunca deja el mensaje sin dibujar: se vuelve a las
-// cajas etiquetadas.
-func prepareGraphics(ctx context.Context, engine engine, layout renderclient.Layout, viewport renderclient.Viewport, cols, rows int, mode graphicsMode) ([]imageGraphic, string) {
+// Camino normal: `get_images` envía los bytes codificados de cada imagen, el
+// cliente ya validó firma, cabecera, tipo, tamaño y digest, y el visor los
+// decodifica y los escala a la caja con el tamaño real de celda del terminal. No
+// se vuelve a pintar el viewport para recortar cada imagen.
+//
+// Respaldo explícito: un render del viewport del que se recorta cada caja. Es el
+// comportamiento anterior y solo se usa cuando el motor no puede dar los bytes (o
+// cuando -image-source=viewport lo pide). El plan dice cuál se usó.
+//
+// Un fallo aquí nunca deja el mensaje sin dibujar: se vuelve a las cajas
+// etiquetadas.
+func prepareGraphics(ctx context.Context, engine engine, layout renderclient.Layout, viewport renderclient.Viewport, cols, rows int, mode graphicsMode, source imageSource, metrics cellMetrics) graphicsPlan {
 	if mode != graphicsSixel {
-		return nil, ""
+		return graphicsPlan{}
 	}
-	reportable := layout.ReportableImages()
-	wanted := false
-	for _, image := range reportable {
+	wanted := 0
+	for _, image := range layout.ReportableImages() {
 		if drawableImage(image) {
-			wanted = true
-			break
+			wanted++
 		}
 	}
-	if !wanted {
-		return nil, ""
+	if wanted == 0 {
+		return graphicsPlan{}
 	}
+	scale := metrics.note()
+	switch source {
+	case imageSourceViewport:
+		plan := prepareFromViewport(ctx, engine, layout, viewport, cols, rows)
+		plan.scale = scale
+		return plan
+	case imageSourceBytes:
+		plan := prepareFromBytes(ctx, engine, layout, cols, rows, metrics)
+		plan.scale = scale
+		return plan
+	default:
+		plan := prepareFromBytes(ctx, engine, layout, cols, rows, metrics)
+		if len(plan.images) > 0 {
+			plan.scale = scale
+			return plan
+		}
+		reason := plan.note
+		plan = prepareFromViewport(ctx, engine, layout, viewport, cols, rows)
+		plan.scale = scale
+		if reason != "" {
+			if plan.note != "" {
+				plan.note += "; "
+			}
+			plan.note += "per-image bytes unavailable: " + reason
+		}
+		return plan
+	}
+}
+
+// prepareFromBytes dibuja desde los bytes que `get_images` envía por imagen.
+func prepareFromBytes(ctx context.Context, engine engine, layout renderclient.Layout, cols, rows int, metrics cellMetrics) graphicsPlan {
+	plan := graphicsPlan{path: "per-image bytes"}
+	served, err := engine.Images(ctx, layout.DocumentID)
+	if err != nil {
+		plan.path = ""
+		plan.note = statusForError(err)
+		return plan
+	}
+	payloads := make(map[string][]byte, len(served))
+	for _, image := range served {
+		if len(image.Payload) == 0 {
+			continue
+		}
+		payloads[imageKey(image)] = image.Payload
+	}
+	if len(payloads) == 0 {
+		plan.path = ""
+		plan.note = "the renderer reported no per-image bytes"
+		return plan
+	}
+	reportable := layout.ReportableImages()
+	graphics := make([]imageGraphic, 0, len(reportable))
+	refused := 0
+	for index, image := range reportable {
+		if !drawableImage(image) {
+			continue
+		}
+		payload, ok := payloads[imageKey(image)]
+		if !ok {
+			continue
+		}
+		row, col, ok := graphicCell(image, cols, rows)
+		if !ok {
+			continue
+		}
+		decoded, err := decodeImage(payload)
+		if err != nil {
+			plan.note = err.Error()
+			continue
+		}
+		bounds := decoded.Bounds()
+		maxWidth := int(math.Floor(float64(cols-col) * metrics.cellWidth()))
+		maxHeight := int(math.Floor(float64(rows-row)*metrics.cellHeight() - metrics.pxPerRow(sixelBottomMarginPX)))
+		if maxWidth <= 0 || maxHeight <= 0 {
+			// Sin espacio visible no se dibuja: un gráfico fuera de la pantalla
+			// desplazaría el terminal.
+			continue
+		}
+		width, height := imageTargetSize(image.Box, metrics, maxWidth, maxHeight)
+		scaled := scaleImage(decoded, width, height)
+		encoded, ok := encodeSixel(scaled, scaled.Bounds())
+		if !ok {
+			refused++
+			continue
+		}
+		graphics = append(graphics, imageGraphic{
+			row:           row,
+			col:           col,
+			width:         encoded.width,
+			height:        encoded.height,
+			naturalWidth:  bounds.Dx(),
+			naturalHeight: bounds.Dy(),
+			seq:           encoded.seq,
+			image:         image,
+			reportIndex:   index,
+		})
+	}
+	plan.images = graphics
+	if refused > 0 {
+		plan.note = fmt.Sprintf("%d image(s) exceed the %d KiB sequence budget", refused, sixelMaxBytes/1024)
+	}
+	return plan
+}
+
+// prepareFromViewport es el camino anterior: pinta el viewport y recorta de ese
+// PNG la zona de cada caja. Se conserva como respaldo explícito.
+func prepareFromViewport(ctx context.Context, engine engine, layout renderclient.Layout, viewport renderclient.Viewport, cols, rows int) graphicsPlan {
+	plan := graphicsPlan{path: "viewport render"}
+	reportable := layout.ReportableImages()
 	rendered, err := engine.Render(ctx, layout.DocumentID, viewport, layout.Scroll.Applied)
 	if err != nil {
-		return nil, "sixel skipped: " + statusForError(err)
+		plan.path = ""
+		plan.note = statusForError(err)
+		return plan
 	}
 	frame, err := decodePNG(rendered.PNG)
 	if err != nil {
-		return nil, "sixel skipped: " + err.Error()
+		plan.path = ""
+		plan.note = err.Error()
+		return plan
 	}
 	bounds := frame.Bounds()
 	if bounds.Dx() != viewport.Width || bounds.Dy() != viewport.Height {
-		return nil, fmt.Sprintf("sixel skipped: renderer painted %dx%d for a %dx%d viewport", bounds.Dx(), bounds.Dy(), viewport.Width, viewport.Height)
+		plan.path = ""
+		plan.note = fmt.Sprintf("renderer painted %dx%d for a %dx%d viewport", bounds.Dx(), bounds.Dy(), viewport.Width, viewport.Height)
+		return plan
 	}
 	graphics := make([]imageGraphic, 0, len(reportable))
 	refused := 0
@@ -144,15 +314,8 @@ func prepareGraphics(ctx context.Context, engine engine, layout renderclient.Lay
 		if !drawableImage(image) {
 			continue
 		}
-		row := int(math.Floor(image.Y / cellHeightPX))
-		if row < 0 {
-			row = 0
-		}
-		col := int(math.Round(image.X / cellWidthPX))
-		if col < 0 {
-			col = 0
-		}
-		if row >= rows || col >= cols {
+		row, col, ok := graphicCell(image, cols, rows)
+		if !ok {
 			continue
 		}
 		// El alto disponible deja un margen inferior para que el terminal no
@@ -174,10 +337,74 @@ func prepareGraphics(ctx context.Context, engine engine, layout renderclient.Lay
 			reportIndex: index,
 		})
 	}
+	plan.images = graphics
 	if refused > 0 {
-		return graphics, fmt.Sprintf("sixel skipped: %d image crop(s) exceed the %d KiB sequence budget", refused, sixelMaxBytes/1024)
+		plan.note = fmt.Sprintf("%d image crop(s) exceed the %d KiB sequence budget", refused, sixelMaxBytes/1024)
 	}
-	return graphics, ""
+	return plan
+}
+
+// graphicCell es la celda donde empieza una caja. La fila sale del origen y la
+// columna del origen en columnas de CSS; una caja que empieza fuera del terminal
+// no se dibuja.
+func graphicCell(image renderclient.Image, cols, rows int) (int, int, bool) {
+	row := int(math.Floor(image.Y / cellHeightPX))
+	if row < 0 {
+		row = 0
+	}
+	col := int(math.Round(image.X / cellWidthPX))
+	if col < 0 {
+		col = 0
+	}
+	if row >= rows || col >= cols {
+		return 0, 0, false
+	}
+	return row, col, true
+}
+
+// imageTargetSize es el tamaño en píxeles de dispositivo que ocupa una imagen
+// cuando llena su caja.
+//
+// La caja reserva `round(width/5.5)` columnas y `round(height/22)` filas con la
+// conversión de esta rebanada. Con el tamaño real de celda, la imagen se escala a
+// esas celdas por sus píxeles: llena su hueco en vez de quedarse estrecha. Sin
+// medidas de la terminal no hay nada que escalar y el tamaño es el de la caja en
+// píxeles CSS, que es el dibujo 1:1 anterior.
+func imageTargetSize(box renderclient.Box, metrics cellMetrics, maxWidth, maxHeight int) (int, int) {
+	columns := int(math.Round(box.Width / cellWidthPX))
+	if columns < 1 {
+		columns = 1
+	}
+	rows := int(math.Round(box.Height / cellHeightPX))
+	if rows < 1 {
+		rows = 1
+	}
+	width := float64(columns) * metrics.cellWidth()
+	height := float64(rows) * metrics.cellHeight()
+	if maxWidth > 0 && width > float64(maxWidth) {
+		height = height * float64(maxWidth) / width
+		width = float64(maxWidth)
+	}
+	if maxHeight > 0 && height > float64(maxHeight) {
+		width = width * float64(maxHeight) / height
+		height = float64(maxHeight)
+	}
+	scaledWidth := int(math.Round(width))
+	if scaledWidth < 1 {
+		scaledWidth = 1
+	}
+	scaledHeight := int(math.Round(height))
+	if scaledHeight < 1 {
+		scaledHeight = 1
+	}
+	return scaledWidth, scaledHeight
+}
+
+// imageKey empareja la caja de get_layout con la de get_images. Las dos salen de
+// la misma geometría, así que origen, caja y `src` bastan para no depender del
+// orden de llegada.
+func imageKey(image renderclient.Image) string {
+	return fmt.Sprintf("%s|%.2f|%.2f|%.2f|%.2f", image.Src, image.X, image.Y, image.Width, image.Height)
 }
 
 // drawableImage indica qué cajas se convierten en píxeles. Una imagen bloqueada o
@@ -192,10 +419,23 @@ func drawableImage(image renderclient.Image) bool {
 // mezclarse con el frame de stdout.
 func (m *model) graphicsReport() []string {
 	lines := []string{"graphics: " + m.graphicsNote}
+	if m.imageSourcePath != "" {
+		lines = append(lines, "images: drawn from "+m.imageSourcePath+" · "+m.imageScaleNote)
+	}
 	if m.graphicsErr != "" {
 		lines = append(lines, "graphics: "+m.graphicsErr)
 	}
 	for index, graphic := range m.images {
+		if graphic.naturalWidth > 0 && graphic.naturalHeight > 0 {
+			lines = append(lines, fmt.Sprintf(
+				"image %d at row %d column %d (zero-based %d,%d): box %.0fx%.0f css px, payload %dx%d px scaled to %dx%d px, sixel %d bytes, prefix %s",
+				index+1, graphic.row+1, graphic.col+1, graphic.row, graphic.col,
+				graphic.image.Width, graphic.image.Height,
+				graphic.naturalWidth, graphic.naturalHeight, graphic.width, graphic.height,
+				len(graphic.seq), escapePrefix(graphic.seq, 40),
+			))
+			continue
+		}
 		lines = append(lines, fmt.Sprintf(
 			"image %d at row %d column %d (zero-based %d,%d): box %.0fx%.0f css px, crop %dx%d px, sixel %d bytes, prefix %s",
 			index+1, graphic.row+1, graphic.col+1, graphic.row, graphic.col,

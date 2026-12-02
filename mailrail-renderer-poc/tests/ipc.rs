@@ -14,6 +14,7 @@ use mailrail_renderer_poc::protocol::{
     Frame, FrameKind, DEFAULT_MAX_FRAME_BYTES, MAGIC, VERSION,
 };
 use mailrail_renderer_poc::render::Size;
+use mailrail_renderer_poc::sha256;
 use mailrail_renderer_poc::{ClientError, RendererClient};
 use serde_json::{json, Value};
 
@@ -477,6 +478,30 @@ fn the_client_times_out_and_restarts_a_dead_process() {
     assert!(client.is_available());
 }
 
+fn binary_frames(response: &RawResponse) -> Vec<&Frame> {
+    response
+        .frames
+        .iter()
+        .filter(|frame| frame.kind == FrameKind::ResponseBinary)
+        .collect()
+}
+
+fn load_image_fixture(session: &mut RawSession, id: u64, path: &str) -> u64 {
+    let loaded = session.call(
+        id,
+        "load_document",
+        json!({"path": path, "viewport": {"width": 525, "height": 958}}),
+    );
+    assert!(
+        loaded.value["ok"].as_bool().unwrap(),
+        "load_document: {}",
+        loaded.value
+    );
+    loaded.value["result"]["document_id"]
+        .as_u64()
+        .expect("a document id")
+}
+
 #[test]
 fn the_client_streams_resource_bytes_as_binary_frames() {
     let mut client = RendererClient::new(binary()).with_root(crate_root());
@@ -519,6 +544,178 @@ fn the_client_streams_resource_bytes_as_binary_frames() {
         images.value
     );
     assert_eq!(image["bytes"].as_u64(), Some(png.len() as u64));
+}
+
+#[test]
+fn get_images_carries_no_binary_frame_unless_the_request_asks_for_them() {
+    // La forma JSON de siempre sigue siendo válida: un cliente que no nombra una
+    // selección recibe cajas y ningún byte.
+    let mut session = RawSession::start(&[], DEFAULT_MAX_FRAME_BYTES);
+    let init = session.call(1, "initialize", json!({"protocol_version": VERSION}));
+    assert!(init.value["ok"].as_bool().unwrap());
+    let document_id = load_image_fixture(&mut session, 2, "fixtures/cid-image.eml");
+
+    let images = session.call(3, "get_images", json!({"document_id": document_id}));
+    assert!(binary_frames(&images).is_empty());
+    let result = &images.value["result"];
+    let list = result["images"].as_array().expect("an images array");
+    assert!(!list.is_empty(), "the fixture carries an <img>");
+    for image in list {
+        // Los campos de siempre no cambian.
+        assert!(image["available"].is_boolean());
+        assert!(image["in_viewport"].is_boolean());
+        assert!(image["x"].is_number() && image["width"].is_number());
+        assert!(image["data"].is_null(), "bytes arrived without being asked for");
+        assert_eq!(image["data_reason"].as_str(), Some("not-requested"));
+    }
+    assert_eq!(result["image_bytes"]["scope"].as_str(), Some("none"));
+    assert_eq!(result["image_bytes"]["sent"].as_u64(), Some(0));
+}
+
+#[test]
+fn get_images_streams_the_png_bytes_of_each_selected_image() {
+    let mut session = RawSession::start(&[], DEFAULT_MAX_FRAME_BYTES);
+    let init = session.call(1, "initialize", json!({"protocol_version": VERSION}));
+    assert!(init.value["ok"].as_bool().unwrap());
+    let document_id = load_image_fixture(&mut session, 2, "fixtures/cid-image.eml");
+
+    let images = session.call(
+        3,
+        "get_images",
+        json!({"document_id": document_id, "include_bytes": "all"}),
+    );
+    let frames = binary_frames(&images);
+    assert!(
+        !frames.is_empty(),
+        "the fixture's embedded PNG did not travel: {}",
+        images.value
+    );
+    let mut carrying = 0_usize;
+    for image in images.value["result"]["images"].as_array().unwrap() {
+        let data = &image["data"];
+        if data.is_null() {
+            assert!(
+                image["data_reason"].as_str().is_some(),
+                "an image without bytes did not say why: {image}"
+            );
+            continue;
+        }
+        carrying += 1;
+        assert_eq!(data["encoding"].as_str(), Some("binary-frame"));
+        assert_eq!(data["media_type"].as_str(), Some("image/png"));
+        let index = data["frame"].as_u64().expect("a frame index") as usize;
+        let frame = frames
+            .get(index)
+            .unwrap_or_else(|| panic!("frame {index} does not exist"));
+        assert!(frame.payload.starts_with(b"\x89PNG\r\n\x1a\n"));
+        assert_eq!(data["bytes"].as_u64(), Some(frame.payload.len() as u64));
+        let expected = sha256::hex(&frame.payload);
+        assert_eq!(data["sha256"].as_str(), Some(expected.as_str()));
+        let width = u32::from_be_bytes(frame.payload[16..20].try_into().unwrap());
+        let height = u32::from_be_bytes(frame.payload[20..24].try_into().unwrap());
+        assert_eq!(data["width"].as_u64(), Some(u64::from(width)));
+        assert_eq!(data["height"].as_u64(), Some(u64::from(height)));
+    }
+    assert_eq!(
+        carrying,
+        frames.len(),
+        "{carrying} images declared bytes but {} frames arrived",
+        frames.len()
+    );
+    assert!(carrying >= 1);
+    assert_eq!(
+        images.value["result"]["image_bytes"]["sent"].as_u64(),
+        Some(carrying as u64)
+    );
+}
+
+#[test]
+fn get_images_refuses_bytes_above_the_requested_cap() {
+    let mut session = RawSession::start(&[], DEFAULT_MAX_FRAME_BYTES);
+    let init = session.call(1, "initialize", json!({"protocol_version": VERSION}));
+    assert!(init.value["ok"].as_bool().unwrap());
+    let document_id = load_image_fixture(&mut session, 2, "fixtures/cid-image.eml");
+
+    let images = session.call(
+        3,
+        "get_images",
+        json!({
+            "document_id": document_id,
+            "include_bytes": "all",
+            "max_image_bytes": 8
+        }),
+    );
+    assert!(binary_frames(&images).is_empty());
+    for image in images.value["result"]["images"].as_array().unwrap() {
+        assert!(image["data"].is_null());
+        if image["available"].as_bool().unwrap() {
+            assert_eq!(image["data_reason"].as_str(), Some("over-budget"));
+        }
+    }
+    assert_eq!(
+        images.value["result"]["image_bytes"]["max_image_bytes"].as_u64(),
+        Some(8)
+    );
+}
+
+#[test]
+fn get_images_viewport_scope_never_sends_an_image_from_outside_the_viewport() {
+    // La propiedad se comprueba sin depender de dónde caiga la imagen: el
+    // conjunto del viewport es un subconjunto del completo, y lo que el segundo
+    // envía y el primero no está marcado como fuera del viewport.
+    let mut session = RawSession::start(&[], DEFAULT_MAX_FRAME_BYTES);
+    let init = session.call(1, "initialize", json!({"protocol_version": VERSION}));
+    assert!(init.value["ok"].as_bool().unwrap());
+    let document_id = load_image_fixture(&mut session, 2, "fixtures/cid-image.eml");
+
+    let all = session.call(
+        3,
+        "get_images",
+        json!({"document_id": document_id, "include_bytes": "all"}),
+    );
+    let visible = session.call(
+        4,
+        "get_images",
+        json!({"document_id": document_id, "include_bytes": "viewport"}),
+    );
+    let all_images = all.value["result"]["images"].as_array().unwrap();
+    let visible_images = visible.value["result"]["images"].as_array().unwrap();
+    assert_eq!(all_images.len(), visible_images.len());
+    let mut outside = 0_usize;
+    for (complete, in_viewport) in all_images.iter().zip(visible_images.iter()) {
+        if in_viewport["data"].is_null() {
+            if complete["data"].is_null() {
+                continue;
+            }
+            assert!(!in_viewport["in_viewport"].as_bool().unwrap());
+            assert_eq!(in_viewport["data_reason"].as_str(), Some("outside-viewport"));
+            outside += 1;
+            continue;
+        }
+        assert!(in_viewport["in_viewport"].as_bool().unwrap());
+    }
+    println!(
+        "viewport scope kept {} of {} images with bytes, {outside} reported outside the viewport",
+        binary_frames(&visible).len(),
+        binary_frames(&all).len()
+    );
+}
+
+#[test]
+fn get_images_rejects_an_unknown_selection() {
+    let mut session = RawSession::start(&[], DEFAULT_MAX_FRAME_BYTES);
+    let init = session.call(1, "initialize", json!({"protocol_version": VERSION}));
+    assert!(init.value["ok"].as_bool().unwrap());
+    let document_id = load_image_fixture(&mut session, 2, "fixtures/cid-image.eml");
+
+    let refused = session.call(
+        3,
+        "get_images",
+        json!({"document_id": document_id, "include_bytes": "everything"}),
+    );
+    assert_eq!(refused.value["ok"].as_bool(), Some(false));
+    assert_eq!(refused.value["error"]["code"].as_str(), Some("invalid_params"));
+    assert!(binary_frames(&refused).is_empty());
 }
 
 #[test]

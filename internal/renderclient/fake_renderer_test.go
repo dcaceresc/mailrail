@@ -2,9 +2,13 @@ package renderclient
 
 import (
 	"bufio"
+	"bytes"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"image"
+	"image/color"
+	"image/png"
 	"io"
 	"os"
 	"strings"
@@ -148,11 +152,7 @@ func fakeAnswer(writer *fakeWriter, mode, op string, id uint64, params json.RawM
 			"links":       fakeLinks(),
 		}))
 	case "get_images":
-		writer.sendJSON(id, fakeOK(id, map[string]any{
-			"document_id": 7,
-			"viewport":    viewport,
-			"images":      fakeImages(),
-		}))
+		fakeGetImages(writer, mode, id, params)
 	case "hit_test":
 		writer.sendJSON(id, fakeOK(id, map[string]any{"document_id": 7, "hit": fakeHit(params)}))
 	case "resize", "scroll":
@@ -184,6 +184,89 @@ func fakeRender(writer *fakeWriter, mode string, id uint64, params json.RawMessa
 		},
 		"summary": fakeSummary(viewport),
 	}))
+}
+
+// fakeGetImages responde `get_images`: sin selección no envía ningún frame
+// binario, y con ella manda un payload por imagen disponible. Cada modo hostil
+// rompe una de las comprobaciones del cliente.
+func fakeGetImages(writer *fakeWriter, mode string, id uint64, params json.RawMessage) {
+	viewport := fakeViewport(params)
+	images := fakeImages()
+	answer := map[string]any{
+		"document_id": 7,
+		"viewport":    viewport,
+		"images":      images,
+	}
+	var body struct {
+		IncludeBytes string `json:"include_bytes"`
+	}
+	json.Unmarshal(params, &body)
+	if body.IncludeBytes == "" || body.IncludeBytes == "none" {
+		for _, image := range images {
+			image["data"] = nil
+			image["data_reason"] = "not-requested"
+		}
+		writer.sendJSON(id, fakeOK(id, answer))
+		return
+	}
+	payload := fakeImagePNG(8, 4)
+	width, height := 8, 4
+	declared := len(payload)
+	mediaType := "image/png"
+	digest := fakeDigest(payload)
+	frameIndex := 0
+	extraFrame := false
+	switch mode {
+	case "image_bad_signature":
+		payload[1] = 'X'
+		digest = fakeDigest(payload)
+	case "image_bad_declared_bytes":
+		declared++
+	case "image_bad_header":
+		width++
+	case "image_bad_media":
+		mediaType = "image/webp"
+	case "image_bad_digest":
+		digest = strings.Repeat("0", 64)
+	case "image_orphan_frame":
+		extraFrame = true
+	case "image_bad_frame":
+		frameIndex = 5
+	case "image_empty_payload":
+		payload = nil
+		declared = 0
+		digest = fakeDigest(payload)
+	}
+	writer.send(frame{kind: frameResponseBinary, requestID: id, payload: payload})
+	if extraFrame {
+		writer.send(frame{kind: frameResponseBinary, requestID: id, payload: payload})
+	}
+	images[0]["data"] = map[string]any{
+		"encoding":   "binary-frame",
+		"frame":      frameIndex,
+		"media_type": mediaType,
+		"bytes":      declared,
+		"sha256":     digest,
+		"width":      width,
+		"height":     height,
+	}
+	writer.sendJSON(id, fakeOK(id, answer))
+}
+
+// fakeImagePNG es un PNG real y pequeño, para que la cabecera se pueda decodificar
+// igual que la de cualquier imagen del motor.
+func fakeImagePNG(width, height int) []byte {
+	canvas := image.NewNRGBA(image.Rect(0, 0, width, height))
+	for y := 0; y < height; y++ {
+		for x := 0; x < width; x++ {
+			canvas.Set(x, y, color.NRGBA{R: uint8(x * 30), G: uint8(y * 60), B: 90, A: 255})
+		}
+	}
+	var buffer bytes.Buffer
+	if err := png.Encode(&buffer, canvas); err != nil {
+		panic(err)
+	}
+	return buffer.Bytes()
 }
 
 func fakeViewport(params json.RawMessage) Viewport {

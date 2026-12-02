@@ -11,7 +11,10 @@
 //
 // SIXEL se elige con -graphics=auto (detección por entorno), -graphics=sixel (orden
 // explícita) o -graphics=none. Sin soporte, cada imagen conserva su caja
-// etiquetada. Fuera del alcance de esta rebanada a propósito: gráficos Kitty, ratón
+// etiquetada. Los píxeles de cada imagen salen de get_images (un frame binario por
+// imagen) y el tamaño real de celda se consulta al terminal con TIOCGWINSZ;
+// -image-source elige la fuente y deja el render del viewport como respaldo
+// anunciado. Fuera del alcance de esta rebanada a propósito: gráficos Kitty, ratón
 // y selección de texto. Ver docs/renderer/interactive-viewer.md.
 package main
 
@@ -40,8 +43,9 @@ func main() {
 	rows := flag.Int("rows", 0, "rows for -snapshot; 0 uses $LINES or 40")
 	snapshot := flag.Bool("snapshot", false, "draw one frame to stdout and exit instead of opening the terminal UI")
 	graphics := flag.String("graphics", graphicsAuto, "image drawing: auto, sixel or none")
+	imageFrom := flag.String("image-source", imageSourceAutoFlag, "image pixels: auto (per-image bytes, viewport render as fallback), bytes or viewport")
 	flag.Usage = func() {
-		fmt.Fprintf(flag.CommandLine.Output(), "usage: render-viewer [-renderer path] [-root dir] [-graphics auto|sixel|none] [-snapshot] <file.html|file.eml>\n\n")
+		fmt.Fprintf(flag.CommandLine.Output(), "usage: render-viewer [-renderer path] [-root dir] [-graphics auto|sixel|none] [-image-source auto|bytes|viewport] [-snapshot] <file.html|file.eml>\n\n")
 		flag.PrintDefaults()
 	}
 	flag.Parse()
@@ -51,6 +55,12 @@ func main() {
 	}
 	if *graphics != graphicsAuto && *graphics != graphicsFlagOn && *graphics != graphicsFlagOf {
 		fmt.Fprintf(os.Stderr, "graphics: unknown mode %q; use auto, sixel or none\n", *graphics)
+		flag.Usage()
+		os.Exit(2)
+	}
+	source, err := parseImageSource(*imageFrom)
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "image-source: %v\n", err)
 		flag.Usage()
 		os.Exit(2)
 	}
@@ -86,6 +96,7 @@ func main() {
 
 	viewer := newModel(engine, path, opener())
 	viewer.graphics, viewer.graphicsNote = mode, modeNote
+	viewer.imageSource = source
 	if *snapshot {
 		if err := runSnapshot(viewer, *cols, *rows); err != nil {
 			fmt.Fprintf(os.Stderr, "snapshot: %v\n", err)
@@ -153,6 +164,12 @@ func (e *serialEngine) Render(ctx context.Context, documentID uint64, viewport r
 	return e.client.Render(ctx, documentID, viewport, offsetY)
 }
 
+func (e *serialEngine) Images(ctx context.Context, documentID uint64) ([]renderclient.Image, error) {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	return e.client.GetImagesWithBytes(ctx, documentID, renderclient.ImageBytesOptions{Scope: renderclient.ImageBytesViewport})
+}
+
 func (e *serialEngine) Describe() string {
 	e.mu.Lock()
 	defer e.mu.Unlock()
@@ -200,10 +217,28 @@ func runSnapshot(viewer *model, cols, rows int) error {
 		rendererName = "plain text fallback (the Rust renderer did not answer)"
 	}
 	fmt.Fprintf(os.Stderr, "renderer: %s\n", rendererName)
-	fmt.Fprintf(os.Stderr, "viewport: %dx%d css px for %dx%d cells (%s, %s)\n",
+	fmt.Fprintf(os.Stderr, "viewport: %dx%d css px for %dx%d cells (layout %s, %s)\n",
 		viewer.viewport().Width, viewer.viewport().Height, viewer.width, viewer.contentRows(),
-		formatPX(cellWidthPX), formatPX(cellHeightPX))
+		formatPX(cellWidthPX)+" x "+formatPX(cellHeightPX), viewer.metrics.note())
+	fmt.Fprintf(os.Stderr, "images: %s\n", imagePathSummary(viewer))
 	return nil
+}
+
+// imagePathSummary resume, para -snapshot, qué camino dibujó las imágenes y con
+// qué regla de tamaño: es la misma información que lleva la línea de estado.
+func imagePathSummary(viewer *model) string {
+	switch {
+	case viewer.imageSourcePath == "":
+		if viewer.graphics != graphicsSixel {
+			return "placeholders only, no image pixels requested"
+		}
+		if viewer.graphicsErr != "" {
+			return "no pixels drawn: " + viewer.graphicsErr
+		}
+		return "no image box to draw"
+	default:
+		return fmt.Sprintf("%d image(s) from %s, %s", len(viewer.images), viewer.imageSourcePath, viewer.imageScaleNote)
+	}
 }
 
 func envInt(name string, fallback int) int {

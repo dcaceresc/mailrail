@@ -44,8 +44,11 @@ type engine interface {
 	Layout(ctx context.Context, documentID uint64, viewport renderclient.Viewport, offsetY float64) (renderclient.Layout, error)
 	Scroll(ctx context.Context, documentID uint64, offsetY float64, viewport renderclient.Viewport) (renderclient.Summary, error)
 	Resize(ctx context.Context, documentID uint64, viewport renderclient.Viewport, offsetY float64) (renderclient.Summary, error)
-	// Render devuelve el PNG del viewport en su frame binario. Es la única
-	// fuente de píxeles del visor: de ahí se recorta la zona de cada imagen.
+	// Images devuelve las cajas con los bytes codificados de cada imagen visible.
+	// Es la fuente normal de píxeles; Render queda como respaldo explícito.
+	Images(ctx context.Context, documentID uint64) ([]renderclient.Image, error)
+	// Render devuelve el PNG del viewport en su frame binario. Solo lo usa el
+	// camino de respaldo, que recorta cada caja de ese frame.
 	Render(ctx context.Context, documentID uint64, viewport renderclient.Viewport, offsetY float64) (renderclient.Render, error)
 	Describe() string
 	Close() error
@@ -60,23 +63,20 @@ type confirmation struct {
 type loadedMsg struct {
 	document renderclient.Document
 	layout   renderclient.Layout
-	graphics []imageGraphic
-	// graphicsErr explica por qué las imágenes no llegaron a dibujarse.
-	graphicsErr string
-	plain       []string
-	fallback    string
-	elapsed     time.Duration
-	err         error
+	graphics graphicsPlan
+	plain    []string
+	fallback string
+	elapsed  time.Duration
+	err      error
 }
 
 // relayoutMsg es cualquier maquetación posterior: un scroll o un redimensionado.
 type relayoutMsg struct {
-	layout      renderclient.Layout
-	graphics    []imageGraphic
-	graphicsErr string
-	summary     renderclient.Summary
-	elapsed     time.Duration
-	err         error
+	layout   renderclient.Layout
+	graphics graphicsPlan
+	summary  renderclient.Summary
+	elapsed  time.Duration
+	err      error
 }
 
 // resizeTickMsg salta cuando se cierra la ventana de espera de una ráfaga de
@@ -113,6 +113,15 @@ type model struct {
 	// graphicsNote explica por qué se eligió.
 	graphics     graphicsMode
 	graphicsNote string
+	// imageSource elige de dónde salen los píxeles y metrics es el tamaño real de
+	// celda que el visor consultó al terminal.
+	imageSource imageSource
+	metrics     cellMetrics
+	// imageSourcePath dice qué camino dibujó las imágenes y imageScaleNote qué
+	// regla de tamaño se aplicó. Los dos salen en la línea de estado: el respaldo
+	// y el dibujo 1:1 se anuncian, nunca se callan.
+	imageSourcePath string
+	imageScaleNote  string
 	// images son las secuencias ya codificadas de esta maquetación. Se vacían en
 	// cuanto cambia la geometría, para que un frame intermedio no repinte píxeles
 	// de una maquetación anterior.
@@ -137,6 +146,7 @@ type model struct {
 }
 
 func newModel(engine engine, path string, openURL func(string) error) *model {
+	metrics := detectCellMetrics()
 	return &model{
 		engine:       engine,
 		path:         path,
@@ -145,6 +155,8 @@ func newModel(engine engine, path string, openURL func(string) error) *model {
 		focus:        -1,
 		graphics:     graphicsPlaceholders,
 		graphicsNote: "placeholders (no sixel support detected)",
+		imageSource:  imageSourceAuto,
+		metrics:      metrics,
 		renderer:     engine.Describe(),
 		// A default size keeps the first frame useful on a terminal that never
 		// reports its own: the first WindowSizeMsg replaces it.
@@ -177,6 +189,7 @@ func (m *model) contentRows() int {
 // loadCmd carga el fixture y produce su primer frame.
 func (m *model) loadCmd() tea.Cmd {
 	path, viewport, graphics := m.path, m.viewport(), m.graphics
+	source, metrics := m.imageSource, m.metrics
 	columns, rows := m.width, m.contentRows()
 	engine, now := m.engine, m.now
 	started := now()
@@ -193,8 +206,8 @@ func (m *model) loadCmd() tea.Cmd {
 			plain, _ := m.plainFallback()
 			return loadedMsg{err: err, elapsed: now().Sub(started), plain: plain, fallback: "plain text"}
 		}
-		drawn, graphicsErr := prepareGraphics(ctx, engine, layout, viewport, columns, rows, graphics)
-		return loadedMsg{document: document, layout: layout, graphics: drawn, graphicsErr: graphicsErr, elapsed: now().Sub(started)}
+		plan := prepareGraphics(ctx, engine, layout, viewport, columns, rows, graphics, source, metrics)
+		return loadedMsg{document: document, layout: layout, graphics: plan, elapsed: now().Sub(started)}
 	}
 }
 
@@ -217,11 +230,12 @@ func (m *model) plainFallback() ([]string, string) {
 // scrollCmd pide al renderizador un desplazamiento autoritativo y después la
 // geometría en ese desplazamiento. El protocolo informa el offset aplicado con
 // scroll y las cajas con get_layout, así que cuesta dos pasadas de maquetación;
-// queda documentado como limitación de esta rebanada. Con SIXEL activo se pide
-// además el frame binario del que se recortan las imágenes.
+// queda documentado como limitación de esta rebanada. Con SIXEL activo se piden
+// además los bytes de cada imagen (o el render del viewport en el respaldo).
 func (m *model) scrollCmd(target float64) tea.Cmd {
 	documentID, viewport, offset := m.document.ID, m.viewport(), target
 	columns, rows, graphics := m.width, m.contentRows(), m.graphics
+	source, metrics := m.imageSource, m.metrics
 	engine, now := m.engine, m.now
 	started := now()
 	return func() tea.Msg {
@@ -235,8 +249,8 @@ func (m *model) scrollCmd(target float64) tea.Cmd {
 		if err != nil {
 			return relayoutMsg{summary: summary, err: err, elapsed: now().Sub(started)}
 		}
-		drawn, graphicsErr := prepareGraphics(ctx, engine, layout, viewport, columns, rows, graphics)
-		return relayoutMsg{layout: layout, graphics: drawn, graphicsErr: graphicsErr, summary: summary, err: nil, elapsed: now().Sub(started)}
+		plan := prepareGraphics(ctx, engine, layout, viewport, columns, rows, graphics, source, metrics)
+		return relayoutMsg{layout: layout, graphics: plan, summary: summary, elapsed: now().Sub(started)}
 	}
 }
 
@@ -244,6 +258,7 @@ func (m *model) scrollCmd(target float64) tea.Cmd {
 func (m *model) resizeCmd() tea.Cmd {
 	documentID, viewport, offset := m.document.ID, m.viewport(), m.offsetY
 	columns, rows, graphics := m.width, m.contentRows(), m.graphics
+	source, metrics := m.imageSource, m.metrics
 	engine, now := m.engine, m.now
 	started := now()
 	return func() tea.Msg {
@@ -257,8 +272,8 @@ func (m *model) resizeCmd() tea.Cmd {
 		if err != nil {
 			return relayoutMsg{summary: summary, err: err, elapsed: now().Sub(started)}
 		}
-		drawn, graphicsErr := prepareGraphics(ctx, engine, layout, viewport, columns, rows, graphics)
-		return relayoutMsg{layout: layout, graphics: drawn, graphicsErr: graphicsErr, summary: summary, err: nil, elapsed: now().Sub(started)}
+		plan := prepareGraphics(ctx, engine, layout, viewport, columns, rows, graphics, source, metrics)
+		return relayoutMsg{layout: layout, graphics: plan, summary: summary, elapsed: now().Sub(started)}
 	}
 }
 
@@ -300,6 +315,10 @@ func (m *model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			return m, nil
 		}
 		m.width, m.height = msg.Width, msg.Height
+		// El tamaño de celda también puede cambiar con el tamaño de la ventana (por
+		// ejemplo, al cambiar la fuente del terminal), así que se vuelve a
+		// preguntar en vez de reutilizar el valor anterior.
+		m.metrics = detectCellMetrics()
 		// Las celdas donde se dibujan los gráficos cambian con el tamaño: los
 		// píxeles anteriores no se pueden reutilizar.
 		m.images = nil
@@ -326,6 +345,8 @@ func (m *model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.links = nil
 			m.images = nil
 			m.graphicsErr = ""
+			m.imageSourcePath = ""
+			m.imageScaleNote = ""
 			m.focus = -1
 			m.plain = msg.plain
 			m.plainOffset = 0
@@ -343,7 +364,7 @@ func (m *model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.fallback = ""
 		m.plain = nil
 		m.document = msg.document
-		m.setLayout(msg.layout, msg.graphics, msg.graphicsErr)
+		m.setLayout(msg.layout, msg.graphics)
 		if m.firstFrame == 0 {
 			m.firstFrame = msg.elapsed
 		}
@@ -356,10 +377,12 @@ func (m *model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			// La geometría anterior tampoco vale: sus píxeles describen otra
 			// pasada de maquetación.
 			m.images = nil
+			m.imageSourcePath = ""
+			m.imageScaleNote = ""
 			m.notice = statusForError(msg.err)
 			return m, nil
 		}
-		m.setLayout(msg.layout, msg.graphics, msg.graphicsErr)
+		m.setLayout(msg.layout, msg.graphics)
 		m.offsetY = m.layout.Scroll.Applied
 		m.notice = ""
 		return m, nil
@@ -376,10 +399,12 @@ func (m *model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	return m, nil
 }
 
-func (m *model) setLayout(layout renderclient.Layout, graphics []imageGraphic, graphicsErr string) {
+func (m *model) setLayout(layout renderclient.Layout, plan graphicsPlan) {
 	m.layout = layout
-	m.images = graphics
-	m.graphicsErr = graphicsErr
+	m.images = plan.images
+	m.graphicsErr = plan.note
+	m.imageSourcePath = plan.path
+	m.imageScaleNote = plan.scale
 	m.offsetY = layout.Scroll.Applied
 	m.links = layout.FocusableLinks()
 	if m.focus >= len(m.links) {
@@ -603,6 +628,14 @@ func (m *model) statusLine() string {
 		parts = append(parts, fmt.Sprintf("%d images", len(m.layout.ReportableImages())))
 		if m.graphics == graphicsSixel {
 			parts = append(parts, fmt.Sprintf("%d sixel", len(m.images)))
+			// Qué camino dibujó los píxeles y qué regla de tamaño se aplicó: el
+			// respaldo y el dibujo 1:1 se anuncian en la misma línea.
+			if m.imageSourcePath != "" {
+				parts = append(parts, plainText(m.imageSourcePath))
+			}
+			if m.imageScaleNote != "" {
+				parts = append(parts, plainText(m.imageScaleNote))
+			}
 		}
 	}
 	if m.graphicsErr != "" {

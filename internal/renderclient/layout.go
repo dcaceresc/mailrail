@@ -121,11 +121,39 @@ type Link struct {
 type Image struct {
 	Src string `json:"src"`
 	Box
-	Available     bool   `json:"available"`
+	Available bool `json:"available"`
+	// Bytes es el tamaño del recurso local que el motor conoce, no el del
+	// payload del frame binario. El segundo está en Data.Bytes.
 	Bytes         *int64 `json:"bytes"`
 	MediaType     string `json:"media_type"`
 	BlockedReason string `json:"blocked_reason"`
 	InViewport    bool   `json:"in_viewport"`
+	// Data describe el frame binario que lleva los bytes codificados. Es nil
+	// cuando la respuesta no los pidió o cuando el motor no puede darlos: la
+	// ausencia de bytes sigue siendo una respuesta válida.
+	Data *ImageData `json:"data"`
+	// DataReason dice por qué no hay bytes cuando la selección los pedía:
+	// "not-requested", "no-pixels", "outside-viewport", "no-payload",
+	// "no-media-type", "unsupported-media-type" u "over-budget".
+	DataReason string `json:"data_reason"`
+	// Payload son los bytes ya validados: firma, cabecera, tipo, tamaño y
+	// digest. No viaja en JSON; lo rellena GetImagesWithBytes.
+	Payload []byte `json:"-"`
+}
+
+// ImageData describe el payload binario de una imagen. `Frame` es la posición
+// del frame dentro de la respuesta, que es como el cliente empareja bytes con la
+// caja que los declaró sin confiar en el orden de llegada.
+type ImageData struct {
+	Encoding  string `json:"encoding"`
+	Frame     int    `json:"frame"`
+	MediaType string `json:"media_type"`
+	Bytes     int    `json:"bytes"`
+	SHA256    string `json:"sha256"`
+	// Width y Height son las dimensiones de la cabecera cuando el renderizador
+	// pudo leerlas; cero las deja sin declarar y el cliente usa la cabecera.
+	Width  int `json:"width"`
+	Height int `json:"height"`
 }
 
 // Scroll es el estado de scroll de una pasada de maquetación: lo que pidió el

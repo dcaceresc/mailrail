@@ -18,7 +18,7 @@ en qué parte.
 | `render` | Sí | Un único frame binario, firma PNG, `IHDR` igual a las dimensiones declaradas y al viewport, tamaño declarado, SHA-256 recalculado |
 | `get_layout` | Sí | Viewport igual al pedido, documento no vacío, scroll aplicado dentro del documento, geometría dibujable, texto sin caracteres de control, peso entre 1 y 1000 y cursiva coherentes con su bandera de disponibilidad |
 | `get_links` | Sí | Viewport conocido del documento, cajas válidas, `in_viewport` que no miente |
-| `get_images` | Sí | Lo mismo, más recuentos y `src` sin caracteres de control |
+| `get_images` | Sí | Lo mismo, más recuentos y `src` sin caracteres de control; con bytes, firma, cabecera, tipo, tamaño declarado, dimensiones y digest de cada payload |
 | `hit_test` | Sí | Punto y `in_viewport` coherentes; fuera del viewport se descartan las cajas; la tirada devuelta pasa la misma validación de peso y cursiva |
 | `resize` | Sí | `summary` del nuevo viewport |
 | `scroll` | Sí | Desplazamiento absoluto no negativo y `summary` con el valor realmente aplicado |
@@ -32,8 +32,9 @@ con `initialize` nuevo, `Close`/`Shutdown` que matan y recolectan el proceso, y
 `ErrUnavailable` cuando el binario no existe.
 
 Límites: `MaxFrameBytes` (16 MiB por defecto) se aplica al leer **antes** de
-reservar el payload declarado y al escribir; una respuesta con más de 8 frames
-binarios se rechaza; stderr del renderizador se guarda en un buffer circular de
+reservar el payload declarado y al escribir; una respuesta con más de 64 frames
+binarios se rechaza; los bytes de imagen se acotan además a 1 MiB por imagen y
+8 MiB por respuesta; stderr del renderizador se guarda en un buffer circular de
 8 KiB que aparece en el mensaje cuando la sesión muere.
 
 ### Visor (`cmd/render-viewer`)
@@ -59,9 +60,11 @@ binarios se rechaza; stderr del renderizador se guarda en un buffer circular de
 - `Enter` abre la confirmación explícita; solo `y` entrega el enlace al abridor
   del sistema, y solo si el esquema es `http`, `https` o `mailto`.
 - Las imágenes disponibles se dibujan con SIXEL dentro de la caja que informa
-  `get_images`, recortadas al viewport y, si hace falta, a su caja. Una imagen
-  bloqueada, ilegible o sin píxeles conserva su marcador: tamaño declarado y
-  motivo, sin red. El detalle está en [Imágenes SIXEL](#imágenes-sixel).
+  `get_images`, a partir de los bytes codificados de cada imagen y no de un
+  render del viewport. Cuando el motor no puede enviar esos bytes, el visor
+  recurre al render del viewport y lo dice. Una imagen bloqueada, ilegible o sin
+  píxeles conserva su marcador: tamaño declarado y motivo, sin red. El detalle
+  está en [Imágenes SIXEL](#imágenes-sixel).
 - Sin binario del renderizador el visor lo dice, muestra el texto plano del
   fixture y sigue siendo navegable.
 
@@ -69,22 +72,61 @@ binarios se rechaza; stderr del renderizador se guarda en un buffer circular de
 
 ### De dónde salen los píxeles
 
-`get_images` informa la caja, el tamaño, el tipo y el motivo de bloqueo de cada
-`<img>`, pero **no** transporta los píxeles. La única fuente binaria del
-protocolo es la respuesta de `render`, que devuelve un PNG del viewport en su
-frame binario. Cuando SIXEL está activo y hay al menos una imagen disponible
-dentro del viewport, el visor:
+El visor tiene dos caminos, y la línea de estado dice cuál se usó.
 
-1. pide `render` para el mismo viewport y desplazamiento que acaba de maquetar;
-2. decodifica ese PNG —el cliente ya comprobó firma, `IHDR`, tamaño, viewport y
-   SHA-256— y calcula el rectángulo de cada caja con `cropForImage`;
-3. codifica solo ese recorte como SIXEL y lo coloca en la celda de origen de la
-   caja.
+**Normal: bytes por imagen.** Tras cada maquetación visible, el visor pide
+`get_images` con `include_bytes: "viewport"`: una sola operación que devuelve las
+cajas y, por cada imagen disponible y dentro del viewport, sus bytes codificados
+en un frame binario propio. El cliente ya comprobó firma, cabecera, tipo, tamaño
+declarado, dimensiones y SHA-256 (ver [Qué valida el cliente](#qué-valida-el-cliente-antes-de-dibujar)),
+así que el visor solo decodifica, escala y codifica cada imagen. No se pinta el
+viewport para recortar cuatro o cinco milisegundos de raster por maquetación.
 
-No se rasteriza el documento: el frame es del viewport y de él solo se codifican
-las zonas de las cajas de imagen. No se pide nada a la red; los bytes locales
-(`cid:`, `data:`, ficheros bajo `-root`) llegan al frame porque el renderizador
-ya los tenía, y una imagen remota bloqueada no tiene píxeles que recortar.
+**Respaldo: render del viewport.** Si el motor no puede dar los bytes (responde
+un error o ninguna imagen con `data`), el visor pide `render` para el mismo
+viewport y desplazamiento y recorta de ese PNG la zona de cada caja con
+`cropForImage`. Es el camino anterior a esta rebanada y sigue disponible como
+respaldo explícito, tanto automático como con `-image-source=viewport`.
+
+`-image-source` acepta `auto` (por defecto: bytes y, si no llegan, respaldo),
+`bytes` (solo bytes: sin ellos la imagen conserva su marcador y no se pide
+ningún render) y `viewport` (fuerza el respaldo).
+
+No se rasteriza el documento desde cero en el camino normal y no se pide nada a
+la red: los bytes locales (`cid:`, `data:`, ficheros bajo `-root`) llegan en la
+respuesta porque el renderizador ya los tenía, y una imagen remota bloqueada no
+tiene píxeles que enviar.
+
+### Escalado a la caja
+
+La caja de una imagen llega en píxeles CSS y el terminal razona en celdas. La
+conversión de esta rebanada reserva `round(width/5,5)` columnas y
+`round(height/22)` filas. Para que la imagen ocupe exactamente ese hueco hace
+falta el tamaño real de una celda, que el visor **consulta** al terminal:
+
+- En Unix, `TIOCGWINSZ` sobre la salida (y, si esa no es una terminal, sobre la
+  entrada) devuelve `ws_col`/`ws_row` junto a `ws_xpixel`/`ws_ypixel`. El ancho de
+  celda es `ws_xpixel/ws_col` y el alto `ws_ypixel/ws_row`.
+- En Windows no se consulta: `GetConsoleScreenBufferInfo` da la rejilla de celdas
+  pero no sus píxeles. Medirlo exigiría `GetConsoleWindow`, `GetClientRect` y
+  `GetDpiForWindow` para dividir el área de cliente entre la rejilla; hasta que
+  se implemente, la ruta Windows usa el respaldo 1:1.
+
+Regla de tamaño, en orden:
+
+1. `columns = round(caja.width / 5,5)` y `rows = round(caja.height / 22)`, mínimo
+   una de cada.
+2. Con medidas: destino `columns × ancho_celda` por `rows × alto_celda` píxeles
+   de dispositivo. La imagen se muestrea al tamaño destino.
+3. Sin medidas: destino `columns × 5,5` por `rows × 22` píxeles CSS, el mismo
+   tamaño que ocupaba el recorte del viewport. Es el comportamiento 1:1 anterior.
+4. El destino se recorta al espacio que queda en el terminal (columnas y filas
+   libres, con el margen inferior de seis píxeles), conservando la proporción.
+
+El muestreo es de vecino más cercano y determinista: la misma imagen y el mismo
+tamaño producen la misma secuencia SIXEL. La línea de estado nombra la regla
+aplicada: `cell 9.0x18.0 px (TIOCGWINSZ)` o `no cell metrics: 1:1 css px`. Nunca
+se supone un tamaño de celda en silencio.
 
 ### Detección de soporte
 
@@ -98,6 +140,10 @@ ya los tenía, y una imagen remota bloqueada no tiene píxeles que recortar.
   `mintty` (con o sin sufijo), o `TERM_PROGRAM=WezTerm`. Cualquier otra
   terminal, incluida `xterm-kitty`, se queda con marcadores. La detección es por
   capacidad declarada, no una prueba activa de la terminal.
+
+El tamaño de celda es independiente de esa detección: se consulta igual con
+`-graphics=sixel`, y una terminal que anuncia SIXEL pero no píxeles dibuja a
+1:1. `-image-source` elige la fuente de píxeles y también es ortogonal.
 
 Sin SIXEL el visor no envía ni un byte de gráfico: lo comprueban las pruebas y
 el modo `-snapshot` en este entorno (`TERM=xterm-256color`), cuyo frame no
@@ -161,9 +207,8 @@ el mapa de celdas que ocupa cada bloque, que la geometría no informa.
 ## Qué queda fuera de esta rebanada
 
 - Kitty Graphics Protocol (sección 5.1 y 7.2 del plan).
-- Escalar la imagen a la caja de celdas: se dibuja a sus píxeles CSS y hace
-  falta el tamaño de celda de la terminal para ajustarla, que esta rebanada no
-  consulta.
+- Tamaño de celda en Windows: queda documentado lo que haría falta y la ruta usa
+  el respaldo 1:1.
 - Ratón, selección y copia de texto, e hipervínculos OSC 8.
 - `load_resources`, `get_metrics` y el gestor de recursos.
 - Comparación de modos híbrido y visual (`5.3`) y decisión arquitectónica.
@@ -191,6 +236,8 @@ MAILRAIL_RENDERER=mailrail-renderer-poc/target/release/render-poc \
 
 La raíz legible del renderizador es, por defecto, el directorio del propio
 fixture; `-root` la cambia. Nunca hay una ruta absoluta escrita en el código.
+`-graphics` elige el protocolo de dibujo y `-image-source` la fuente de píxeles
+(`auto`, `bytes` o `viewport`); las dos tienen valores por defecto seguros.
 
 Un frame a stdout, sin interfaz (sirve para capturar la salida y medir):
 
@@ -212,9 +259,26 @@ COLUMNS=80 LINES=20 /tmp/render-viewer -snapshot -graphics=sixel \
   mailrail-renderer-poc/fixtures/cid-image.eml >/tmp/frame.bin
 # stderr:
 # graphics: sixel (forced by -graphics=sixel)
-# image 1 at row 5 column 4 (zero-based 4,3): box 180x54 css px, crop 180x54 px,\
-#   sixel 456 bytes, prefix "\x1bP0;1;0q\"1;1;180;54#30;2;0;100;0#35;2;0;"…
+# images: drawn from per-image bytes · no cell metrics: 1:1 css px
+# image 1 at row 5 column 5 (zero-based 4,4): box 180x54 css px, payload WxH px scaled to 182x44 px, sixel N bytes, prefix "\x1bP0;1;0q\"1;1;182;44#30;2;0;100;0#35;2;0;"…
+# viewport: 440x396 css px for 80x18 cells (layout 5.5 px/cell x 22.0 px/cell, no cell metrics: 1:1 css px)
+# images: 1 image(s) from per-image bytes, no cell metrics: 1:1 css px
 ```
+
+El tamaño dibujado no depende de los píxeles que traiga el payload: sale de la
+caja (`33 columnas × 5,5` y `2 filas × 22`), que es lo que hace que el respaldo
+1:1 reproduzca el recorte del viewport. En una terminal que informa de sus
+píxeles (por ejemplo `foot`), la misma orden imprime `cell 9.0x18.0 px
+(TIOCGWINSZ)` y el destino pasa a `33×9 = 297 px` por `2×18 = 36 px`: la imagen
+llena las columnas que su caja reserva en vez de quedarse estrecha. Con
+`-image-source=viewport` el informe dice `images: drawn from viewport render` y
+la línea `crop 180x54 px`, que es el respaldo.
+
+Esas dos líneas se midieron con un renderizador de protocolo bajo un pty con
+`ws_xpixel`/`ws_ypixel` fijados, porque el binario de Rust no se pudo construir
+en el entorno de esta rebanada; los números del camino real son los mismos
+(dependen de la caja y de la celda, no del motor) pero quedan pendientes de una
+ejecución con `render-poc`.
 
 La misma orden con `-graphics=auto` en este entorno imprime
 `graphics: placeholders (no sixel support detected)` y ningún `ESC P` en el
@@ -275,12 +339,17 @@ de la sesión es barato:
 | `release_document` | 1 ms | 1 ms |
 | `shutdown` | 1 ms | 1 ms |
 
-Con SIXEL activo cada maquetación visible pide además un `render` (4–5 ms) del
-que solo se codifican las zonas de imagen; el recorte y la codificación se
-midieron en «frame 32–52 ms» para `cid-image.eml` en `foot` 1.28.0, que incluye
-la primera pasada. Lo medido es arranque en frío (el proceso no existía). No se
-ha medido el arranque en caliente por separado, ni memoria; quedan para la etapa
-D.
+Con SIXEL activo, cada maquetación visible pedía además un `render` (4–5 ms) del
+que solo se codificaban las zonas de imagen. En esta rebanada ese `render` ya no
+se pide en el camino normal: se pide `get_images` con bytes, que en la rebanada
+anterior medía menos de 1 ms sin payloads. El coste nuevo es la decodificación y
+el escalado de cada imagen más el payload por el canal, y **no está medido**
+porque el binario de Rust no se pudo construir en el entorno de esta
+verificación. El número de «frame 32–52 ms» de `cid-image.eml` en `foot` 1.28.0
+(que incluye la primera pasada) sigue siendo la referencia del camino completo
+con gráficos, no de esta optimización. Lo medido es arranque en frío (el proceso
+no existía). No se ha medido el arranque en caliente por separado, ni memoria;
+quedan para la etapa D.
 
 ## Correspondencia entre píxeles CSS y celdas
 
@@ -301,12 +370,11 @@ limitación, no como solución:
 - Una caja de área cero no se dibuja nunca; una tirada de área cero se rechaza
   en el cliente. Varias cajas que caen en la misma celda no se superponen: la
   primera que escribe se queda con la celda.
-- Una imagen se coloca por la celda de su origen y se dibuja a sus píxeles CSS,
-  sin escalar. Como una celda real mide unos 9 px de ancho y aquí se cuentan
-  5,5 px CSS por columna, la imagen cubre menos columnas que las que su caja
-  reserva: se ve más estrecha que su hueco, nunca más ancha. Ajustarla exige el
-  tamaño de celda de la terminal, que esta rebanada no consulta. En vertical la
-  diferencia es de 1–2 px por fila, así que el alto coincide casi exactamente.
+- Una imagen se coloca por la celda de su origen. Con el tamaño real de celda se
+escala a las columnas y filas que su caja reserva (ver
+[Escalado a la caja](#escalado-a-la-caja)); sin él se dibuja a sus píxeles CSS,
+que es el comportamiento 1:1 anterior y cubre menos columnas que su hueco. La
+línea de estado dice cuál de las dos reglas se aplicó.
 
 Con esos valores, un terminal de 100 columnas maqueta a 550 px CSS y el diseño
 de 525 px del corpus entra completo; la salida es estable y comparable entre
@@ -336,6 +404,14 @@ Las mismas reglas que ya aplica `internal/render`, adaptadas a píxeles CSS:
   rechaza. La comprobación usa la misma regla que el motor (tocar el borde cuenta
   como estar dentro), para no rechazar salidas reales.
 - El `hit_test` se descarta fuera del viewport: no se inventa un objetivo.
+- Los bytes de una imagen pasan la misma desconfianza que el PNG del viewport,
+  uno por uno: firma real (PNG, JPEG o GIF, leída de los bytes), tipo declarado
+  igual al de la firma, `bytes` igual a la longitud del frame, cabecera
+  decodificable con dimensiones mayores que cero, dimensiones declaradas iguales
+  a las de la cabecera, digest SHA-256 recalculado, topes de 1 MiB por imagen y
+  8 MiB por respuesta, y `data.frame` que apunta a un frame único y existente. Un
+  payload que declara un tamaño distinto del de su cabecera se rechaza; no se
+  recorta ni se completa.
 - Abrir un enlace exige `http`, `https` o `mailto`, sin caracteres de control y
   con host. `file:`, `javascript:`, `data:` y las rutas relativas se rechazan
   antes de llegar al abridor.
@@ -376,10 +452,15 @@ Las mismas reglas que ya aplica `internal/render`, adaptadas a píxeles CSS:
   de los nodos de texto, así que las líneas se convierten en párrafos antes de
   pasarlas al motor; un multipart anidado más allá de tres niveles no se
   desenvuelve.
-- **Imagen más estrecha que su caja.** El bloque SIXEL se dibuja a píxeles CSS,
-  así que ocupa menos columnas que las que la caja reserva con la conversión de
-  5,5 px por columna; el hueco a su derecha queda vacío. Ver «Correspondencia
-  entre píxeles CSS y celdas».
+- **Escalado aproximado.** La imagen se muestrea con vecino más cercano al
+  tamaño de su caja en píxeles de dispositivo: una reducción grande pierde
+detalle y no hay interpolación. Las celdas tampoco son cuadradas, así que una
+imagen con proporción distinta de la de su caja se estira igual que el motor la
+estiró al maquetar; el visor no corrige la proporción, la reproduce.
+- **Tamaño de celda no verificable en todas las terminales.** `TIOCGWINSZ` puede
+devolver `ws_xpixel`/`ws_ypixel` a cero (muchos emuladores lo hacen), y en
+Windows no se consulta. En esos casos la imagen se dibuja 1:1 y la línea de
+estado lo dice; no se supone un tamaño.
 - **Sin texto alternativo en la geometría.** `get_images` informa `src`, caja,
   tamaño, tipo y motivo de bloqueo, pero ningún campo `alt`. La etiqueta del
   marcador solo puede mostrar el tamaño y el motivo; si el correo trae alt, el
@@ -388,9 +469,11 @@ Las mismas reglas que ya aplica `internal/render`, adaptadas a píxeles CSS:
 - **Presupuesto de secuencia.** Un recorte de más de 240 000 píxeles se reduce
   por muestreo entero y una secuencia de más de 1 MiB no se emite: esa imagen
   conserva su marcador y la línea de estado lo dice.
-- **Un `render` por maquetación visible.** Con SIXEL activo, cada scroll o
-  redimensionado pide el frame binario además de la geometría. Son 4–5 ms por
-  paso en el corpus; sin SIXEL no se pide.
+- **Una `get_images` por maquetación visible.** Con SIXEL activo, cada scroll o
+redimensionado pide los bytes de las imágenes además de la geometría. En la
+rebanada anterior era un `render` de 4–5 ms; ahora es `get_images` más la
+decodificación y el escalado en el visor, que esta rebanada no mide. Sin SIXEL
+no se pide.
 - **Teclado no verificable en `foot` desde este entorno.** La interfaz arranca en
   un pty real, dibuja el frame con su bloque SIXEL y responde a `j`, `R` y `q`
   cuando las teclas se escriben en el maestro del pty (así se verificaron el
@@ -409,6 +492,13 @@ MAILRAIL_RENDERER=mailrail-renderer-poc/target/release/render-poc \
   go test ./internal/renderclient -run Live -v
 ```
 
+En Windows, `internal/litehtml` no compila: su implementación cgo es
+`linux && cgo` y los `.c` de `third_party` quedan sin `import "C"` en la misma
+carpeta, así que `go build ./...` y `go test ./...` fallan en ese paquete antes de
+llegar a los demás. Es una condición previa a esta rebanada; los paquetes de este
+trabajo se verifican con `go build ./internal/renderclient ./cmd/render-viewer`,
+`go vet` de los mismos y `GOOS=windows GOARCH=amd64 go build` de los mismos.
+
 `internal/renderclient` se prueba contra un renderizador falso que habla los
 mismos frames (proceso reejecutado desde el binario de pruebas). Cubre: ida y
 vuelta de frame con su cabecera, longitud por encima del límite sin reservar el
@@ -426,16 +516,31 @@ solo aparece cuando se informa y la composición de color con negrita.
 
 De imágenes: detección por entorno (una terminal que no anuncia SIXEL nunca
 recibe una secuencia) y bandera explícita, recorte de la caja al frame y a las
-filas disponibles, secuencias SIXEL exactas (DCS, atributos de trama, registros
-RGB, ST, `!n`, `$`, `-`), alfabeto del payload, presupuesto de secuencia,
-marcador conservado para la imagen bloqueada, ausencia de `render` sin soporte,
-gráficos descartados si el frame falla, celda de cada bloque y prefijo de la
-secuencia en el informe, borrado al principio de cada frame, descarte de los
-gráficos viejos al cambiar la maquetación o el tamaño, frame idéntico no
+filas disponibles en el respaldo, secuencias SIXEL exactas (DCS, atributos de
+trama, registros RGB, ST, `!n`, `$`, `-`), alfabeto del payload, presupuesto de
+secuencia, marcador conservado para la imagen bloqueada, ausencia de `render` sin
+soporte, gráficos descartados si el frame falla, celda de cada bloque y prefijo
+de la secuencia en el informe, borrado al principio de cada frame, descarte de
+los gráficos viejos al cambiar la maquetación o el tamaño, frame idéntico no
 reenviado, offset del scroll aplicado solo cuando el renderizador lo confirma y
 borrado antes de salir.
 
-Comprobación manual en una terminal con SIXEL (verificada en `foot` 1.28.0):
+Del camino nuevo: los bytes viajan y se validan (firma, cabecera, tipo, tamaño
+declarado, dimensiones y digest), un payload corrupto se rechaza con un error de
+protocolo que nombra la comprobación que falló (ocho casos: firma, tamaño
+declarado, cabecera, tipo, digest, frame huérfano, índice inexistente y payload
+vacío), la selección desconocida se rechaza y el techo de bytes del cliente se
+aplica. En el visor: se dibuja desde los bytes por imagen sin pedir ningún
+`render`, la maquetación de respaldo sigue funcionando y se anuncia, el camino
+forzado a `bytes` no recurre al viewport, un payload que el decodificador rechaza
+conserva el marcador, el escalado usa el tamaño de celda medido (63x18 px para
+una celda de 9x18) y la ausencia de medidas cae al 1:1 (39x22 px) diciéndolo en
+la línea de estado.
+
+Comprobación manual en una terminal con SIXEL (verificada en `foot` 1.28.0 con el
+camino anterior; el camino de bytes por imagen se verificó en un pty con
+`TIOCGWINSZ` y con un renderizador de protocolo, no con el binario de Rust, que no
+se pudo construir en este entorno):
 
 ```sh
 go build -o /tmp/render-viewer ./cmd/render-viewer
@@ -445,9 +550,14 @@ go build -o /tmp/render-viewer ./cmd/render-viewer
 ```
 
 Debe verse el PNG incrustado (bloques magenta, cian y verde) bajo la frase «This
-route diagram is embedded in the MIME message.», la línea de estado con
-`1 sixel`, y ningún píxel al desplazar, redimensionar o salir con `q`. En
-`base64-images.html` el `data:` válido se dibuja como un cuadrado verde y el
+route diagram is embedded in the MIME message.» llenando las columnas de su caja,
+la línea de estado con `1 sixel`, el camino usado (`per-image bytes`), la regla de
+tamaño (`cell 9.0x18.0 px (TIOCGWINSZ)` o `no cell metrics: 1:1 css px`) y ningún
+píxel al desplazar, redimensionar o salir con `q`. Repetir con
+`-image-source=viewport` debe mostrar `viewport render` en la misma línea y la
+misma imagen: es el respaldo.
+
+En `base64-images.html` el `data:` válido se dibuja como un cuadrado verde y el
 inválido conserva su marcador `▣` con su tamaño y su motivo, sin red.
 
 La prueba viva del cliente comprueba contra el binario real que la cabecera
