@@ -134,9 +134,9 @@ los respalda.
 
 | Hecho | Comando | Resultado observado |
 | --- | --- | --- |
-| Mismo usuario que la aplicación | `/c/Windows/System32/whoami.exe /user` | `dfen\dcaceresc`, SID `S-1-5-21-2033240291-1383259145-3714353844-38603` |
-| Sin AppContainer ni SIDs restringidos | `/c/Windows/System32/whoami.exe /groups` (filtrado por `S-1-16`, `S-1-15-2`, `AppContainer`, `Restricted`) | Solo `Etiqueta obligatoria\Nivel obligatorio medio`, SID `S-1-16-8192`. Ningún SID `S-1-15-2-*` (AppContainer) y ninguna etiqueta restringida. |
-| Sin seccomp / AppContainer / Job Object / Landlock en el código | `grep -rniE "seccomp\|landlock\|appcontainer\|jobobject\|job object\|PROC_THREAD_ATTRIBUTE\|createprocess\|setuid\|setgid\|unshare\|prctl\|rlimit\|sandbox\|namespace" src/ --include=*.rs` | Sin coincidencias. |
+| Mismo usuario que la aplicación | `whoami /user` | la cuenta interactiva que ejecuta Mailrail (nombre y SID omitidos a propósito) |
+| Sin AppContainer ni SIDs restringidos | `whoami /groups` | solo la etiqueta obligatoria de nivel medio; ningún SID de AppContainer ni etiqueta restringida |
+| Sin seccomp / AppContainer / Job Object / Landlock en el código | `grep -rniE "seccomp|landlock|appcontainer|jobobject|job object|PROC_THREAD_ATTRIBUTE|createprocess|setuid|setgid|unshare|prctl|rlimit|sandbox|namespace" src/ --include=*.rs` | Sin coincidencias. |
 | El renderizador se lanza como un hijo normal | `src/ipc_client.rs:419` | `Command::new(&self.binary)` con `args`, `stdin`/`stdout`/`stderr` en tubería. No se usa token restringido, AppContainer, Job Object ni `env_clear`. |
 | Lectura de todo el sistema de archivos | `scratch=$(mktemp -d); printf '%s\n' '<!doctype html><html><body><p>mailrail-d10-outside-the-repository</p></body></html>' > "$scratch/outside.html"; ./target/release/render-poc outline "$scratch/outside.html" 320 120` | El binario lee y renderiza un archivo creado fuera del repositorio; el `outline` contiene `"text":"mailrail-d10-outside-the-repository"`. La misma propiedad la fija `the_renderer_reads_any_file_the_process_can_read` con un fixture en el directorio temporal del sistema. |
 | Sin aislamiento de red a nivel de sistema | `src/server.rs` y `std::net` en el grafo | El proceso puede abrir sockets. Lo que no existe es un cliente HTTP (D.9). No hay firewall, namespace ni filtro que lo impida. |
