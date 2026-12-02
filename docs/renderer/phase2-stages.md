@@ -45,7 +45,7 @@ Leyenda: **[x]** hecho y verificado · **[~]** parcial, con la parte que falta d
 | **C.10** | **Verificar SIXEL y OSC 8 en Windows Terminal** | [ ] | hoy solo validado en `foot` |
 | C.11 | Selección de texto y portapapeles | [x] | commit `4244730`: selección anclada al documento, copia por OSC 52 con tope y saneamiento |
 | C.12 | Ratón en modo híbrido | [x] | commit `4244730`: clic con confirmación y rueda, compartido con el modo visual |
-| C.13 | Kitty Graphics Protocol | [x] código · [ ] terminal real | commit `4dc193b`: detección, APC troceado, borrado previo y degradación; no observado en un terminal Kitty |
+| C.13 | Kitty Graphics Protocol | [−] fuera de alcance por decisión del usuario | código en `4dc193b`; no se requiere ni se mantiene como objetivo. SIXEL es el protocolo soportado |
 
 ## Etapa D — Seguridad y portabilidad · parcial
 
