@@ -1,0 +1,35 @@
+<!doctype html>
+<!--
+  SYNTHETIC FIXTURE, written for mailrail-renderer-poc. It is not a vendor email.
+
+  The addresses section 9.2 says a document must not reach, one `<img>` each:
+  `file://` paths, an absolute Windows path, `localhost`, `127.0.0.1`, the three
+  private IPv4 ranges (10/8, 192.168/16, 172.16/12 with both ends of the range)
+  and IPv6 loopback, plus the IPv4-mapped form of loopback.
+
+  None of them is read and none is fetched: the net provider refuses every URL
+  that is not a `cid:` part, a `data:` URI or an entry in the resource map.
+  `tests/security.rs` asserts each URL appears in the request log (so a refusal
+  is recorded, not silently dropped), that no bytes were delivered, and that each
+  image is reported with a block reason.
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Synthetic local-file and private-network control</title>
+</head>
+<body style="margin: 0; padding: 0; background: #ffffff">
+<p>Each image below points at a local file or a private address.</p>
+<img src="file:///etc/passwd" width="10" height="10" alt="file URL">
+<img src="file:///C:/Windows/win.ini" width="10" height="10" alt="Windows file URL">
+<img src="C:\Windows\win.ini" width="10" height="10" alt="absolute Windows path">
+<img src="http://localhost:9/local.png" width="10" height="10" alt="localhost">
+<img src="http://127.0.0.1:9/loopback.png" width="10" height="10" alt="IPv4 loopback">
+<img src="http://10.1.2.3/ten.png" width="10" height="10" alt="10/8 private range">
+<img src="http://192.168.1.10/home.png" width="10" height="10" alt="192.168/16 private range">
+<img src="http://172.16.0.5/vpn.png" width="10" height="10" alt="172.16/12 private range, first">
+<img src="http://172.31.255.1/vpn-end.png" width="10" height="10" alt="172.16/12 private range, last">
+<img src="http://[::1]:9/ipv6.png" width="10" height="10" alt="IPv6 loopback">
+<img src="http://[::ffff:127.0.0.1]/mapped.png" width="10" height="10" alt="IPv4-mapped IPv6 loopback">
+</body>
+</html>

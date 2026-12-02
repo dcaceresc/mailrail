@@ -1,0 +1,33 @@
+<!doctype html>
+<!--
+  SYNTHETIC FIXTURE, written for mailrail-renderer-poc. Companion of
+  `active-content.html`: the same document as it would paint if its three
+  handlers had run. The handlers are gone and their effect is written as static
+  CSS, so the file shows the target colour and nothing else.
+
+  It exists to make the pixel assertion falsifiable. `tests/security.rs` samples
+  the same three points in both files: this one must be red where
+  `active-content.html` is green, so a renderer that did run a handler could not
+  pass by painting nothing.
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Synthetic active-content control, handlers applied</title>
+</head>
+<body style="margin: 0; padding: 0; background: #ffffff">
+<div id="onload-marker" style="display: block; width: 200px; height: 100px; background: #ff0000"></div>
+<div id="onerror-marker" style="display: block; width: 200px; height: 100px; background: #ff0000"></div>
+<div id="onclick-marker" style="display: block; width: 200px; height: 100px; background: #ff0000"></div>
+<iframe src="http://127.0.0.1:9/iframe.html" width="200" height="80" title="Synthetic iframe"></iframe>
+<img src="http://127.0.0.1:9/onerror.png" width="10" height="10" alt="Synthetic broken image">
+<a href="http://127.0.0.1:9/onclick-target" style="display: block">Synthetic link with a click handler</a>
+<form action="http://127.0.0.1:9/submit" method="post">
+  <input type="text" name="q" value="synthetic" size="12">
+  <button type="submit">Submit</button>
+</form>
+<a href="http://127.0.0.1:9/download.bin" download="payload.bin">Synthetic auto-download link</a>
+<object data="http://127.0.0.1:9/plugin.swf" type="application/x-shockwave-flash" width="20" height="20"></object>
+<embed src="http://127.0.0.1:9/plugin-embed.swf" type="application/x-shockwave-flash" width="20" height="20">
+</body>
+</html>

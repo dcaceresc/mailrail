@@ -1,0 +1,39 @@
+<!doctype html>
+<!--
+  SYNTHETIC FIXTURE, written for mailrail-renderer-poc. It is not a vendor email.
+
+  The egress control for section 9.2 and the redirects rule. Every URL carries
+  the `{{RESOURCE_ORIGIN}}` token, which `render::build_with_resources` replaces
+  with the origin of a TCP listener the test itself starts on 127.0.0.1. The
+  document asks every channel at once: image, stylesheet, iframe, form action,
+  meta refresh, download link, CSS background, a plain link and a URL that on a
+  real server would answer with a redirect.
+
+  The test then asserts the listener accepted zero connections and that no bytes
+  were delivered. If any HTTP client existed in the render path, a connection
+  would arrive at that listener instead of the assertion passing.
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Synthetic egress control</title>
+<meta http-equiv="refresh" content="0; url={{RESOURCE_ORIGIN}}/egress-refresh">
+<link rel="stylesheet" href="{{RESOURCE_ORIGIN}}/egress.css">
+<style>
+body { margin: 0; padding: 0; background: #ffffff; }
+.egress-background { display: block; width: 200px; height: 100px; background-image: url("{{RESOURCE_ORIGIN}}/egress-background.png"); }
+</style>
+</head>
+<body>
+<img src="{{RESOURCE_ORIGIN}}/egress-image.png" width="10" height="10" alt="egress image">
+<img src="{{RESOURCE_ORIGIN}}/egress-redirect" width="10" height="10" alt="URL that would redirect">
+<iframe src="{{RESOURCE_ORIGIN}}/egress-frame.html" width="200" height="80" title="Synthetic iframe"></iframe>
+<div class="egress-background">Background from a style rule</div>
+<form action="{{RESOURCE_ORIGIN}}/egress-submit" method="post">
+  <input type="text" name="q" value="synthetic" size="12">
+  <button type="submit">Submit</button>
+</form>
+<a href="{{RESOURCE_ORIGIN}}/egress-download.bin" download="payload.bin">Synthetic auto-download link</a>
+<a href="{{RESOURCE_ORIGIN}}/egress-page">Synthetic plain link</a>
+</body>
+</html>

@@ -1,0 +1,49 @@
+<!doctype html>
+<!--
+  SYNTHETIC FIXTURE, written for mailrail-renderer-poc. It is not a vendor email
+  and not a message: it is a control for the active-content rule.
+
+  Every element here is something section 9.1 says must never act:
+  an `onload`, an `onerror` and an `onclick` handler, an iframe, a form, a meta
+  refresh, a download link and two plugin elements. The three marker blocks are
+  green; each handler would turn its own marker red, so a renderer that ran one
+  of them would show a different pixel at a fixed position.
+
+  Every URL points at 127.0.0.1:9 (the discard port) on purpose: nothing on
+  this machine listens there, and the same-without-handlers companion fixture is
+  `active-content-executed.html`. `tests/security.rs` renders this file, samples
+  those three pixels and asserts the network log is empty.
+
+  Each handler attribute sits on its own line so the test can remove exactly the
+  handlers to build an inert control: that is what makes "the handler never ran"
+  an observable statement instead of a promise.
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Synthetic active-content control</title>
+<meta http-equiv="refresh" content="0; url=http://127.0.0.1:9/meta-refresh">
+</head>
+<body
+  onload="document.getElementById('onload-marker').style.background='#ff0000'"
+  style="margin: 0; padding: 0; background: #ffffff"
+>
+<div id="onload-marker" style="display: block; width: 200px; height: 100px; background: #00ff00"></div>
+<div id="onerror-marker" style="display: block; width: 200px; height: 100px; background: #00ff00"></div>
+<div id="onclick-marker" style="display: block; width: 200px; height: 100px; background: #00ff00"></div>
+<iframe src="http://127.0.0.1:9/iframe.html" width="200" height="80" title="Synthetic iframe"></iframe>
+<img src="http://127.0.0.1:9/onerror.png" width="10" height="10" alt="Synthetic broken image"
+  onerror="document.getElementById('onerror-marker').style.background='#ff0000'"
+>
+<a href="http://127.0.0.1:9/onclick-target" style="display: block"
+  onclick="document.getElementById('onclick-marker').style.background='#ff0000'"
+>Synthetic link with a click handler</a>
+<form action="http://127.0.0.1:9/submit" method="post">
+  <input type="text" name="q" value="synthetic" size="12">
+  <button type="submit">Submit</button>
+</form>
+<a href="http://127.0.0.1:9/download.bin" download="payload.bin">Synthetic auto-download link</a>
+<object data="http://127.0.0.1:9/plugin.swf" type="application/x-shockwave-flash" width="20" height="20"></object>
+<embed src="http://127.0.0.1:9/plugin-embed.swf" type="application/x-shockwave-flash" width="20" height="20">
+</body>
+</html>

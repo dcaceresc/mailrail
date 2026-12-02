@@ -20,6 +20,11 @@ claims to be a real message from a real sender.
 | `multi-line-links.html` | **synthetic**, written for this crate | Links that wrap over several lines, a link split by `<b>`/`<i>`, a link wrapping a block image, and two links in one paragraph. |
 | `font-metrics.html` | **synthetic**, written for this crate | The same string at the same size in seven families (Arial, Helvetica, `sans-serif`, Georgia, `serif`, `monospace`, Arial bold), so the glyph extent each engine draws can be measured line by line. |
 | `unicode-emoji.html` | **synthetic**, written for this crate | Latin accents, Greek, Cyrillic, Hebrew and Arabic (right-to-left), CJK, combining marks, emoji including a zero-width-joiner sequence, and a monospaced row. |
+| `active-content.html` | **synthetic**, written for this crate | Active content that must never act: `onload`, `onerror` and `onclick` handlers on three green markers (each would repaint its marker red), an iframe, a form with an action, a meta refresh, a download link, an `object` and an `embed`. Every URL points at `127.0.0.1:9`. |
+| `active-content-executed.html` | **synthetic**, written for this crate | Companion of `active-content.html`: the same document with the handlers' effect written as static CSS, so the red target pixels show what a handler would have changed. |
+| `css-resources.html` | **synthetic**, written for this crate | Every CSS resource channel: a `<link>` stylesheet, an `@import`, an `@font-face src`, a `background-image` from a `<style>` rule and one from an inline `style`, plus a `data:` background whose bytes are already local. |
+| `resource-targets.html` | **synthetic**, written for this crate | Eleven `<img>` elements pointing at `file://` paths, an absolute Windows path, `localhost`, `127.0.0.1`, 10/8, 192.168/16, both ends of 172.16/12, IPv6 loopback and IPv4-mapped loopback. |
+| `network-egress.html` | **synthetic**, written for this crate | Egress control: every channel (image, stylesheet, iframe, form action, meta refresh, download, CSS background, link and a would-be redirect) carries `{{RESOURCE_ORIGIN}}`, which a test replaces with the origin of a local listener it owns. |
 
 The two copies are byte-identical to the originals; `cargo test` re-checks that
 when the repository corpus is present (`../testdata/renderer/`), and
@@ -35,6 +40,9 @@ Rules these fixtures follow, matching `testdata/renderer/README.md`:
   carry a script that would leave a visible marker if anything ran it.
 - `cid:` references resolve from the message itself, by `Content-ID`.
 - `data:` references are decoded from the document itself, in process.
+- The active-content and resource-target fixtures are asserted by
+  `tests/security.rs`, which is also where the sanitisation and network rules
+  behind `docs/renderer/security-validation.md` are proven.
 
 ## Generated comparison variants
 

@@ -8,7 +8,7 @@ Estado verificado del crate `mailrail-renderer-poc` y de la vía Go/cgo. Toda fi
 | --- | --- | --- |
 | Compilación nativa Linux | **Funciona** | `cargo build --release`, binario de 14 MB |
 | Compilación nativa Windows | **Funciona** | toolchain `stable-x86_64-pc-windows-gnu` con MinGW-w64 y Python 3.13; binario release de 20,7 MB |
-| Pruebas en Windows | **145 en verde** | `cargo test --locked`: 12 suites, incluida la de 1.000 renders en un proceso persistente |
+| Pruebas en Windows | **153 en verde** | `cargo test --locked`: 12 suites, incluida la de 1.000 renders en un proceso persistente |
 | Medición de memoria en Windows | **Funciona** | conjunto de trabajo vía `K32GetProcessMemoryInfo`: 30,9 MB al inicio, 34,4 MB al final de 1.000 renders |
 | Visor de Go contra el renderizador de Windows | **Funciona** | primera vista en 141 ms; 14 tiradas de texto, enlaces y cajas de imagen en marcador |
 | Enlazador MSVC | **No disponible en esta máquina** | Visual Studio 2022 está instalado sin el componente C++; se usa GNU |

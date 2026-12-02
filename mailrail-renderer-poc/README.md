@@ -475,7 +475,7 @@ zero elsewhere). The comparison composites both over white and records the count
 
 ## Tests
 
-`mise exec rust@latest -- cargo test` runs 135 tests:
+`mise exec rust@latest -- cargo test` runs 153 tests:
 
 - 58 unit tests: MIME decoding (quoted-printable, base64, boundaries, header
   folding, errors), the target comparison helper, Servo helpers (CID counting,
