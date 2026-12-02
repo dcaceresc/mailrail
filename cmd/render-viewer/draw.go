@@ -191,7 +191,10 @@ func readableColor(color string) string {
 		return ""
 	}
 	luminance := (299*int(r) + 587*int(g) + 114*int(b)) / 1000
-	if luminance >= 204 {
+	// Un correo está pensado para fondo blanco: su texto normal es casi negro y
+	// en un terminal oscuro desaparecería. Los dos extremos caen al color por
+	// defecto del terminal, que es el que el lector ya eligió como legible.
+	if luminance >= 204 || luminance <= 60 {
 		return ""
 	}
 	return color

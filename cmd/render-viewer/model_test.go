@@ -170,8 +170,11 @@ func TestViewDrawsTextRunsAtTheirCellsWithTheirColour(t *testing.T) {
 	if !strings.Contains(lines[2], "mundo") {
 		t.Fatalf("third row = %q, want the second run", lines[2])
 	}
-	if !strings.Contains(lines[0], "\x1b[38;2;20;32;43m") {
-		t.Fatalf("first row = %q, want the run's ANSI colour", lines[0])
+	// Un correo lleva texto casi negro porque está pensado para fondo blanco.
+	// En un terminal oscuro ese color desaparecería, así que cae al color por
+	// defecto; solo los tonos intermedios se conservan.
+	if strings.Contains(lines[0], "\x1b[38;2;20;32;43m") {
+		t.Fatalf("first row = %q, want the near-black colour dropped", lines[0])
 	}
 	if got := strings.Count(lines[0], "Hola"); got != 1 {
 		t.Fatalf("the run was drawn %d times: %q", got, lines[0])
@@ -488,5 +491,21 @@ func TestStatusForErrorUnderlinesTheFallbackReason(t *testing.T) {
 	}
 	if got := statusForError(errors.New("other")); got != "other" {
 		t.Fatalf("status = %q", got)
+	}
+}
+
+func TestViewKeepsAColourThatStaysReadable(t *testing.T) {
+	engine := &fakeEngine{}
+	layout, page := fixtureLayout()
+	layout.TextRuns[0].Color = "#5a6b7c"
+	engine.layout, engine.page = layout, page
+	viewer := newTestModel(t, engine, "fixtures/fake.html")
+	loadFrame(t, viewer)
+	if !viewer.loaded {
+		t.Fatalf("the fixture did not load: %q", viewer.status)
+	}
+	lines := strings.Split(viewer.View(), "\n")
+	if !strings.Contains(lines[0], "\x1b[38;2;90;107;124m") {
+		t.Fatalf("first row = %q, want the mid-tone colour kept", lines[0])
 	}
 }
