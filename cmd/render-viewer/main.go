@@ -129,14 +129,13 @@ func main() {
 	viewer.graphics, viewer.graphicsNote = mode, modeNote
 	viewer.imageSource = source
 	viewer.mode = representation
-	if measureSet {
+	measureRun, snapshotAfter := runPlan(measureSet, *snapshot)
+	if measureRun {
 		if err := runMeasure(viewer, engine.PID, *cols, *rows, *measure); err != nil {
 			fmt.Fprintf(os.Stderr, "measure: %v\n", err)
 			os.Exit(1)
 		}
-		// Con ambas opciones se cumple cada una: medir y además escribir el
-		// frame pedido, en lugar de que una cancele la otra.
-		if !*snapshot {
+		if !snapshotAfter {
 			return
 		}
 	}
