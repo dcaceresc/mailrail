@@ -31,10 +31,19 @@ type fakeEngine struct {
 	loads, layouts, scrolls, resizes int
 	renders                          int
 	imageCalls                       int
-	offsets                          []float64
-	viewports                        []renderclient.Viewport
-	closed                           bool
-	renderErr                        error
+	// renderViewports y renderOffsets registran cada render pedido: son lo que
+	// prueba que el raster nunca supera el viewport visible ni usa un offset
+	// viejo.
+	renderViewports []renderclient.Viewport
+	renderOffsets   []float64
+	// hitCalls cuenta las llamadas a hit_test que provoca la capa de interacción.
+	hitCalls  int
+	hitPoints []renderclient.Box
+	hitErr    error
+	offsets   []float64
+	viewports []renderclient.Viewport
+	closed    bool
+	renderErr error
 	// imageBytes son los bytes por imagen que devuelve get_images. Sin ellos, el
 	// motor falso se comporta como uno que no puede enviarlos y el visor usa el
 	// respaldo del viewport.
@@ -91,13 +100,42 @@ func (f *fakeEngine) Images(_ context.Context, _ uint64) ([]renderclient.Image, 
 
 // Render devuelve un PNG sintético del tamaño del viewport, como el frame
 // binario del renderizador real.
-func (f *fakeEngine) Render(_ context.Context, _ uint64, viewport renderclient.Viewport, _ float64) (renderclient.Render, error) {
+func (f *fakeEngine) Render(_ context.Context, _ uint64, viewport renderclient.Viewport, offsetY float64) (renderclient.Render, error) {
 	f.renders++
+	f.renderViewports = append(f.renderViewports, viewport)
+	f.renderOffsets = append(f.renderOffsets, offsetY)
 	if f.renderErr != nil {
 		return renderclient.Render{}, f.renderErr
 	}
 	png := syntheticPNG(viewport.Width, viewport.Height)
 	return renderclient.Render{PNG: png, Width: viewport.Width, Height: viewport.Height, Bytes: len(png)}, nil
+}
+
+// HitTest responde con la caja del enlace que contiene el punto, como el motor
+// real; sin coincidencia el punto queda dentro del viewport pero sin objetivo.
+func (f *fakeEngine) HitTest(_ context.Context, _ uint64, x, y float64) (renderclient.Hit, error) {
+	f.hitCalls++
+	f.hitPoints = append(f.hitPoints, renderclient.Box{X: x, Y: y})
+	if f.hitErr != nil {
+		return renderclient.Hit{}, f.hitErr
+	}
+	viewport := f.layout.Viewport
+	inside := x >= 0 && y >= 0 && x <= float64(viewport.Width) && y <= float64(viewport.Height)
+	hit := renderclient.Hit{X: x, Y: y, InViewport: inside}
+	if !inside {
+		return hit, nil
+	}
+	for _, link := range f.layout.Links {
+		if !link.Box.Drawable() {
+			continue
+		}
+		if x >= link.X && x <= link.X+link.Width && y >= link.Y && y <= link.Y+link.Height {
+			match := link
+			hit.Link = &match
+			return hit, nil
+		}
+	}
+	return hit, nil
 }
 
 func (f *fakeEngine) Describe() string { return "fake renderer" }

@@ -1,6 +1,7 @@
-// Command render-viewer es el visor híbrido experimental de la fase 2, etapa C:
-// un programa Bubble Tea que dibuja la geometría del renderizador de Rust con
-// texto nativo de terminal, color ANSI e imágenes SIXEL.
+// Command render-viewer es el visor experimental de la fase 2, etapa C: un
+// programa Bubble Tea que dibuja la geometría del renderizador de Rust con texto
+// nativo de terminal, color ANSI e imágenes SIXEL (modo híbrido), o el viewport
+// entero como un raster con una capa de interacción encima (modo visual).
 //
 //	go run ./cmd/render-viewer -renderer mailrail-renderer-poc/target/release/render-poc \
 //	  mailrail-renderer-poc/fixtures/password-reset.html
@@ -14,8 +15,12 @@
 // etiquetada. Los píxeles de cada imagen salen de get_images (un frame binario por
 // imagen) y el tamaño real de celda se consulta al terminal con TIOCGWINSZ;
 // -image-source elige la fuente y deja el render del viewport como respaldo
-// anunciado. Fuera del alcance de esta rebanada a propósito: gráficos Kitty, ratón
-// y selección de texto. Ver docs/renderer/interactive-viewer.md.
+// anunciado. -mode elige la representación: hybrid (por defecto, sin cambios) o
+// visual (un render del viewport visible por frame, sin get_images). -measure N
+// recorre N pasos de scroll sin interfaz y escribe a stderr las mediciones de la
+// comparación de modos. Fuera del alcance de esta rebanada a propósito: gráficos
+// Kitty, selección de texto y ratón en el modo híbrido. Ver
+// docs/renderer/interactive-viewer.md.
 package main
 
 import (
@@ -44,8 +49,10 @@ func main() {
 	snapshot := flag.Bool("snapshot", false, "draw one frame to stdout and exit instead of opening the terminal UI")
 	graphics := flag.String("graphics", graphicsAuto, "image drawing: auto, sixel or none")
 	imageFrom := flag.String("image-source", imageSourceAutoFlag, "image pixels: auto (per-image bytes, viewport render as fallback), bytes or viewport")
+	modeValue := flag.String("mode", modeHybridFlag, "representation: hybrid (native text and per-image sixels) or visual (one viewport raster with an interaction layer)")
+	measure := flag.Int("measure", 0, "run this many scroll steps without the UI, print timings, process-tree memory and raster fidelity to stderr, then exit")
 	flag.Usage = func() {
-		fmt.Fprintf(flag.CommandLine.Output(), "usage: render-viewer [-renderer path] [-root dir] [-graphics auto|sixel|none] [-image-source auto|bytes|viewport] [-snapshot] <file.html|file.eml>\n\n")
+		fmt.Fprintf(flag.CommandLine.Output(), "usage: render-viewer [-renderer path] [-root dir] [-mode hybrid|visual] [-graphics auto|sixel|none] [-image-source auto|bytes|viewport] [-snapshot] [-measure N] <file.html|file.eml>\n\n")
 		flag.PrintDefaults()
 	}
 	flag.Parse()
@@ -60,6 +67,30 @@ func main() {
 	}
 	source, err := parseImageSource(*imageFrom)
 	if err != nil {
+		fmt.Fprintf(os.Stderr, "image-source: %v\n", err)
+		flag.Usage()
+		os.Exit(2)
+	}
+	representation, err := parseMode(*modeValue)
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "mode: %v\n", err)
+		flag.Usage()
+		os.Exit(2)
+	}
+	if *measure < 0 {
+		fmt.Fprintf(os.Stderr, "measure: the number of scroll steps cannot be negative\n")
+		flag.Usage()
+		os.Exit(2)
+	}
+	measureSet := false
+	flag.Visit(func(current *flag.Flag) {
+		if current.Name == "measure" {
+			measureSet = true
+		}
+	})
+	// El modo visual pinta el viewport entero: pedir píxeles por imagen no
+	// tiene efecto ahí, así que se rechaza en vez de ignorarlo en silencio.
+	if err := checkOptionConflict(representation, source); err != nil {
 		fmt.Fprintf(os.Stderr, "image-source: %v\n", err)
 		flag.Usage()
 		os.Exit(2)
@@ -97,6 +128,18 @@ func main() {
 	viewer := newModel(engine, path, opener())
 	viewer.graphics, viewer.graphicsNote = mode, modeNote
 	viewer.imageSource = source
+	viewer.mode = representation
+	if measureSet {
+		if err := runMeasure(viewer, engine.PID, *cols, *rows, *measure); err != nil {
+			fmt.Fprintf(os.Stderr, "measure: %v\n", err)
+			os.Exit(1)
+		}
+		// Con ambas opciones se cumple cada una: medir y además escribir el
+		// frame pedido, en lugar de que una cancele la otra.
+		if !*snapshot {
+			return
+		}
+	}
 	if *snapshot {
 		if err := runSnapshot(viewer, *cols, *rows); err != nil {
 			fmt.Fprintf(os.Stderr, "snapshot: %v\n", err)
@@ -108,7 +151,13 @@ func main() {
 	// solo aporta el modo crudo, los eventos de tamaño y la pantalla alternativa.
 	// Su View está vacío para que no intercale su propio repintado con los gráficos.
 	viewer.out = os.Stdout
-	program := tea.NewProgram(programModel{viewer}, tea.WithAltScreen())
+	options := []tea.ProgramOption{tea.WithAltScreen()}
+	if representation == modeVisual {
+		// El clic y la rueda son la capa de interacción del modo visual; el modo
+		// híbrido sigue sin pedir eventos de ratón.
+		options = append(options, tea.WithMouseCellMotion())
+	}
+	program := tea.NewProgram(programModel{viewer}, options...)
 	if _, err := program.Run(); err != nil {
 		fmt.Fprintf(os.Stderr, "viewer: %v\n", err)
 		os.Exit(1)
@@ -170,6 +219,20 @@ func (e *serialEngine) Images(ctx context.Context, documentID uint64) ([]renderc
 	return e.client.GetImagesWithBytes(ctx, documentID, renderclient.ImageBytesOptions{Scope: renderclient.ImageBytesViewport})
 }
 
+func (e *serialEngine) HitTest(ctx context.Context, documentID uint64, x, y float64) (renderclient.Hit, error) {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	return e.client.HitTest(ctx, documentID, x, y)
+}
+
+// PID es el proceso renderizador vivo, para medir la memoria del árbol. Cero
+// cuando la sesión aún no arrancó.
+func (e *serialEngine) PID() int {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	return e.client.PID()
+}
+
 func (e *serialEngine) Describe() string {
 	e.mu.Lock()
 	defer e.mu.Unlock()
@@ -227,6 +290,12 @@ func runSnapshot(viewer *model, cols, rows int) error {
 // imagePathSummary resume, para -snapshot, qué camino dibujó las imágenes y con
 // qué regla de tamaño: es la misma información que lleva la línea de estado.
 func imagePathSummary(viewer *model) string {
+	if viewer.mode == modeVisual {
+		if viewer.raster != nil {
+			return fmt.Sprintf("one viewport raster, %d bytes of sixel, no per-image payload requested", len(viewer.raster.seq))
+		}
+		return "no raster; the message is drawn with the hybrid layer"
+	}
 	switch {
 	case viewer.imageSourcePath == "":
 		if viewer.graphics != graphicsSixel {
@@ -251,4 +320,20 @@ func envInt(name string, fallback int) int {
 
 func formatPX(px float64) string {
 	return strconv.FormatFloat(px, 'f', 1, 64) + " px/cell"
+}
+
+// runPlan decide si hay que medir y si además hay que escribir el frame pedido.
+// La presencia de -measure se rastrea aparte porque 0 es un valor válido.
+func runPlan(measureSet, snapshot bool) (measure, snapshotAfter bool) {
+	return measureSet, measureSet && snapshot
+}
+
+// checkOptionConflict rechaza combinaciones que se ignorarían en silencio. El
+// modo visual pinta el viewport entero, así que pedir píxeles por imagen no
+// tendría efecto.
+func checkOptionConflict(representation representationMode, source imageSource) error {
+	if representation == modeVisual && source == imageSourceBytes {
+		return errors.New("the visual mode always draws the viewport raster")
+	}
+	return nil
 }

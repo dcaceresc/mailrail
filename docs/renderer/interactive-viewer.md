@@ -1,11 +1,14 @@
 # Visor interactivo experimental
 
 Estado de la etapa C del plan de la fase 2, tal como está en esta rebanada: el
-cliente Go del protocolo IPC persistente y un visor mínimo en Bubble Tea que
-dibuja la geometría de Blitz con texto nativo, color ANSI e imágenes SIXEL. El
-protocolo que se consume es el de `ipc-protocol.md`; el modo híbrido completo de
-la sección 5.1 del plan solo está implementado en parte, y este documento dice
-en qué parte.
+cliente Go del protocolo IPC persistente y un visor mínimo en Bubble Tea con dos
+modos de representación. El **modo híbrido** (por defecto) dibuja la geometría de
+Blitz con texto nativo, color ANSI e imágenes SIXEL. El **modo visual** dibuja el
+viewport entero como un único raster SIXEL y deja encima una capa de interacción.
+El protocolo que se consume es el de `ipc-protocol.md`; el modo híbrido completo
+de la sección 5.1 del plan solo está implementado en parte, y este documento dice
+en qué parte. La comparación de `5.3` está empezada con lo que se pudo medir en la
+máquina de esta rebanada, y cada fila pendiente lo dice.
 
 ## Qué funciona
 
@@ -39,6 +42,9 @@ binarios se rechaza; los bytes de imagen se acotan además a 1 MiB por imagen y
 
 ### Visor (`cmd/render-viewer`)
 
+- `-mode hybrid|visual` elige la representación. `hybrid` es el valor por defecto
+y su salida no cambia: texto nativo, una secuencia SIXEL por imagen y las mismas
+claves. `visual` se describe en [Modo visual](#modo-visual).
 - Carga un fixture local con `load_document` y pide su geometría con
   `get_layout`.
 - Dibuja las tiradas de texto en su celda, con color ANSI TrueColor validado,
@@ -204,15 +210,237 @@ El coste de tanta limpieza es que cada frame se repinta entero. Es una decisión
 explícita para esta rebanada: limpiar solo la zona de imágenes exigiría conocer
 el mapa de celdas que ocupa cada bloque, que la geometría no informa.
 
+## Modo visual
+
+`-mode visual` sustituye el cuerpo del mensaje por un único raster del viewport y
+mantiene la interacción en las filas de estado. Los dos modos leen la misma
+geometría y usan las mismas operaciones del protocolo; cambia qué se escribe en el
+terminal.
+
+### Un raster por viewport
+
+Tras cada maquetación visible el visor pide `render` para **el viewport visible**
+y el desplazamiento aplicado, decodifica el PNG y lo codifica como un solo bloque
+SIXEL colocado en el origen del área de contenido. No se pide `get_images`: los
+píxeles de cada imagen ya están dentro del render.
+
+El tamaño del render es siempre el del panel, nunca el del documento:
+
+- `render` recibe exactamente el `Viewport` de `m.viewport()`, que sale de las
+  columnas y de las filas de contenido del terminal. El cliente ya rechaza un PNG
+  cuyas dimensiones no coincidan con ese viewport.
+- El raster se escala al área de celdas cuando la terminal informa del tamaño de
+  celda (`cell 9.0x18.0 px (TIOCGWINSZ)`) y se queda en píxeles CSS 1:1 cuando no
+  (`no cell metrics: 1:1 css px`). El escalado ajusta ancho y alto al hueco de
+  forma independiente porque la celda real manda: la proporción de una celda de
+  terminal no es la de la unidad CSS de 5,5×22 que usa la conversión.
+- El alto se acota con el mismo margen inferior de 6 px CSS que las imágenes,
+  para que el terminal no desplace la pantalla al pintar el bloque. En 100×30
+  celdas y sin medidas de celda, el viewport es 550×616 px y el raster sale de
+  275×305 px (muestreo entero, ver más abajo).
+
+**Un mensaje más alto que el panel nunca se pide entero.** Cada desplazamiento es
+un `render` nuevo del mismo tamaño de viewport en el offset aplicado; el raster
+anterior se reemplaza. Un correo de 5.000 px de alto se ve por ventanas de 616 px
+y no produce nunca una imagen de 5.000 px.
+
+### Capa de interacción
+
+El raster ocupa el cuerpo; las dos filas de estado siguen siendo texto del visor y
+no píxeles del correo, así que un clic ahí no es un clic al documento.
+
+- **Foco por teclado.** `Tab`/`Shift+Tab` recorren la geometría que `get_layout`
+ya informa (`FocusableLinks`), igual que en el modo híbrido; si el enlace enfocado
+queda fuera del viewport, el visor pide un scroll hasta él. El raster no puede
+resaltar la caja enfocada, así que la línea de ayuda dice `link n/m <href>`.
+- **Clic por coordenadas.** Un clic izquierdo en el área de contenido se traduce
+de celda a píxeles CSS (el centro de la celda, con la misma correspondencia de
+5,5×22 px) y se resuelve con la operación `hit_test`, no reinterpretando las
+cajas en el visor. Fuera del área de contenido no se pregunta al motor.
+- **Confirmación.** Un clic sobre un enlace solo lo propone: la línea de ayuda
+pasa a `Open <href> in the system browser? y/n` y el enlace no sale del terminal
+hasta `y`. `Enter` sobre el enlace enfocado sigue el mismo camino. Los esquemas
+se validan antes de la confirmación y otra vez antes de entregar la URL.
+- **Scroll.** `↑`/`↓`, `j`/`k`, `PgUp`/`PgDn`, `espacio`, `g`/`G` y la rueda del
+ratón piden el desplazamiento a `scroll`, y el raster nuevo se pide con el offset
+que el renderizador confirma; no se dibuja nada con el offset viejo.
+- **Sin selección ni portapapeles.** Esta rebanada no selecciona texto ni escribe
+en el portapapeles; es el siguiente corte.
+
+El modo visual pide eventos de ratón (`tea.WithMouseCellMotion`) solo cuando está
+activo. En modo híbrido el ratón sigue sin formar parte de la rebanada y los
+eventos se ignoran, como antes.
+
+### Limpieza
+
+Se reutiliza el escritor único y el borrado del principio de cada frame
+(`ESC[2J` + `ESC[H`). Además, el raster no se reutiliza con una geometría que ya
+no es la suya:
+
+- un paso de scroll no adelanta el offset ni repinta: el raster viejo permanece
+  visible hasta que `scroll` confirma el desplazamiento y llega el render de ese
+  offset, y entonces se sustituye entero;
+- al cambiar el tamaño del terminal el raster se vacía en el acto y tarda en
+  volver lo que tarda la espera de 150 ms más el `resize` y su render; mientras
+  tanto se dibuja el texto, nunca los píxeles de la rejilla anterior;
+- al recargar el mensaje con `R`, que es el «cambiar de documento» de esta
+  rebanada, el raster se vacía antes de pedir el documento nuevo;
+- al salir con `q` o `Ctrl+C`, que escribe el borrado antes de devolver la
+  pantalla original.
+
+Un frame idéntico al último no se reenvía, así que el raster no se repite por una
+pulsación que no cambia nada.
+
+### Degradación
+
+El modo visual no dibuja un cuerpo vacío cuando no puede dibujar el raster:
+
+- **Sin SIXEL** (`-graphics=none` o un entorno que no lo anuncia) no se pide
+  ningún `render`. La línea de estado dice `visual mode unavailable: no sixel
+  support detected · showing hybrid` y el cuerpo se dibuja con el camino del modo
+  híbrido. Es la misma salida que se obtiene aquí con `TERM=xterm-256color`.
+- **Render fallido o fuera de presupuesto.** Si `render` falla, el PNG no
+  decodifica o la secuencia supera los 1 MiB, el raster no se emite, la línea de
+  estado nombra el motivo y el cuerpo vuelve al texto nativo. El informe de
+  `-snapshot` imprime `visual: no raster: <motivo>`.
+- **Sin renderizador.** El respaldo de texto plano sigue siendo el mismo y añade
+  `visual mode unavailable: the renderer did not answer · showing hybrid`.
+
+### Qué no hace todavía
+
+- Kitty Graphics Protocol: esta rebanada usa SIXEL, el protocolo que el visor ya
+  tenía. La sección 5.2 del plan nombra Kitty y la 7.2 lo deja para más adelante.
+- Selección y copia de texto (siguiente corte).
+- Hipervínculos OSC 8 y ratón en el modo híbrido.
+- Tamaño de celda en Windows: el raster se dibuja 1:1 y lo dice.
+
+## Comparación de modos (5.3)
+
+Misma máquina, mismos fixtures, mismo viewport (100×30 celdas → 550×616 px CSS) y
+`-graphics=sixel` en los dos modos. La metodología y los comandos están en
+[Mediciones de la comparación](#mediciones-de-la-comparación). Lo que no se midió
+queda como pendiente y no se estima.
+
+| Criterio | Modo híbrido | Modo visual |
+|---|---|---|
+| Fidelidad visual | Pendiente: exigiría rasterizar el texto del terminal, que esta rebanada no mide. | Medida contra el PNG del renderizador en el raster que el visor codifica: error medio de color 1,17–5,48/255 y 62,09–96,25 % de píxeles dentro de 16/255, con muestreo entero 2:1 a 100×30. La forma (texto, tablas, alineación) no se midió. |
+| Selección de texto | Pendiente (no implementada). | Pendiente (no implementada; siguiente corte). |
+| Interacción con enlaces | Foco con `Tab`/`Shift+Tab`, `Enter`, confirmación `y/n` y rechazo de esquemas: cubierto por pruebas del modelo. Sesión manual en terminal real: pendiente. | Lo mismo más clic por coordenadas con `hit_test` y rueda: cubierto por pruebas del modelo. Sesión manual con ratón en terminal real: pendiente. |
+| Memoria | Árbol de procesos (visor + renderizador): 24,0–25,4 MiB tras cargar y 25,4–31,8 MiB tras 30 pasos de scroll, según fixture. | 30,9–32,5 MiB tras cargar y 35,8–41,8 MiB tras 30 pasos. El raster añade el PNG decodificado, el escalado y la secuencia (10–12 KB en estos fixtures). |
+| Latencia | Primer frame visible 41–53 ms. Scroll: mediana 1,0–3,1 ms por paso (p95 1,1–3,7 ms). | Primer frame visible 54–68 ms. Scroll: mediana 13,2–18,0 ms por paso (p95 14,5–19,2 ms), porque cada paso vuelve a pintar el viewport y a codificar el raster. |
+| Fluidez del scroll | Medida como latencia por paso, arriba. La sensación en terminal depende del emulador y no se midió. | Igual: 13–18 ms por paso en esta máquina. La fluidez en un terminal con SIXEL real no se midió. |
+| Compatibilidad | Cualquier terminal con ANSI TrueColor; sin SIXEL dibuja marcadores. Verificado por pruebas y en `TERM=xterm-256color`. | Requiere SIXEL. En este entorno (`TERM=xterm-256color`) no está disponible y degrada a híbrido diciéndolo; falta verificarlo en terminales SIXEL reales. |
+| Complejidad | Una operación `get_images` por maquetación visible (0 renders con bytes por imagen) y una secuencia por imagen con conversión CSS↔celda y recorte por caja. | Una operación `render` por frame visible y un bloque SIXEL de viewport completo; dos caminos de degradación (sin SIXEL, presupuesto) y una capa de interacción de texto. Medido en operaciones por frame, no en líneas de código. |
+
+La decisión de `5.3` —un modo o los dos— no se toma aquí: faltan la fidelidad de
+forma del modo visual, la fluidez y compatibilidad en terminales SIXEL reales y la
+selección de texto, que es el siguiente corte.
+
+## Mediciones de la comparación
+
+Equipo: Intel Core i9-14900, 32 GB de RAM, Microsoft Windows 11 Pro build 26300,
+`go1.27.4 windows/amd64`. Renderizador
+`mailrail-renderer-poc/target/release/render-poc.exe` en modo release. Visor
+compilado con `go build -o /tmp/render-viewer.exe ./cmd/render-viewer`. Son
+mediciones de esta máquina, no presupuestos, y no incluyen el coste del emulador
+de terminal.
+
+Esta máquina no informa del tamaño de celda (Windows no consulta píxeles de la
+celda), así que todas las cifras son del camino `no cell metrics: 1:1 css px`.
+Tampoco hay un terminal SIXEL disponible: se mide la codificación y el raster,
+no su presentación.
+
+Comando de cada fila (el mismo para los dos modos, cambiando `-mode` y el
+fixture):
+
+```sh
+COLUMNS=100 LINES=30 /tmp/render-viewer.exe -measure 30 -mode hybrid -graphics=sixel \
+  -renderer mailrail-renderer-poc/target/release/render-poc.exe \
+  mailrail-renderer-poc/fixtures/password-reset.html
+
+COLUMNS=100 LINES=30 /tmp/render-viewer.exe -measure 30 -mode visual -graphics=sixel \
+  -renderer mailrail-renderer-poc/target/release/render-poc.exe \
+  mailrail-renderer-poc/fixtures/password-reset.html
+```
+
+`-measure N` recorre la misma carga y N pasos de scroll que la interfaz, sin
+terminal, y escribe a stderr el primer frame visible, mediana/p95/máximo del
+scroll, la memoria del árbol de procesos y la fidelidad del raster. El `render`
+extra de la fidelidad se hace después de las latencias, así que no las altera. La
+memoria se lee con `GetProcessMemoryInfo` (conjunto de trabajo) del visor y del
+renderizador; en Unix se leería `/proc/<pid>/statm`.
+
+Resultados por fixture (tres ejecuciones en `password-reset.html` y
+`newsletter.html`; una en `cid-image.eml`), 30 pasos de scroll:
+
+| Fixture | Modo | Primer frame | Scroll mediana / p95 | Memoria árbol antes → después | Raster | Fidelidad de color |
+|---|---|---:|---:|---:|---|---|
+| `password-reset.html` | híbrido | 42 ms | 1,0 / 1,1 ms | 24,0–24,3 → 25,4–25,7 MiB | — | no medida |
+| `password-reset.html` | visual | 54–57 ms | 13,2–14,0 / 14,5–15,2 ms | 30,9–31,0 → 35,8–37,1 MiB | 275×305 px de 550×616, 11.505 B | 5,48/255, 62,09 % ≤16 |
+| `newsletter.html` | híbrido | 47–53 ms | 3,1 / 3,2–3,7 ms | 25,1–25,4 → 30,0–31,8 MiB | — | no medida |
+| `newsletter.html` | visual | 59–68 ms | 16,4–18,0 / 17,8–19,2 ms | 32,0–32,5 → 40,9–41,8 MiB | 275×305 px, 12.222 B | 2,63/255, 96,25 % ≤16 |
+| `cid-image.eml` | híbrido | 41 ms | 2,1 / 2,6 ms | 25,2 → 30,9 MiB | — | no medida |
+| `cid-image.eml` | visual | 57 ms | 15,0 / 15,9 ms | 31,5 → 36,2 MiB | 275×305 px, 10.230 B | 1,17/255, 95,54 % ≤16 |
+
+La fidelidad se mide sobre los píxeles que el codificador SIXEL escribe: el PNG
+del renderizador se escala al tamaño del raster, se muestrea con paso entero
+donde hace falta y se cuantiza a la paleta 6×6×6 con el tope de dieciséis colores
+por banda de seis filas. El error es la diferencia por canal entre el color que se
+va a pintar y el píxel de origen; `≤16` cuenta los píxeles cuyo peor canal se
+desvía como mucho 16/255. No mide la forma del texto ni el escalado, solo el color
+y el muestreo, que es lo único que el visor cambia del PNG. A 100×30 el viewport
+tiene 338.800 px, por encima del presupuesto de 240.000, así que el muestreo es
+2:1 y el raster codificado mide 275×305.
+
+Comprobación estructural del raster sin terminal (un frame, un bloque y su línea
+de estado):
+
+```sh
+COLUMNS=80 LINES=20 /tmp/render-viewer.exe -snapshot -mode visual -graphics=sixel \
+  -renderer mailrail-renderer-poc/target/release/render-poc.exe \
+  mailrail-renderer-poc/fixtures/password-reset.html >/tmp/frame.bin
+# stderr:
+# mode: visual
+# graphics: sixel (forced by -graphics=sixel)
+# visual: viewport render 440x396 px scaled to 440x390 px, sixel 29168 bytes, prefix "\x1bP0;1;0q\"1;1;440;390#215;2;100;100;100#2"…
+# first visible frame: 54ms
+```
+
+El frame contiene un solo `ESC P`; el resto es texto de las dos filas de estado.
+La misma orden sin `-graphics=sixel` (o con `-graphics=none`) imprime `visual mode
+unavailable: no sixel support detected · showing hybrid` y ningún `ESC P`.
+
+**Verificación manual pendiente, en un terminal con SIXEL real** (aquí no hay
+ninguno; no se afirma que se vea):
+
+```sh
+go build -o /tmp/render-viewer ./cmd/render-viewer
+/tmp/render-viewer -mode visual -graphics=sixel \
+  -renderer mailrail-renderer-poc/target/release/render-poc \
+  mailrail-renderer-poc/fixtures/password-reset.html
+```
+
+Debe cumplirse: el panel enseña el correo como imagen (no como texto), la línea
+de estado dice `visual raster` con su tamaño, `Tab` recorre enlaces y la ayuda
+nombra `link n/m`, `Enter` pregunta `y/n` antes de abrir, un clic sobre un enlace
+pregunta lo mismo, `↓`/`j`/rueda sustituyen la imagen sin residuos, redimensionar
+enseña brevemente el texto y luego un raster nuevo, `q` devuelve la pantalla
+original sin píxeles. Repetir con `-mode visual` y `TERM` sin SIXEL debe mostrar
+el aviso y el texto híbrido, nunca un panel vacío.
+
 ## Qué queda fuera de esta rebanada
 
-- Kitty Graphics Protocol (sección 5.1 y 7.2 del plan).
+- Kitty Graphics Protocol (sección 5.1 y 7.2 del plan); el modo visual usa SIXEL.
 - Tamaño de celda en Windows: queda documentado lo que haría falta y la ruta usa
-  el respaldo 1:1.
-- Ratón, selección y copia de texto, e hipervínculos OSC 8.
+  el respaldo 1:1, también para el raster del modo visual.
+- Selección y copia de texto e hipervínculos OSC 8. El ratón existe solo en el
+  modo visual (clic y rueda); en el modo híbrido sigue sin implementarse.
 - `load_resources`, `get_metrics` y el gestor de recursos.
-- Comparación de modos híbrido y visual (`5.3`) y decisión arquitectónica.
-- Fondos y bordes: la geometría no trae color de fondo, así que no se pintan.
+- La decisión arquitectónica de `5.3`: la tabla está empezada con las filas
+  medidas, pero faltan fidelidad de forma, fluidez y compatibilidad en terminales
+  SIXEL reales y selección de texto.
+- Fondos y bordes: la geometría no trae color de fondo, así que no se pintan. En
+  el modo visual los pone el propio raster del motor.
 
 ## Cómo ejecutarlo
 
@@ -236,8 +464,9 @@ MAILRAIL_RENDERER=mailrail-renderer-poc/target/release/render-poc \
 
 La raíz legible del renderizador es, por defecto, el directorio del propio
 fixture; `-root` la cambia. Nunca hay una ruta absoluta escrita en el código.
-`-graphics` elige el protocolo de dibujo y `-image-source` la fuente de píxeles
-(`auto`, `bytes` o `viewport`); las dos tienen valores por defecto seguros.
+`-mode` elige la representación (`hybrid` por defecto o `visual`), `-graphics`
+el protocolo de dibujo y `-image-source` la fuente de píxeles (`auto`, `bytes` o
+`viewport`); todas tienen valores por defecto seguros.
 
 Un frame a stdout, sin interfaz (sirve para capturar la salida y medir):
 
@@ -309,6 +538,9 @@ MAILRAIL_RENDERER=mailrail-renderer-poc/target/release/render-poc \
 sesión; las rutas relativas se resuelven desde la raíz del módulo.
 
 ## Latencia medida
+
+Estas cifras son de la rebanada anterior y del modo híbrido; las de los dos modos
+están en [Mediciones de la comparación](#mediciones-de-la-comparación).
 
 Equipo: Linux 7.2.15-4-omarchy, x86_64, 12 CPU (máximo 4,4 GHz). Renderizador
 `mailrail-renderer-poc/target/release/render-poc` en modo release. Visor y
@@ -482,6 +714,24 @@ no se pide.
   modelo (foco, confirmación, rechazo de esquemas, scroll, espera del
   redimensionado) y por la captura del pty, no por una sesión interactiva
   grabada con teclado real.
+- **El modo visual repinta y codifica el viewport entero en cada frame.** Es la
+  contrapartida de no recortar el raster: 13,2–16,4 ms de mediana por paso de
+  scroll a 100×30, frente a 1,0–3,1 ms del modo híbrido (ver
+  [Mediciones de la comparación](#mediciones-de-la-comparación)). No se reutiliza
+  el raster anterior ni se recorta localmente; hacerlo exigiría otra ruta de
+  codificación.
+- **El raster deja libre el margen inferior.** El alto se acota a las filas de
+  contenido menos 6 px CSS, así que las últimas filas de píxeles del viewport no
+  se dibujan. Es el mismo margen que usan las imágenes para que el terminal no
+  desplace la pantalla al pintar el bloque.
+- **Presentación SIXEL no verificada aquí.** Esta máquina no tiene un terminal
+  que consuma SIXEL, así que se midió el raster y su línea de estado, no cómo lo
+  pinta un emulador. La comprobación manual exacta está en
+  [Mediciones de la comparación](#mediciones-de-la-comparación).
+- **El raster y las filas de estado no comparten rejilla de píxeles.** La
+  posición del texto sobre el área del raster la decide el terminal al terminar el
+  bloque SIXEL; el visor coloca las filas de estado en la fila de contenido y no
+  puede comprobar dónde quedó el cursor tras el gráfico sin una terminal real.
 
 ## Pruebas y evidencia
 
@@ -537,6 +787,23 @@ conserva el marcador, el escalado usa el tamaño de celda medido (63x18 px para
 una celda de 9x18) y la ausencia de medidas cae al 1:1 (39x22 px) diciéndolo en
 la línea de estado.
 
+Del modo visual: `-mode` solo acepta `hybrid` o `visual`; el modo por defecto
+sigue siendo híbrido y su frame no cambia (dos secuencias por imagen, texto
+nativo, misma línea de estado); el visual dibuja un único bloque SIXEL y no pide
+`get_images`; cada `render` pedido mide exactamente el viewport visible y usa el
+offset aplicado, también tras un scroll y en un documento más alto que el panel;
+sin SIXEL no se pide ningún render y la línea de estado nombra la indisponibilidad
+y el modo híbrido; un render fallido deja el texto y explica el motivo; el raster
+se descarta al redimensionar, al recargar y al salir; el foco por teclado se mueve
+sobre la geometría y revela el enlace fuera de pantalla; un clic en el área de
+contenido llama a `hit_test` una vez, enfoca el enlace de la caja pulsada y pide
+confirmación sin abrir; un clic en las filas de estado o en zona sin enlace no
+inventa objetivo; el ratón se ignora en modo híbrido; la conversión celda→píxel
+CSS es la documentada; el raster se escala al tamaño de celda medido y, con un
+raster que no cabe en el presupuesto, el plan lo explica en vez de emitirlo a
+medias. La fidelidad de color se prueba con colores exactos de la paleta (error
+cero) y con un tono intermedio (error acotado por medio paso de la paleta).
+
 Comprobación manual en una terminal con SIXEL (verificada en `foot` 1.28.0 con el
 camino anterior; el camino de bytes por imagen se verificó en un pty con
 `TIOCGWINSZ` y con un renderizador de protocolo, no con el binario de Rust, que no
@@ -573,8 +840,9 @@ mise exec rust@latest -- cargo test
 
 ## Siguiente paso de la etapa C
 
-Con el cliente, el texto nativo y las imágenes SIXEL en pie, la etapa C sigue
-con lo que el plan nombra y esta rebanada deja fuera: Kitty Graphics Protocol
-(5.1 y 7.2), apertura de enlaces con ratón, selección y copia de texto mediante
-la geometría (validando `6`), y la comparación de modos de `5.3` con las mismas
-mediciones de latencia y memoria.
+Con el cliente, el texto nativo, las imágenes SIXEL y el modo visual en pie, la
+etapa C sigue con lo que el plan nombra y esta rebanada deja fuera: selección y
+copia de texto mediante la geometría (validando `6`), Kitty Graphics Protocol
+(5.1 y 7.2), ratón en el modo híbrido, y cerrar la comparación de `5.3` con las
+filas que aquí quedan pendientes: fidelidad de forma del raster, fluidez y
+compatibilidad en terminales SIXEL reales y selección de texto.

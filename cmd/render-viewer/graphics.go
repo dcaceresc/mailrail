@@ -418,7 +418,27 @@ func drawableImage(image renderclient.Image) bool {
 // reciben gráficos y con qué secuencia empiezan. Se escribe en stderr para no
 // mezclarse con el frame de stdout.
 func (m *model) graphicsReport() []string {
-	lines := []string{"graphics: " + m.graphicsNote}
+	lines := make([]string, 0, 4)
+	if m.mode == modeVisual {
+		lines = append(lines, "mode: "+m.mode.String())
+	}
+	lines = append(lines, "graphics: "+m.graphicsNote)
+	if m.mode == modeVisual {
+		if m.raster != nil {
+			lines = append(lines, fmt.Sprintf(
+				"visual: viewport render %dx%d px scaled to %dx%d px, sixel %d bytes, prefix %s",
+				m.raster.naturalWidth, m.raster.naturalHeight, m.raster.width, m.raster.height,
+				len(m.raster.seq), escapePrefix(m.raster.seq, 40),
+			))
+		} else {
+			reason := m.visualNote
+			if reason == "" {
+				reason = "no viewport raster"
+			}
+			lines = append(lines, "visual mode unavailable: "+reason+" · showing hybrid")
+		}
+		return lines
+	}
 	if m.imageSourcePath != "" {
 		lines = append(lines, "images: drawn from "+m.imageSourcePath+" · "+m.imageScaleNote)
 	}

@@ -8,4 +8,6 @@ desktop-client.json
 
 # Optional release provisioning input; never commit OAuth client JSON.
 /internal/tui/oauth/desktop-client.json
-render-viewer
+# El binario del visor se compila a la raíz; el código vive en cmd/render-viewer.
+/render-viewer
+/render-viewer.exe

@@ -119,6 +119,45 @@ func sampleStep(width, height int) int {
 	return step
 }
 
+// sampleIndices reduce la zona indicada a la rejilla de píxeles que el
+// codificador escribe: el paso de muestreo entero y la cuantización a la paleta
+// 6×6×6. Lo comparten encodeSixel y la medición de fidelidad, para que las dos
+// hablen de los mismos píxeles.
+func sampleIndices(frame image.Image, rect image.Rectangle) (indices []uint8, width, height, step int) {
+	width, height = rect.Dx(), rect.Dy()
+	if width <= 0 || height <= 0 {
+		return nil, 0, 0, 0
+	}
+	step = sampleStep(width, height)
+	outWidth, outHeight := width/step, height/step
+	if outWidth < 1 {
+		outWidth = 1
+	}
+	if outHeight < 1 {
+		outHeight = 1
+	}
+	indices = make([]uint8, outWidth*outHeight)
+	for row := 0; row < outHeight; row++ {
+		for col := 0; col < outWidth; col++ {
+			r, g, b, _ := frame.At(rect.Min.X+col*step, rect.Min.Y+row*step).RGBA()
+			indices[row*outWidth+col] = quantize(uint8(r>>8), uint8(g>>8), uint8(b>>8))
+		}
+	}
+	return indices, outWidth, outHeight, step
+}
+
+// bandCounts cuenta los registros presentes en una banda de seis filas, que es
+// la unidad en la que el codificador elige su paleta.
+func bandCounts(indices []uint8, width, height, bandStart int) [sixelColors]int {
+	var counts [sixelColors]int
+	for row := bandStart; row < bandStart+6 && row < height; row++ {
+		for col := 0; col < width; col++ {
+			counts[indices[row*width+col]]++
+		}
+	}
+	return counts
+}
+
 // encodeSixel convierte la zona indicada de un frame en una secuencia SIXEL.
 //
 // La paleta es fija (6×6×6) y cada banda de seis filas pinta solo sus dieciséis
@@ -130,20 +169,9 @@ func encodeSixel(frame image.Image, rect image.Rectangle) (sixelImage, bool) {
 	if width <= 0 || height <= 0 {
 		return sixelImage{}, false
 	}
-	step := sampleStep(width, height)
-	outWidth, outHeight := width/step, height/step
-	if outWidth < 1 {
-		outWidth = 1
-	}
-	if outHeight < 1 {
-		outHeight = 1
-	}
-	indices := make([]uint8, outWidth*outHeight)
-	for row := 0; row < outHeight; row++ {
-		for col := 0; col < outWidth; col++ {
-			r, g, b, _ := frame.At(rect.Min.X+col*step, rect.Min.Y+row*step).RGBA()
-			indices[row*outWidth+col] = quantize(uint8(r>>8), uint8(g>>8), uint8(b>>8))
-		}
+	indices, outWidth, outHeight, _ := sampleIndices(frame, rect)
+	if len(indices) == 0 {
+		return sixelImage{}, false
 	}
 
 	var out strings.Builder
@@ -152,12 +180,7 @@ func encodeSixel(frame image.Image, rect image.Rectangle) (sixelImage, bool) {
 	fmt.Fprintf(&out, "\"1;1;%d;%d", outWidth, outHeight)
 	var defined [sixelColors]bool
 	for bandStart := 0; bandStart < outHeight; bandStart += 6 {
-		var counts [sixelColors]int
-		for row := bandStart; row < bandStart+6 && row < outHeight; row++ {
-			for col := 0; col < outWidth; col++ {
-				counts[indices[row*outWidth+col]]++
-			}
-		}
+		counts := bandCounts(indices, outWidth, outHeight, bandStart)
 		present := frequentColors(counts[:], sixelColorsPerBand)
 		if len(present) == 0 {
 			continue

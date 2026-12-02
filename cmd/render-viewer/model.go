@@ -47,9 +47,13 @@ type engine interface {
 	// Images devuelve las cajas con los bytes codificados de cada imagen visible.
 	// Es la fuente normal de píxeles; Render queda como respaldo explícito.
 	Images(ctx context.Context, documentID uint64) ([]renderclient.Image, error)
-	// Render devuelve el PNG del viewport en su frame binario. Solo lo usa el
-	// camino de respaldo, que recorta cada caja de ese frame.
+	// Render devuelve el PNG del viewport en su frame binario. En el modo híbrido
+	// solo lo usa el camino de respaldo, que recorta cada caja de ese frame; en el
+	// modo visual es la fuente única del raster.
 	Render(ctx context.Context, documentID uint64, viewport renderclient.Viewport, offsetY float64) (renderclient.Render, error)
+	// HitTest resuelve por coordenadas qué hay en un punto del viewport. Es la
+	// operación con la que el clic del modo visual encuentra un enlace.
+	HitTest(ctx context.Context, documentID uint64, x, y float64) (renderclient.Hit, error)
 	Describe() string
 	Close() error
 }
@@ -64,6 +68,9 @@ type loadedMsg struct {
 	document renderclient.Document
 	layout   renderclient.Layout
 	graphics graphicsPlan
+	// visual es el raster del viewport en el modo visual. En el modo híbrido es
+	// el plan vacío y el cuerpo lo dibujan las tiradas de texto.
+	visual   visualPlan
 	plain    []string
 	fallback string
 	elapsed  time.Duration
@@ -74,6 +81,7 @@ type loadedMsg struct {
 type relayoutMsg struct {
 	layout   renderclient.Layout
 	graphics graphicsPlan
+	visual   visualPlan
 	summary  renderclient.Summary
 	elapsed  time.Duration
 	err      error
@@ -103,6 +111,10 @@ type model struct {
 	width, height int
 	offsetY       float64
 
+	// mode elige la representación: texto nativo con imágenes por caja (híbrido)
+	// o el viewport entero como un raster (visual). El valor cero es híbrido.
+	mode representationMode
+
 	document renderclient.Document
 	layout   renderclient.Layout
 	loaded   bool
@@ -127,6 +139,14 @@ type model struct {
 	// de una maquetación anterior.
 	images      []imageGraphic
 	graphicsErr string
+	// raster es el viewport entero en una secuencia SIXEL (modo visual). Se vacía
+	// con la misma regla que images: ninguna maquetación vieja sobrevive a un
+	// scroll, un redimensionado o una recarga. visualNote explica su ausencia y
+	// visualPath/visualScale qué camino y qué tamaño se aplicaron.
+	raster      *imageGraphic
+	visualNote  string
+	visualPath  string
+	visualScale string
 	quitting    bool
 	// lastFrame es el último frame escrito, para no repetir un gráfico cuando
 	// nada visible cambió.
@@ -189,7 +209,7 @@ func (m *model) contentRows() int {
 // loadCmd carga el fixture y produce su primer frame.
 func (m *model) loadCmd() tea.Cmd {
 	path, viewport, graphics := m.path, m.viewport(), m.graphics
-	source, metrics := m.imageSource, m.metrics
+	source, metrics, mode := m.imageSource, m.metrics, m.mode
 	columns, rows := m.width, m.contentRows()
 	engine, now := m.engine, m.now
 	started := now()
@@ -205,6 +225,10 @@ func (m *model) loadCmd() tea.Cmd {
 		if err != nil {
 			plain, _ := m.plainFallback()
 			return loadedMsg{err: err, elapsed: now().Sub(started), plain: plain, fallback: "plain text"}
+		}
+		if mode == modeVisual {
+			visual := prepareVisualRaster(ctx, engine, layout, layout.Viewport, columns, rows, graphics, metrics)
+			return loadedMsg{document: document, layout: layout, visual: visual, elapsed: now().Sub(started)}
 		}
 		plan := prepareGraphics(ctx, engine, layout, viewport, columns, rows, graphics, source, metrics)
 		return loadedMsg{document: document, layout: layout, graphics: plan, elapsed: now().Sub(started)}
@@ -235,7 +259,7 @@ func (m *model) plainFallback() ([]string, string) {
 func (m *model) scrollCmd(target float64) tea.Cmd {
 	documentID, viewport, offset := m.document.ID, m.viewport(), target
 	columns, rows, graphics := m.width, m.contentRows(), m.graphics
-	source, metrics := m.imageSource, m.metrics
+	source, metrics, mode := m.imageSource, m.metrics, m.mode
 	engine, now := m.engine, m.now
 	started := now()
 	return func() tea.Msg {
@@ -249,6 +273,10 @@ func (m *model) scrollCmd(target float64) tea.Cmd {
 		if err != nil {
 			return relayoutMsg{summary: summary, err: err, elapsed: now().Sub(started)}
 		}
+		if mode == modeVisual {
+			visual := prepareVisualRaster(ctx, engine, layout, layout.Viewport, columns, rows, graphics, metrics)
+			return relayoutMsg{layout: layout, visual: visual, summary: summary, elapsed: now().Sub(started)}
+		}
 		plan := prepareGraphics(ctx, engine, layout, viewport, columns, rows, graphics, source, metrics)
 		return relayoutMsg{layout: layout, graphics: plan, summary: summary, elapsed: now().Sub(started)}
 	}
@@ -258,7 +286,7 @@ func (m *model) scrollCmd(target float64) tea.Cmd {
 func (m *model) resizeCmd() tea.Cmd {
 	documentID, viewport, offset := m.document.ID, m.viewport(), m.offsetY
 	columns, rows, graphics := m.width, m.contentRows(), m.graphics
-	source, metrics := m.imageSource, m.metrics
+	source, metrics, mode := m.imageSource, m.metrics, m.mode
 	engine, now := m.engine, m.now
 	started := now()
 	return func() tea.Msg {
@@ -271,6 +299,10 @@ func (m *model) resizeCmd() tea.Cmd {
 		layout, err := engine.Layout(ctx, documentID, viewport, summary.Scroll.Applied)
 		if err != nil {
 			return relayoutMsg{summary: summary, err: err, elapsed: now().Sub(started)}
+		}
+		if mode == modeVisual {
+			visual := prepareVisualRaster(ctx, engine, layout, layout.Viewport, columns, rows, graphics, metrics)
+			return relayoutMsg{layout: layout, visual: visual, summary: summary, elapsed: now().Sub(started)}
 		}
 		plan := prepareGraphics(ctx, engine, layout, viewport, columns, rows, graphics, source, metrics)
 		return relayoutMsg{layout: layout, graphics: plan, summary: summary, elapsed: now().Sub(started)}
@@ -320,8 +352,10 @@ func (m *model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		// preguntar en vez de reutilizar el valor anterior.
 		m.metrics = detectCellMetrics()
 		// Las celdas donde se dibujan los gráficos cambian con el tamaño: los
-		// píxeles anteriores no se pueden reutilizar.
+		// píxeles anteriores no se pueden reutilizar, ni los de cada imagen ni el
+		// raster del viewport.
 		m.images = nil
+		m.raster = nil
 		if m.loaded || m.fallback != "" {
 			m.resizeSeq++
 			seq := m.resizeSeq
@@ -344,9 +378,13 @@ func (m *model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.layout = renderclient.Layout{}
 			m.links = nil
 			m.images = nil
+			m.raster = nil
 			m.graphicsErr = ""
 			m.imageSourcePath = ""
 			m.imageScaleNote = ""
+			m.visualNote = ""
+			m.visualPath = ""
+			m.visualScale = ""
 			m.focus = -1
 			m.plain = msg.plain
 			m.plainOffset = 0
@@ -364,7 +402,7 @@ func (m *model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.fallback = ""
 		m.plain = nil
 		m.document = msg.document
-		m.setLayout(msg.layout, msg.graphics)
+		m.setLayout(msg.layout, msg.graphics, msg.visual)
 		if m.firstFrame == 0 {
 			m.firstFrame = msg.elapsed
 		}
@@ -377,12 +415,13 @@ func (m *model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			// La geometría anterior tampoco vale: sus píxeles describen otra
 			// pasada de maquetación.
 			m.images = nil
+			m.raster = nil
 			m.imageSourcePath = ""
 			m.imageScaleNote = ""
 			m.notice = statusForError(msg.err)
 			return m, nil
 		}
-		m.setLayout(msg.layout, msg.graphics)
+		m.setLayout(msg.layout, msg.graphics, msg.visual)
 		m.offsetY = m.layout.Scroll.Applied
 		m.notice = ""
 		return m, nil
@@ -395,16 +434,74 @@ func (m *model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, nil
 	case tea.KeyMsg:
 		return m.handleKey(msg)
+	case tea.MouseMsg:
+		return m.handleMouse(msg)
+	case hitTestMsg:
+		return m.handleHitTest(msg)
 	}
 	return m, nil
 }
 
-func (m *model) setLayout(layout renderclient.Layout, plan graphicsPlan) {
+// handleMouse es la capa de interacción del modo visual: un clic resuelve el
+// objetivo con hit_test y la rueda desplaza. En el modo híbrido el ratón no forma
+// parte de esta rebanada y el mensaje se ignora, como antes.
+func (m *model) handleMouse(msg tea.MouseMsg) (tea.Model, tea.Cmd) {
+	if m.mode != modeVisual || !m.loaded {
+		return m, nil
+	}
+	if msg.Action != tea.MouseActionPress {
+		return m, nil
+	}
+	switch msg.Button {
+	case tea.MouseButtonWheelUp:
+		return m, m.scrollBy(-scrollRows)
+	case tea.MouseButtonWheelDown:
+		return m, m.scrollBy(scrollRows)
+	case tea.MouseButtonLeft:
+	default:
+		return m, nil
+	}
+	// La capa de estado no es contenido del mensaje: un clic ahí no es un clic al
+	// documento y no se pregunta al motor.
+	if msg.X < 0 || msg.Y < 0 || msg.X >= m.width || msg.Y >= m.contentRows() {
+		return m, nil
+	}
+	x, y := cellToPoint(msg.X, msg.Y)
+	return m, m.hitTestCmd(x, y)
+}
+
+// handleHitTest adopta el resultado del clic. Abrir un enlace sigue siendo el
+// único paso que sale del terminal, así que un clic solo propone el enlace: la
+// confirmación explícita sigue haciendo falta.
+func (m *model) handleHitTest(msg hitTestMsg) (tea.Model, tea.Cmd) {
+	if msg.err != nil {
+		m.notice = "hit test: " + statusForError(msg.err)
+		return m, nil
+	}
+	if msg.hit.Link == nil {
+		m.notice = "No link at that point."
+		return m, nil
+	}
+	if _, err := renderclient.OpenableURL(msg.hit.Link.Href); err != nil {
+		m.notice = "Not opened: " + statusForError(err)
+		return m, nil
+	}
+	m.focus = m.focusForLink(msg.hit.Link.Href, msg.hit.Link.Box)
+	m.confirm = &confirmation{href: msg.hit.Link.Href}
+	m.notice = ""
+	return m, nil
+}
+
+func (m *model) setLayout(layout renderclient.Layout, plan graphicsPlan, visual visualPlan) {
 	m.layout = layout
 	m.images = plan.images
 	m.graphicsErr = plan.note
 	m.imageSourcePath = plan.path
 	m.imageScaleNote = plan.scale
+	m.raster = visual.raster
+	m.visualNote = visual.note
+	m.visualPath = visual.path
+	m.visualScale = visual.scale
 	m.offsetY = layout.Scroll.Applied
 	m.links = layout.FocusableLinks()
 	if m.focus >= len(m.links) {
@@ -450,6 +547,12 @@ func (m *model) handleKey(key tea.KeyMsg) (tea.Model, tea.Cmd) {
 		return m, m.beginOpen()
 	case "R":
 		m.resizeSeq++
+		// Cambiar de mensaje no puede dejar en pantalla los píxeles del anterior:
+		// el raster se descarta antes de pedir el documento nuevo. El modo híbrido
+		// conserva su comportamiento de siempre.
+		if m.mode == modeVisual {
+			m.raster = nil
+		}
 		return m, m.loadCmd()
 	}
 	return m, nil
@@ -583,6 +686,13 @@ func (m *model) View() string {
 }
 
 func (m *model) bodyLines(rows int) []string {
+	// En el modo visual con raster el cuerpo son píxeles: no se duplica el texto
+	// nativo debajo de la imagen. Si el raster no existe (sin SIXEL o render
+	// fallido), el cuerpo vuelve a las tiradas del modo híbrido para no dejar el
+	// mensaje vacío.
+	if m.mode == modeVisual && m.raster != nil {
+		return make([]string, rows)
+	}
 	if !m.loaded {
 		if len(m.plain) == 0 {
 			return []string{plainText("Loading " + filepath.Base(m.path) + "…")}
@@ -618,6 +728,9 @@ func (m *model) statusLine() string {
 		if m.status != "" {
 			parts = append(parts, plainText(m.status))
 		}
+		if m.mode == modeVisual {
+			parts = append(parts, "visual mode unavailable: the renderer did not answer · showing hybrid")
+		}
 		return styleDim(strings.Join(parts, " · "))
 	}
 	parts := []string{plainText(m.renderer)}
@@ -626,7 +739,7 @@ func (m *model) statusLine() string {
 		parts = append(parts, fmt.Sprintf("scroll %.0f/%.0f", m.offsetY, m.maxOffset()))
 		parts = append(parts, fmt.Sprintf("%d links", len(m.links)))
 		parts = append(parts, fmt.Sprintf("%d images", len(m.layout.ReportableImages())))
-		if m.graphics == graphicsSixel {
+		if m.mode == modeHybrid && m.graphics == graphicsSixel {
 			parts = append(parts, fmt.Sprintf("%d sixel", len(m.images)))
 			// Qué camino dibujó los píxeles y qué regla de tamaño se aplicó: el
 			// respaldo y el dibujo 1:1 se anuncian en la misma línea.
@@ -635,6 +748,31 @@ func (m *model) statusLine() string {
 			}
 			if m.imageScaleNote != "" {
 				parts = append(parts, plainText(m.imageScaleNote))
+			}
+		}
+	}
+	if m.mode == modeVisual {
+		// El modo y el raster se anuncian siempre, con o sin píxeles: un cuerpo
+		// vacío sin explicación es justo lo que esta rebanada evita.
+		switch {
+		case m.raster != nil:
+			parts = append(parts, "visual raster")
+			parts = append(parts, fmt.Sprintf("%dx%d px", m.raster.width, m.raster.height))
+			if m.visualPath != "" {
+				parts = append(parts, plainText(m.visualPath))
+			}
+			if m.visualScale != "" {
+				parts = append(parts, plainText(m.visualScale))
+			}
+		case m.loaded:
+			reason := m.visualNote
+			if reason == "" {
+				reason = "no viewport raster"
+			}
+			parts = append(parts, "visual mode unavailable: "+plainText(reason)+" · showing hybrid")
+		default:
+			if m.visualNote != "" {
+				parts = append(parts, "visual mode unavailable: "+plainText(m.visualNote))
 			}
 		}
 	}
@@ -661,8 +799,15 @@ func (m *model) hintLine() string {
 	}
 	if m.focus >= 0 && m.focus < len(m.links) {
 		link := m.links[m.focus]
+		if m.mode == modeVisual {
+			return styleDim(fmt.Sprintf("link %d/%d %s · enter open · tab next · click link · q quit",
+				m.focus+1, len(m.links), truncate(plainText(link.Href), 64)))
+		}
 		return styleDim(fmt.Sprintf("link %d/%d %s · enter open · tab next · q quit",
 			m.focus+1, len(m.links), truncate(plainText(link.Href), 64)))
+	}
+	if m.mode == modeVisual {
+		return styleDim("↓/↑ scroll · tab focus link · enter open · click link · q quit")
 	}
 	return styleDim("↓/↑ scroll · tab focus link · enter open · q quit")
 }
@@ -674,11 +819,28 @@ func styleReverse(text string) string { return "\x1b[7m" + text + "\x1b[0m" }
 // escribe cada fila en su sitio y después coloca cada gráfico en su celda. El
 // borrado inicial es la garantía de limpieza: no queda ningún píxel de un frame
 // anterior al desplazar, redimensionar o cambiar de mensaje.
+//
+// En el modo visual el cuerpo es un único raster colocado en el origen y después
+// se escribe la capa de interacción (estado y ayuda) en sus filas. Como el raster
+// está acotado al área de contenido con el margen inferior, esas filas quedan
+// fuera de sus píxeles.
 func (m *model) frame() string {
 	var out strings.Builder
 	out.WriteString(clearScreen)
 	out.WriteString(cursorHome)
-	for row, line := range strings.Split(m.View(), "\n") {
+	lines := strings.Split(m.View(), "\n")
+	if m.raster != nil {
+		out.WriteString(cursorTo(m.raster.row, m.raster.col))
+		out.WriteString(m.raster.seq)
+		for row := m.contentRows(); row < len(lines) && row < m.height; row++ {
+			out.WriteString(cursorTo(row, 0))
+			out.WriteString(lines[row])
+		}
+		// El cursor queda en la última fila, fuera de cualquier gráfico.
+		out.WriteString(cursorTo(m.height-1, 0))
+		return out.String()
+	}
+	for row, line := range lines {
 		out.WriteString(cursorTo(row, 0))
 		out.WriteString(line)
 	}
