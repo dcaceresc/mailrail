@@ -1,0 +1,2 @@
+// Wrapper so cgo compiles third_party/litehtml/src/string_id.cpp as its own translation unit.
+#include "../../third_party/litehtml/src/string_id.cpp"
