@@ -49,8 +49,14 @@ func terminate(cmd *exec.Cmd) {
 	if cmd.Process == nil {
 		return
 	}
+	// El grupo alcanza a los descendientes que un envoltorio dejó vivos. Si el
+	// proceso no tiene grupo propio —una orden entregada por spawn no lo
+	// crea— o el grupo ya desapareció, matar al proceso directamente; sobre
+	// uno muerto, Kill no hace nada. El recurso directo solo se usa con el
+	// proceso sin recolectar: después de Wait, ese pid puede pertenecer a otro
+	// proceso y ahí no se toca.
 	err := syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL)
-	if err != nil && !errors.Is(err, os.ErrProcessDone) && !errors.Is(err, syscall.ESRCH) {
+	if err != nil && !errors.Is(err, os.ErrProcessDone) && cmd.ProcessState == nil {
 		cmd.Process.Kill()
 	}
 }

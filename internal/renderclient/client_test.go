@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -303,6 +304,75 @@ func TestClientRefusesUntrustworthyGeometryFromTheEngine(t *testing.T) {
 				t.Fatal("untrustworthy geometry was accepted")
 			}
 		})
+	}
+}
+
+// TestEnsureReleasesTheIsolationWhenAPipeFails recorre los tres caminos en que
+// la creación de una tubería falla antes de Start: si ensure() retorna sin
+// liberar el aislamiento, el trabajo —su handle en Windows— queda abierto para
+// siempre. La prueba cuenta las liberaciones del camino temprano y exige una
+// exacta (docs/renderer/security-validation.md §5.1).
+func TestEnsureReleasesTheIsolationWhenAPipeFails(t *testing.T) {
+	for name, setPipe := range map[string]func(*exec.Cmd){
+		"stdin":  func(cmd *exec.Cmd) { cmd.Stdin = strings.NewReader("") },
+		"stdout": func(cmd *exec.Cmd) { cmd.Stdout = io.Discard },
+		"stderr": func(cmd *exec.Cmd) { cmd.Stderr = io.Discard },
+	} {
+		t.Run(name, func(t *testing.T) {
+			client, _ := fakeClient(t, "")
+			client.spawn = func(context.Context) (*exec.Cmd, error) {
+				binary, err := os.Executable()
+				if err != nil {
+					return nil, err
+				}
+				cmd := exec.Command(binary, "-test.run=^$")
+				setPipe(cmd)
+				return cmd, nil
+			}
+			releases := 0
+			previous := releaseIsolation
+			releaseIsolation = func(isolation *processIsolation) {
+				releases++
+				previous(isolation)
+			}
+			defer func() { releaseIsolation = previous }()
+			_, err := client.LoadDocument(context.Background(), "fixtures/fake.html", Viewport{Width: 200, Height: 100}, 0)
+			if err == nil || !errors.Is(err, ErrUnavailable) {
+				t.Fatalf("load_document with a broken %s pipe = %v, want ErrUnavailable", name, err)
+			}
+			if !strings.Contains(err.Error(), "renderer "+name) {
+				t.Fatalf("error %q does not name the broken %s pipe", err, name)
+			}
+			if releases != 1 {
+				t.Fatalf("the failed %s pipe released the isolation %d times, want exactly 1: the job handle leaked", name, releases)
+			}
+		})
+	}
+}
+
+// TestShutdownStopsWaitingWhenTheCallerCancels prueba que la espera del plazo de
+// gracia respeta al llamador: los 2 s son un máximo, y una cancelación anterior
+// hace volver de inmediato, matar al hijo y recolectarlo
+// (docs/renderer/security-validation.md §5.1).
+func TestShutdownStopsWaitingWhenTheCallerCancels(t *testing.T) {
+	client, _ := fakeClient(t, "hang_after_shutdown")
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	if _, err := client.LoadDocument(ctx, "fixtures/fake.html", Viewport{Width: 200, Height: 100}, 0); err != nil {
+		t.Fatalf("load_document: %v", err)
+	}
+	cancel()
+	start := time.Now()
+	err := client.Shutdown(ctx)
+	elapsed := time.Since(start)
+	if !errors.Is(err, context.Canceled) {
+		t.Fatalf("shutdown with a cancelled context = %v, want context.Canceled", err)
+	}
+	if elapsed >= shutdownGrace {
+		t.Fatalf("shutdown with a cancelled context took %s, the grace it was supposed to skip", elapsed)
+	}
+	if pid := client.PID(); pid != 0 {
+		t.Fatalf("the client kept process %d after a cancelled shutdown", pid)
 	}
 }
 

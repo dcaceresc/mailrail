@@ -160,6 +160,48 @@ func TestTheChildDoesNotSurviveTheClientProcess(t *testing.T) {
 	t.Logf("the child %d died %s after the client process exited without closing the session", pid, elapsed.Round(time.Millisecond))
 }
 
+// TestReleaseClosesTheJobHandle fija lo que libera el aislamiento: release()
+// cierra el handle del trabajo, y es lo que los caminos tempranos de ensure()
+// deben llamar para no dejarlo abierto
+// (docs/renderer/security-validation.md §5.1).
+func TestReleaseClosesTheJobHandle(t *testing.T) {
+	isolation := newProcessIsolation(DefaultMemoryLimitBytes)
+	if isolation.unavailable != "" {
+		t.Fatalf("the test system refused a job: %s", isolation.unavailable)
+	}
+	if isolation.job == 0 {
+		t.Fatal("no job handle was created")
+	}
+	isolation.release()
+	if isolation.job != 0 {
+		t.Fatal("the job handle was not closed")
+	}
+}
+
+// TestANegativeMemoryLimitLeavesTheCapOffButKeepsTheJob fija la semántica
+// prevista de un límite negativo: desactiva el techo de memoria y conserva el
+// trabajo con kill-on-close. El informe lo dice: MemoryLimitBytes cero con
+// Unavailable vacío.
+func TestANegativeMemoryLimitLeavesTheCapOffButKeepsTheJob(t *testing.T) {
+	logPath := filepath.Join(t.TempDir(), "child.log")
+	client := isolatedClient(t, fakeConfig{mode: "observe", logPath: logPath})
+	client.MemoryLimitBytes = -1
+	loadIsolated(t, client)
+	report := client.Isolation()
+	if report.Unavailable != "" {
+		t.Fatalf("the job object is unavailable: %s", report.Unavailable)
+	}
+	if !report.JobObject {
+		t.Fatal("a negative limit dropped the job object")
+	}
+	if !report.KillOnClose {
+		t.Fatal("a negative limit dropped kill-on-close")
+	}
+	if report.MemoryLimitBytes != 0 {
+		t.Fatalf("a negative limit produced a cap of %d bytes, want no cap", report.MemoryLimitBytes)
+	}
+}
+
 func waitForFile(t *testing.T, path string, timeout time.Duration) []byte {
 	t.Helper()
 	deadline := time.Now().Add(timeout)

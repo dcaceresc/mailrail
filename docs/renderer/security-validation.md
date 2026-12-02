@@ -17,7 +17,7 @@ El aislamiento del proceso en el cliente Go que usa Mailrail se mide aparte, sin
 Rust y sin cuentas reales:
 
 ```sh
-go test ./internal/renderclient -run 'Environment|Job|Memory|Survive|OutsideTheConfiguredRoot' -count=1 -v
+go test ./internal/renderclient -run 'Environment|Job|Memory|Survive|OutsideTheConfiguredRoot|Pipe|Cancels' -count=1 -v
 # y con el renderizador de verdad, si está compilado
 MAILRAIL_RENDERER=mailrail-renderer-poc/target/release/render-poc.exe \
   go test ./internal/renderclient -run Live -count=1 -v
@@ -175,7 +175,8 @@ vacío: sin ese cambio, el doble no podría ni arrancar bajo el aislamiento.
 | El hijo vive en un Job Object con techo y kill-on-close (Go) | `isolation_windows_test.go::TestTheChildIsAssignedToAJobObject` | `Client.Isolation()` consulta el trabajo con `QueryInformationJobObject`: `{MemoryLimitBytes: 536870912, KillOnClose: true, Processes: 1, JobObject: true, Unavailable: ""}`, y `IsProcessInJob` sobre el pid del hijo —preguntado por el test, no por el cliente— confirma que está dentro de un trabajo. `Processes: 1` es el censo del trabajo, así que la asignación ocurrió de verdad. |
 | El techo de memoria se aplica (Go) | `isolation_windows_test.go::TestTheMemoryCapKillsARendererThatExceedsIt` | Con `MemoryLimitBytes = 64 MiB`, el mismo doble que contesta con el techo por defecto reserva y compromete 256 MiB y **muere antes de responder** (`Unavailable`); el control con 512 MiB responde. Sin trabajo, el techo de 64 MiB no existe y la prueba falla en la primera aserción. |
 | El hijo no sobrevive al cliente (Go) | `isolation_windows_test.go::TestTheChildDoesNotSurviveTheClientProcess` | Un cliente simulado (`mailrail-fake-client-probe`, este binario de pruebas reejecutado) arranca un hijo que tras `initialize` deja de leer su entrada y muere sin cerrar la sesión: el hijo **desaparece en 0–1 ms**. El test abre el handle del hijo mientras el cliente aún vive (y comprueba con `GetExitCodeProcess` que sigue activo antes), espera con `WaitForSingleObject` sobre ese handle y lo cierra al final. Sin Job Object el mismo hijo sigue vivo a los 5 s (`WAIT_TIMEOUT 0x102`) y la prueba falla con `survived the client process`. |
-| El handle del trabajo se cierra con la sesión (Go) | `internal/renderclient/client.go::connection.stopWithin` | `release()` se llama en todos los caminos de cierre: tras `Wait()` en el cierre normal, tras matar un proceso colgado, cuando el proceso no llegó a existir y cuando `initialize` falla. El Job Object es por conexión, así que un reinicio no acumula handles. |
+| El handle del trabajo se cierra con la sesión (Go) | `internal/renderclient/client_test.go::TestEnsureReleasesTheIsolationWhenAPipeFails`, `internal/renderclient/isolation_windows_test.go::TestReleaseClosesTheJobHandle` y `client.go::connection.stopWithin` | `release()` se llama en todos los caminos de cierre. Antes de `Start`, los tres fallos de tubería lo llaman: la prueba sustituye `spawn` por una orden con `Stdin`, `Stdout` o `Stderr` ya puestos —así `StdinPipe`, `StdoutPipe` o `StderrPipe` fallan con «exec: … already set»— y cuenta exactamente **una** liberación; sin el arreglo contaba **cero** y el handle del trabajo quedaba abierto para siempre. Después de `Start`, lo llama el fallo de arranque, el fallo de asignación al trabajo, el cierre tras `Wait()` y el cierre tras matar a un proceso colgado. El Job Object es por conexión, así que un reinicio no acumula handles. |
+| El cierre ordenado respeta la cancelación del llamador (Go) | `internal/renderclient/client_test.go::TestShutdownStopsWaitingWhenTheCallerCancels` | El doble responde `shutdown` y no sale nunca. Con una cancelación anterior, `Shutdown` vuelve de inmediato (menos de 1 ms), mata al hijo, lo recolecta y devuelve `context.Canceled`; sin el arreglo esperaba los 2 s del plazo —la prueba fallaba con «took 2.001185132s»—. Los 2 s de `shutdownGrace` son el **máximo** de la espera, no un mínimo. |
 | El cierre ordenado no mata a un renderizador que ya está saliendo (Go) | `internal/renderclient/client_test.go::TestShutdownWaitsForARendererThatExitsOnItsOwn` | `Shutdown` espera hasta 2 s a que el hijo salga solo antes de matarlo. Sin esa espera, matar en el hueco entre la respuesta `shutdown` y la salida del proceso producía `exit status 1` en `TestClientWalksTheDocumentedSession` de forma intermitente —**fallaba también en el código base, 7 de 20 ejecuciones**, y ya no falla en ninguna de 20—. |
 | El renderizador de verdad funciona con el entorno limpio y dentro del trabajo (Go) | `MAILRAIL_RENDERER=mailrail-renderer-poc/target/release/render-poc.exe go test ./internal/renderclient -run Live -v` | La sesión completa pasa: primer frame visible en 351 ms, `render` de 79 181 bytes con sha256 verificado, `hit_test` sobre `https://example.invalid/reset?token=SYNTHETIC`, `shutdown` en 5 ms. El renderizador de Rust no lee ninguna variable de entorno y arranca con las cuatro de la lista blanca y dentro del Job Object. |
 
@@ -184,11 +185,31 @@ El mecanismo del cliente Go, para que no haya que leer el código:
 Object con `JOB_OBJECT_LIMIT_PROCESS_MEMORY` y `JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE`
 antes de `cmd.Start()`, `attach` llama a `AssignProcessToJobObject` inmediatamente
 después, y el handle vive en la `connection`, así que se cierra al cerrar la
-sesión. Entre `spawn` y `assign` el hijo corre sin techo: es la misma ventana de
-microsegundos que en el PoC, porque `os/exec` tampoco expone `CREATE_SUSPENDED`.
+sesión. También se cierra en los caminos que retornan antes de `Start`: un fallo
+al crear la tubería de entrada, de salida o de error libera el trabajo y cierra
+las tuberías que ya se hubieran creado.
+
+**Entre `cmd.Start()` y `AssignProcessToJobObject` el hijo corre sin techo y sin
+kill-on-close.** La ventana no se puede cerrar desde `os/exec`: cerrarla exige
+arrancar el proceso suspendido (`CREATE_SUSPENDED`), asignarle el trabajo y
+reanudar el hilo principal, y `os/exec` no expone el flag de creación —el
+`SysProcAttr` de Windows solo tiene `Token`, `HideWindow` y similares—. Un cambio
+futuro tendría que salir de `os/exec`: crear el proceso con `CreateProcessW` y
+`PROC_THREAD_ATTRIBUTE_JOB_LIST`, que asigna el trabajo en el propio arranque, o
+replicar el arranque con FFI y reanudarlo después de la asignación; los dos
+abandonan la gestión de tuberías, entorno y recolección que hoy hace el paquete
+estándar. Es la misma ventana de microsegundos que en el PoC de Rust.
+
 Si `AssignProcessToJobObject` falla, la sesión se descarta (`ErrUnavailable`) en
 vez de seguir con una garantía que no se cumple. Si el sistema no deja crear el
-trabajo, el cliente **lo declara** en `Isolation.Unavailable` y sigue.
+trabajo o no acepta los límites (`CreateJobObject`, `SetInformationJobObject`),
+el trabajo se cierra y el cliente **lo declara** en `Isolation.Unavailable`, pero
+**la sesión sigue en pie con el hijo sin techo de memoria y sin kill-on-close**:
+un informe con `Unavailable` no vacío no tiene ninguna garantía del sistema
+operativo. Un `MemoryLimitBytes` negativo **desactiva el techo de memoria** y
+conserva el trabajo con kill-on-close: es la semántica prevista, no un error, y
+`TestANegativeMemoryLimitLeavesTheCapOffButKeepsTheJob` la fija; el informe lo
+dice tal cual —`MemoryLimitBytes` cero con `Unavailable` vacío—.
 
 Diferencias con el PoC de Rust, dichas en vez de asumidas: el hijo del cliente Go
 recibe 4 variables y el de Rust 0 —lista blanca mínima en vez de `env_clear`

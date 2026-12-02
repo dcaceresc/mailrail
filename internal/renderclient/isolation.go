@@ -57,6 +57,16 @@ func (c *Client) memoryLimit() int64 {
 	return c.MemoryLimitBytes
 }
 
+// newIsolation crea el aislamiento del proceso: el trabajo en Windows y la
+// declaración de indisponibilidad en el resto. Es una variable para que las
+// pruebas capturen el aislamiento que ensure() crea y observen su liberación.
+var newIsolation = newProcessIsolation
+
+// releaseIsolation libera el aislamiento en los caminos de ensure(). Es una
+// variable para que las pruebas cuenten las liberaciones: ningún camino temprano
+// de ensure() puede dejar el trabajo abierto.
+var releaseIsolation = (*processIsolation).release
+
 // Isolation informa de lo que el cliente aplica al proceso renderizador en marcha,
 // consultado al sistema operativo y no devuelto de la petición. Sin proceso en
 // marcha informa la política del entorno y prueba la plataforma con un trabajo

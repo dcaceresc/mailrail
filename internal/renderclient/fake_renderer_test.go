@@ -184,6 +184,14 @@ func fakeRenderer(config fakeConfig) int {
 				// cliente tiene que esperarla.
 				time.Sleep(100 * time.Millisecond)
 			}
+			if mode == "hang_after_shutdown" {
+				// Responde `shutdown` y no sale: sin cancelación el cliente consume
+				// el plazo de gracia completo y mata; con una cancelación el cliente
+				// no debe esperar ese plazo.
+				for {
+					time.Sleep(time.Hour)
+				}
+			}
 			return 0
 		}
 		fakeAnswer(writer, mode, body.Op, request.requestID, body.Params)

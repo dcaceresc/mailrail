@@ -238,29 +238,31 @@ func (c *Client) Close() error {
 }
 
 func (c *Client) drop() error {
-	return c.dropWithin(0)
+	return c.dropWithin(context.Background(), 0)
 }
 
 // dropWithin cierra la conexión. Con grace > 0 deja primero que el hijo salga
 // solo, porque matarlo en la ventana entre su respuesta y su salida haría que el
-// llamador viera un fallo donde no hubo ninguno.
-func (c *Client) dropWithin(grace time.Duration) error {
+// llamador viera un fallo donde no hubo ninguno. El contexto es el del llamador:
+// la espera del plazo es un máximo, y una cancelación no debe esperar el plazo
+// completo.
+func (c *Client) dropWithin(ctx context.Context, grace time.Duration) error {
 	conn := c.conn
 	c.conn = nil
 	if conn == nil {
 		return nil
 	}
-	return conn.stopWithin(grace)
+	return conn.stopWithin(ctx, grace)
 }
 
 func (conn *connection) stop() error {
-	return conn.stopWithin(0)
+	return conn.stopWithin(context.Background(), 0)
 }
 
 // stopWithin cierra la sesión, mata el proceso y lo recolecta, para que un
 // reinicio no deje un zombi. Con grace > 0 le da ese plazo para salir por su
 // cuenta antes de matarlo.
-func (conn *connection) stopWithin(grace time.Duration) error {
+func (conn *connection) stopWithin(ctx context.Context, grace time.Duration) error {
 	conn.mu.Lock()
 	conn.deadErr = fmt.Errorf("%w: the client closed the session", ErrUnavailable)
 	calls := conn.calls
@@ -289,6 +291,14 @@ func (conn *connection) stopWithin(grace time.Duration) error {
 			conn.isolation.release()
 			return err
 		case <-time.After(grace):
+		case <-ctx.Done():
+			// El llamador dejó de esperar: los 2 s son un máximo, no un mínimo.
+			// Matar y recolectar igualmente, para no dejar un zombi, y devolver
+			// la cancelación.
+			terminate(conn.cmd)
+			<-exited
+			conn.isolation.release()
+			return ctx.Err()
 		}
 		terminate(conn.cmd)
 		err := <-exited
@@ -316,21 +326,27 @@ func (c *Client) ensure(ctx context.Context) error {
 	}
 	// El trabajo se crea antes de que el proceso exista; se le asigna justo
 	// después de Start.
-	isolation := newProcessIsolation(c.memoryLimit())
+	isolation := newIsolation(c.memoryLimit())
 	stdin, err := cmd.StdinPipe()
 	if err != nil {
+		releaseIsolation(isolation)
 		return fmt.Errorf("%w: renderer stdin: %v", ErrUnavailable, err)
 	}
 	stdout, err := cmd.StdoutPipe()
 	if err != nil {
+		stdin.Close()
+		releaseIsolation(isolation)
 		return fmt.Errorf("%w: renderer stdout: %v", ErrUnavailable, err)
 	}
 	stderrPipe, err := cmd.StderrPipe()
 	if err != nil {
+		stdin.Close()
+		stdout.Close()
+		releaseIsolation(isolation)
 		return fmt.Errorf("%w: renderer stderr: %v", ErrUnavailable, err)
 	}
 	if err := cmd.Start(); err != nil {
-		isolation.release()
+		releaseIsolation(isolation)
 		return fmt.Errorf("%w: start %s: %v", ErrUnavailable, cmd.Path, err)
 	}
 	if err := isolation.attach(cmd.Process); err != nil {
@@ -338,7 +354,7 @@ func (c *Client) ensure(ctx context.Context) error {
 		// de seguir con una garantía que no se cumple.
 		terminate(cmd)
 		_ = cmd.Wait()
-		isolation.release()
+		releaseIsolation(isolation)
 		return fmt.Errorf("%w: isolate %s: %v", ErrUnavailable, cmd.Path, err)
 	}
 	stderr := &tailBuffer{}
@@ -1044,7 +1060,7 @@ func (c *Client) Shutdown(ctx context.Context) error {
 		err = decodeResult("shutdown", result, &answer)
 	}
 	c.mu.Lock()
-	dropErr := c.dropWithin(shutdownGrace)
+	dropErr := c.dropWithin(ctx, shutdownGrace)
 	c.mu.Unlock()
 	if err != nil {
 		return err
