@@ -33,10 +33,13 @@ func (m *model) messagePreview(width, height int) []string {
 	return append(rows, lines[start:min(len(lines), start+visible)]...)
 }
 
-// setBody invalida el ajuste de línea cacheado al cambiar el contenido.
-func (m *model) setBody(text, status string, styled styledMail) {
-	m.body, m.bodyStatus, m.styledBody = text, status, styled
+// setBody invalida el ajuste de línea cacheado al cambiar el contenido. El
+// cuerpo HTML viaja con el texto: es el documento que el visor a pantalla
+// completa puede abrir del mensaje que se está leyendo.
+func (m *model) setBody(text, status string, styled styledMail, html string) {
+	m.body, m.bodyStatus, m.styledBody, m.bodyHTML = text, status, styled, html
 	m.bodyWidth, m.bodyLines = 0, nil
+	m.viewerNotice = ""
 }
 
 func (m *model) previewHeaders() []string {

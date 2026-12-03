@@ -1,4 +1,4 @@
-package main
+package renderviewer
 
 import (
 	"encoding/base64"
@@ -100,9 +100,9 @@ func buildClipboardPayload(text string) (string, error) {
 	return "\x1b]52;c;" + base64.StdEncoding.EncodeToString([]byte(text)) + "\x1b\\", nil
 }
 
-// parseSelect lee la especificación de -select: dos celdas del panel separadas
+// ParseSelect lee la especificación de -select: dos celdas del panel separadas
 // por dos puntos, «col,row:col,row», con columnas y filas base cero.
-func parseSelect(spec string) (cellPos, cellPos, error) {
+func ParseSelect(spec string) (cellPos, cellPos, error) {
 	parts := strings.Split(spec, ":")
 	if len(parts) != 2 {
 		return cellPos{}, cellPos{}, fmt.Errorf("selection %q: use \"col,row:col,row\"", spec)

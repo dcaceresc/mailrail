@@ -1,4 +1,4 @@
-package main
+package renderviewer
 
 import (
 	"context"
@@ -9,13 +9,13 @@ import (
 	"time"
 )
 
-// runMeasure ejecuta la misma secuencia de carga y scroll que la interfaz, sin
+// RunMeasure ejecuta la misma secuencia de carga y scroll que la interfaz, sin
 // terminal, y escribe a stderr lo que la comparación de modos necesita: el primer
 // frame visible, la latencia de cada paso de scroll con su mediana y su p95, la
 // memoria del árbol de procesos y, en el modo visual, la fidelidad del raster
 // frente al PNG del renderizador. Nada de esto es una estimación: cada línea sale
 // de una ejecución real.
-func runMeasure(viewer *model, rendererPID func() int, cols, rows, steps int) error {
+func RunMeasure(viewer *Model, rendererPID func() int, cols, rows, steps int) error {
 	if cols <= 0 {
 		cols = envInt("COLUMNS", 100)
 	}
@@ -43,7 +43,7 @@ func runMeasure(viewer *model, rendererPID func() int, cols, rows, steps int) er
 		viewer.viewport().Width, viewer.viewport().Height, viewer.width, viewer.contentRows(),
 		formatPX(cellWidthPX)+" x "+formatPX(cellHeightPX), viewer.metrics.note())
 	report("first visible frame: %s", viewer.firstFrame.Round(time.Millisecond))
-	if viewer.mode == modeVisual && viewer.raster != nil {
+	if viewer.mode == ModeVisual && viewer.raster != nil {
 		report("raster: %dx%d px from the %dx%d px viewport, %s %d bytes",
 			viewer.raster.width, viewer.raster.height, viewer.raster.naturalWidth, viewer.raster.naturalHeight, graphicsName(viewer.graphics), len(viewer.raster.seq))
 	}
@@ -85,7 +85,7 @@ func runMeasure(viewer *model, rendererPID func() int, cols, rows, steps int) er
 	}
 
 	switch viewer.mode {
-	case modeVisual:
+	case ModeVisual:
 		if viewer.raster == nil {
 			report("fidelity: not measured: %s", viewer.visualNote)
 			return nil
@@ -106,7 +106,7 @@ func runMeasure(viewer *model, rendererPID func() int, cols, rows, steps int) er
 // measureFidelity vuelve a pedir el PNG del viewport en el desplazamiento inicial
 // y mide el raster que el visor habría codificado. El render extra queda fuera de
 // las latencias, que ya se midieron antes.
-func measureFidelity(viewer *model) (rasterFidelityStats, error) {
+func measureFidelity(viewer *Model) (rasterFidelityStats, error) {
 	viewport := viewer.viewport()
 	ctx, cancel := context.WithTimeout(context.Background(), requestTimeout)
 	defer cancel()

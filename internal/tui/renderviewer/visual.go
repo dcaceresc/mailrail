@@ -1,4 +1,4 @@
-package main
+package renderviewer
 
 import (
 	"context"
@@ -33,8 +33,8 @@ type visualPlan struct {
 // documento. Un mensaje más alto que el panel se pide por ventanas, una por
 // desplazamiento, así que un correo extenso nunca produce una imagen de sus
 // dimensiones completas.
-func prepareVisualRaster(ctx context.Context, engine engine, layout renderclient.Layout, viewport renderclient.Viewport, cols, rows int, mode graphicsMode, metrics cellMetrics) visualPlan {
-	if mode == graphicsPlaceholders {
+func prepareVisualRaster(ctx context.Context, engine engine, layout renderclient.Layout, viewport renderclient.Viewport, cols, rows int, mode GraphicsMode, metrics cellMetrics) visualPlan {
+	if mode == GraphicsPlaceholders {
 		return visualPlan{note: "no graphics support detected"}
 	}
 	if !viewport.Valid() || cols <= 0 || rows <= 0 {
@@ -127,7 +127,7 @@ type hitTestMsg struct {
 // hitTestCmd pregunta al motor qué hay en un punto del viewport. La geometría de
 // los enlaces ya la tiene el visor, pero hit_test es la operación del protocolo
 // que decide el objetivo por coordenadas, así que el clic no reinterpreta cajas.
-func (m *model) hitTestCmd(x, y float64) tea.Cmd {
+func (m *Model) hitTestCmd(x, y float64) tea.Cmd {
 	documentID, engine := m.document.ID, m.engine
 	return func() tea.Msg {
 		ctx, cancel := context.WithTimeout(context.Background(), requestTimeout)
@@ -140,7 +140,7 @@ func (m *model) hitTestCmd(x, y float64) tea.Cmd {
 // focusForLink sitúa el foco de teclado en el enlace que el clic encontró. Se
 // prefiere la caja exacta y se cae al mismo href: un enlace de varias líneas
 // puede tener varios rectángulos y el foco es único.
-func (m *model) focusForLink(href string, box renderclient.Box) int {
+func (m *Model) focusForLink(href string, box renderclient.Box) int {
 	match := -1
 	for index, link := range m.links {
 		if link.Href != href {

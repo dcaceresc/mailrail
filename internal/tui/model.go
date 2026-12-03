@@ -4,6 +4,7 @@ import (
 	"context"
 
 	tea "github.com/charmbracelet/bubbletea"
+	"mailrail/internal/tui/renderviewer"
 )
 
 type screen uint8
@@ -21,7 +22,19 @@ const (
 )
 
 type model struct {
-	ctx           context.Context
+	ctx context.Context
+
+	// viewer es el visor HTML a pantalla completa. Mientras no es nil, es el
+	// único receptor de las teclas y su vista reemplaza a la de la bandeja;
+	// viewerEngine y viewerDir son la sesión del renderizador y el documento
+	// temporal que el cierre debe apagar y borrar.
+	viewer       *renderviewer.Model
+	viewerEngine *renderviewer.SerialEngine
+	viewerDir    string
+	// viewerNotice es la línea de estado del visor: explica en la banda de
+	// estado de la bandeja por qué la tecla no abrió el visor o por qué la
+	// sesión del renderizador terminó mal. Se borra con la siguiente acción.
+	viewerNotice  string
 	session       Session
 	cancel        context.CancelFunc
 	generation    uint64
@@ -63,6 +76,7 @@ type model struct {
 	bodyGeneration                                           uint64
 	bodyID, bodyStatus                                       string
 	styledBody                                               styledMail
+	bodyHTML                                                 string
 	bodyOffset, bodyWidth                                    int
 	bodyLines                                                []string
 }
@@ -77,6 +91,10 @@ type bodyLoaded struct {
 	generation   uint64
 	text, status string
 	styled       styledMail
+	// html es el cuerpo HTML del que salió styled; la cadena vacía indica que
+	// el mensaje no tiene HTML utilizable. Es lo que el visor a pantalla
+	// completa escribe en su documento temporal.
+	html string
 }
 
 type inboxAuthorized struct {
@@ -205,6 +223,10 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.width, m.height = msg.Width, msg.Height
 			m.authorizationPage = 0
 		}
+		if m.viewer != nil {
+			_, cmd := m.viewer.Update(msg)
+			return m, cmd
+		}
 	case authorizationPrompt:
 		if msg.generation == m.generation {
 			m.authorizationURL = terminalText(msg.url)
@@ -249,21 +271,36 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				m.bodyCancel()
 				m.bodyCancel = nil
 			}
-			m.setBody(msg.text, msg.status, msg.styled)
+			m.setBody(msg.text, msg.status, msg.styled, msg.html)
 			m.keepBody(msg)
+		}
+	case viewerClosedMsg:
+		if msg.err != nil {
+			m.viewerNotice = "The renderer session did not shut down cleanly: " + msg.err.Error()
 		}
 	case bodyVerified:
 		if msg.generation == m.bodyGeneration && msg.id == m.bodyID {
-			m.setBody(msg.text, msg.status, msg.styled)
-			m.keepBody(bodyLoaded{text: msg.text, status: msg.status, styled: msg.styled})
+			m.setBody(msg.text, msg.status, msg.styled, msg.html)
+			m.keepBody(bodyLoaded{text: msg.text, status: msg.status, styled: msg.styled, html: msg.html})
 		}
 	case tea.KeyMsg:
 		return m, m.key(msg)
+	}
+	// Las respuestas asíncronas del visor integrado no son de la bandeja: se
+	// reenvían al visor para que pinte su siguiente frame.
+	if m.viewer != nil && m.viewer.Owns(msg) {
+		_, cmd := m.viewer.Update(msg)
+		return m, cmd
 	}
 	return m, nil
 }
 
 func (m *model) key(key tea.KeyMsg) tea.Cmd {
+	// El visor a pantalla completa es el único receptor de las teclas mientras
+	// está abierto: ni la ayuda ni los paneles laterales compiten con él.
+	if m.viewer != nil {
+		return m.viewerKey(key)
+	}
 	if m.helpKey(key) {
 		return nil
 	}
@@ -378,6 +415,8 @@ func (m *model) key(key tea.KeyMsg) tea.Cmd {
 				case "/":
 					m.startFilter()
 					return m.autoPreview()
+				case "o":
+					return m.openViewer()
 				case "r":
 					return m.loadInbox(false)
 				}
@@ -393,6 +432,10 @@ func (m *model) key(key tea.KeyMsg) tea.Cmd {
 			m.scrollBody(-m.bodyPageSize())
 		case tea.KeyPgDown:
 			m.scrollBody(m.bodyPageSize())
+		case tea.KeyRunes:
+			if !key.Paste && key.String() == "o" {
+				return m.openViewer()
+			}
 		}
 	}
 	return nil

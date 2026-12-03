@@ -17,6 +17,7 @@ type bodyVerified struct {
 	generation       uint64
 	id, text, status string
 	styled           styledMail
+	html             string
 }
 
 // verifyOpenMessage revalida solo el correo abierto, no la bandeja completa.
@@ -38,7 +39,9 @@ func (m *model) verifyOpenMessage() tea.Cmd {
 		result := bodyVerified{generation: gen, id: id}
 		result.styled = parseStyledMail(body.HTML)
 		result.text = result.styled.text()
-		if result.text == "" {
+		if result.text != "" {
+			result.html = body.HTML
+		} else {
 			result.styled = styledMail{}
 			text := strings.ReplaceAll(strings.ReplaceAll(body.Text, "\r\n", "\n"), "\r", "\n")
 			lines := strings.Split(text, "\n")

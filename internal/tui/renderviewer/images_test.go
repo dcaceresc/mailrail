@@ -1,4 +1,4 @@
-package main
+package renderviewer
 
 import (
 	"context"
@@ -39,7 +39,7 @@ func imageBytesFor(layout renderclient.Layout) []renderclient.Image {
 
 // bytesModel devuelve un modelo cargado cuyas imágenes llegan con bytes por
 // imagen, con el tamaño de celda indicado.
-func bytesModel(t *testing.T, metrics cellMetrics) (*model, *fakeEngine) {
+func bytesModel(t *testing.T, metrics cellMetrics) (*Model, *fakeEngine) {
 	t.Helper()
 	engine := &fakeEngine{}
 	layout, page := fixtureLayout()
@@ -53,7 +53,7 @@ func bytesModel(t *testing.T, metrics cellMetrics) (*model, *fakeEngine) {
 	engine.layout, engine.page = layout, page
 	engine.imageBytes = imageBytesFor(layout)
 	viewer := newTestModel(t, engine, "fixtures/fake.html")
-	viewer.graphics = graphicsSixel
+	viewer.graphics = GraphicsSixel
 	viewer.metrics = metrics
 	loadFrame(t, viewer)
 	return viewer, engine
@@ -169,7 +169,7 @@ func TestImageViewportFallbackIsExplicit(t *testing.T) {
 	// viewport, que es lo que hacía antes de esta rebanada.
 	engine.imagesErr = errNoPerImageBytes
 	viewer := newTestModel(t, engine, "fixtures/fake.html")
-	viewer.graphics = graphicsSixel
+	viewer.graphics = GraphicsSixel
 	viewer.metrics = cellMetrics{}
 	loadFrame(t, viewer)
 	if engine.renders != 1 {
@@ -195,8 +195,8 @@ func TestImageSourceBytesNeverFallsBack(t *testing.T) {
 	engine.layout, engine.page = layout, page
 	engine.imagesErr = errNoPerImageBytes
 	viewer := newTestModel(t, engine, "fixtures/fake.html")
-	viewer.graphics = graphicsSixel
-	viewer.imageSource = imageSourceBytes
+	viewer.graphics = GraphicsSixel
+	viewer.ImageSource = ImageSourceBytes
 	loadFrame(t, viewer)
 	if engine.renders != 0 {
 		t.Fatalf("renders = %d, want no viewport render with -image-source=bytes", engine.renders)
@@ -220,8 +220,8 @@ func TestAnUndecodablePayloadKeepsTheMarker(t *testing.T) {
 	served[0].Payload = []byte("\x89PNG\r\n\x1a\nnot really a png")
 	engine.imageBytes = served
 	viewer := newTestModel(t, engine, "fixtures/fake.html")
-	viewer.graphics = graphicsSixel
-	viewer.imageSource = imageSourceBytes
+	viewer.graphics = GraphicsSixel
+	viewer.ImageSource = ImageSourceBytes
 	loadFrame(t, viewer)
 	if len(viewer.images) != 1 {
 		t.Fatalf("graphics = %d, want only the image that decoded", len(viewer.images))
@@ -237,17 +237,17 @@ func TestAnUndecodablePayloadKeepsTheMarker(t *testing.T) {
 // TestParseImageSourceRejectsAnUnknownValue deja el camino de dibujo como una
 // elección cerrada en la bandera.
 func TestParseImageSourceRejectsAnUnknownValue(t *testing.T) {
-	for value, want := range map[string]imageSource{
-		"auto":     imageSourceAuto,
-		"bytes":    imageSourceBytes,
-		"viewport": imageSourceViewport,
+	for value, want := range map[string]ImageSource{
+		"auto":     ImageSourceAuto,
+		"bytes":    ImageSourceBytes,
+		"viewport": ImageSourceViewport,
 	} {
-		got, err := parseImageSource(value)
+		got, err := ParseImageSource(value)
 		if err != nil || got != want {
-			t.Fatalf("parseImageSource(%q) = %v, %v", value, got, err)
+			t.Fatalf("ParseImageSource(%q) = %v, %v", value, got, err)
 		}
 	}
-	if _, err := parseImageSource("everything"); err == nil {
+	if _, err := ParseImageSource("everything"); err == nil {
 		t.Fatal("an unknown image source was accepted")
 	}
 }
@@ -265,7 +265,7 @@ func TestPrepareGraphicsKeepsTheViewportFallbackWorking(t *testing.T) {
 	engine.layout, engine.page = layout, page
 	engine.imagesErr = errNoPerImageBytes
 	viewer := newTestModel(t, engine, "fixtures/fake.html")
-	plan := prepareGraphics(context.Background(), engine, layout, viewer.viewport(), viewer.width, viewer.contentRows(), graphicsSixel, imageSourceViewport, cellMetrics{})
+	plan := prepareGraphics(context.Background(), engine, layout, viewer.viewport(), viewer.width, viewer.contentRows(), GraphicsSixel, ImageSourceViewport, cellMetrics{})
 	if plan.path != "viewport render" {
 		t.Fatalf("path = %q, want the viewport render", plan.path)
 	}

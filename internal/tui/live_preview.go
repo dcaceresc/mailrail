@@ -25,7 +25,7 @@ func (m *model) clearBody() {
 	}
 	m.bodyGeneration++
 	m.bodyID, m.body, m.bodyStatus = "", "", ""
-	m.bodyOffset, m.bodyWidth, m.bodyLines, m.styledBody = 0, 0, nil, styledMail{}
+	m.bodyOffset, m.bodyWidth, m.bodyLines, m.styledBody, m.bodyHTML = 0, 0, nil, styledMail{}, ""
 }
 
 func (m *model) openMessage() tea.Cmd {
@@ -50,6 +50,7 @@ func (m *model) autoPreview() tea.Cmd {
 }
 
 func (m *model) loadSelectedBody(automatic bool) tea.Cmd {
+	m.viewerNotice = ""
 	if m.cursor >= len(m.items) || m.items[m.cursor].unavailable {
 		m.clearBody()
 		return nil
@@ -72,7 +73,7 @@ func (m *model) loadSelectedBody(automatic bool) tea.Cmd {
 	m.clearBody()
 	m.bodyID = id
 	if cached, ok := m.cachedBodies[id]; ok {
-		m.body, m.styledBody = cached.text, cached.styled
+		m.body, m.styledBody, m.bodyHTML = cached.text, cached.styled, cached.html
 		return nil
 	}
 	ctx, cancel := context.WithCancel(m.ctx)
@@ -100,6 +101,7 @@ func (m *model) loadSelectedBody(automatic bool) tea.Cmd {
 			if err == nil {
 				result.styled = parseStyledMail(message.HTML)
 				if result.text = result.styled.text(); result.text != "" {
+					result.html = message.HTML
 					return result
 				}
 				body, result.styled = message.Text, styledMail{}

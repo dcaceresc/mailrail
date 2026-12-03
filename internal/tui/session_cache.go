@@ -7,6 +7,8 @@ const maxCachedBodies = 16
 type cachedBody struct {
 	text   string
 	styled styledMail
+	// html es el cuerpo HTML del mensaje, para el visor a pantalla completa.
+	html string
 }
 
 func (m *model) keepBody(msg bodyLoaded) {
@@ -23,7 +25,7 @@ func (m *model) keepBody(msg bodyLoaded) {
 		}
 		m.bodyOrder = append(m.bodyOrder, m.bodyID)
 	}
-	m.cachedBodies[m.bodyID] = cachedBody{msg.text, msg.styled}
+	m.cachedBodies[m.bodyID] = cachedBody{text: msg.text, styled: msg.styled, html: msg.html}
 }
 
 func (m *model) showConnectModal() {

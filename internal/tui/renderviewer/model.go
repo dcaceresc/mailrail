@@ -1,4 +1,4 @@
-package main
+package renderviewer
 
 import (
 	"context"
@@ -99,7 +99,7 @@ type openedMsg struct {
 	err  error
 }
 
-type model struct {
+type Model struct {
 	engine  engine
 	path    string
 	openURL func(string) error
@@ -113,7 +113,7 @@ type model struct {
 
 	// mode elige la representación: texto nativo con imágenes por caja (híbrido)
 	// o el viewport entero como un raster (visual). El valor cero es híbrido.
-	mode representationMode
+	mode RepresentationMode
 
 	document renderclient.Document
 	layout   renderclient.Layout
@@ -123,11 +123,11 @@ type model struct {
 
 	// graphics es el protocolo con el que se dibujan las cajas de imagen y
 	// graphicsNote explica por qué se eligió.
-	graphics     graphicsMode
+	graphics     GraphicsMode
 	graphicsNote string
-	// imageSource elige de dónde salen los píxeles y metrics es el tamaño real de
+	// ImageSource elige de dónde salen los píxeles y metrics es el tamaño real de
 	// celda que el visor consultó al terminal.
-	imageSource imageSource
+	ImageSource ImageSource
 	metrics     cellMetrics
 	// imageSourcePath dice qué camino dibujó las imágenes y imageScaleNote qué
 	// regla de tamaño se aplicó. Los dos salen en la línea de estado: el respaldo
@@ -172,17 +172,17 @@ type model struct {
 	resizeSeq   int
 }
 
-func newModel(engine engine, path string, openURL func(string) error) *model {
+func New(engine engine, path string, openURL func(string) error) *Model {
 	metrics := detectCellMetrics()
-	return &model{
+	return &Model{
 		engine:       engine,
 		path:         path,
 		openURL:      openURL,
 		now:          time.Now,
 		focus:        -1,
-		graphics:     graphicsPlaceholders,
+		graphics:     GraphicsPlaceholders,
 		graphicsNote: "placeholders (no graphics support detected)",
-		imageSource:  imageSourceAuto,
+		ImageSource:  ImageSourceAuto,
 		metrics:      metrics,
 		renderer:     engine.Describe(),
 		// A default size keeps the first frame useful on a terminal that never
@@ -192,12 +192,12 @@ func newModel(engine engine, path string, openURL func(string) error) *model {
 	}
 }
 
-func (m *model) Init() tea.Cmd {
+func (m *Model) Init() tea.Cmd {
 	return tea.Batch(m.loadCmd(), tea.WindowSize())
 }
 
 // viewport es el viewport en píxeles CSS en el que el renderizador maqueta.
-func (m *model) viewport() renderclient.Viewport {
+func (m *Model) viewport() renderclient.Viewport {
 	return renderclient.Viewport{
 		Width:  int(float64(m.width)*cellWidthPX + 0.5),
 		Height: int(float64(m.contentRows())*cellHeightPX + 0.5),
@@ -205,7 +205,7 @@ func (m *model) viewport() renderclient.Viewport {
 }
 
 // contentRows son las filas de terminal que quedan para el cuerpo del documento.
-func (m *model) contentRows() int {
+func (m *Model) contentRows() int {
 	rows := m.height - statusRows
 	if rows < 1 {
 		rows = 1
@@ -214,9 +214,9 @@ func (m *model) contentRows() int {
 }
 
 // loadCmd carga el fixture y produce su primer frame.
-func (m *model) loadCmd() tea.Cmd {
+func (m *Model) loadCmd() tea.Cmd {
 	path, viewport, graphics := m.path, m.viewport(), m.graphics
-	source, metrics, mode := m.imageSource, m.metrics, m.mode
+	source, metrics, mode := m.ImageSource, m.metrics, m.mode
 	columns, rows := m.width, m.contentRows()
 	engine, now := m.engine, m.now
 	started := now()
@@ -233,7 +233,7 @@ func (m *model) loadCmd() tea.Cmd {
 			plain, _ := m.plainFallback()
 			return loadedMsg{err: err, elapsed: now().Sub(started), plain: plain, fallback: "plain text"}
 		}
-		if mode == modeVisual {
+		if mode == ModeVisual {
 			visual := prepareVisualRaster(ctx, engine, layout, layout.Viewport, columns, rows, graphics, metrics)
 			return loadedMsg{document: document, layout: layout, visual: visual, elapsed: now().Sub(started)}
 		}
@@ -246,7 +246,7 @@ func (m *model) loadCmd() tea.Cmd {
 // cuando falta el binario de Rust, para que el mensaje siga legible. Se ejecuta
 // dentro de un comando, así que devuelve su resultado en vez de tocar el modelo
 // que posee Update.
-func (m *model) plainFallback() ([]string, string) {
+func (m *Model) plainFallback() ([]string, string) {
 	raw, err := os.ReadFile(m.path)
 	if err != nil {
 		return []string{plainText(fmt.Sprintf("Cannot read %s: %v", filepath.Base(m.path), err))}, "unreadable"
@@ -263,10 +263,10 @@ func (m *model) plainFallback() ([]string, string) {
 // scroll y las cajas con get_layout, así que cuesta dos pasadas de maquetación;
 // queda documentado como limitación de esta rebanada. Con SIXEL activo se piden
 // además los bytes de cada imagen (o el render del viewport en el respaldo).
-func (m *model) scrollCmd(target float64) tea.Cmd {
+func (m *Model) scrollCmd(target float64) tea.Cmd {
 	documentID, viewport, offset := m.document.ID, m.viewport(), target
 	columns, rows, graphics := m.width, m.contentRows(), m.graphics
-	source, metrics, mode := m.imageSource, m.metrics, m.mode
+	source, metrics, mode := m.ImageSource, m.metrics, m.mode
 	engine, now := m.engine, m.now
 	started := now()
 	return func() tea.Msg {
@@ -280,7 +280,7 @@ func (m *model) scrollCmd(target float64) tea.Cmd {
 		if err != nil {
 			return relayoutMsg{summary: summary, err: err, elapsed: now().Sub(started)}
 		}
-		if mode == modeVisual {
+		if mode == ModeVisual {
 			visual := prepareVisualRaster(ctx, engine, layout, layout.Viewport, columns, rows, graphics, metrics)
 			return relayoutMsg{layout: layout, visual: visual, summary: summary, elapsed: now().Sub(started)}
 		}
@@ -290,10 +290,10 @@ func (m *model) scrollCmd(target float64) tea.Cmd {
 }
 
 // resizeCmd remaqueta para el último tamaño del terminal.
-func (m *model) resizeCmd() tea.Cmd {
+func (m *Model) resizeCmd() tea.Cmd {
 	documentID, viewport, offset := m.document.ID, m.viewport(), m.offsetY
 	columns, rows, graphics := m.width, m.contentRows(), m.graphics
-	source, metrics, mode := m.imageSource, m.metrics, m.mode
+	source, metrics, mode := m.ImageSource, m.metrics, m.mode
 	engine, now := m.engine, m.now
 	started := now()
 	return func() tea.Msg {
@@ -307,7 +307,7 @@ func (m *model) resizeCmd() tea.Cmd {
 		if err != nil {
 			return relayoutMsg{summary: summary, err: err, elapsed: now().Sub(started)}
 		}
-		if mode == modeVisual {
+		if mode == ModeVisual {
 			visual := prepareVisualRaster(ctx, engine, layout, layout.Viewport, columns, rows, graphics, metrics)
 			return relayoutMsg{layout: layout, visual: visual, summary: summary, elapsed: now().Sub(started)}
 		}
@@ -319,7 +319,7 @@ func (m *model) resizeCmd() tea.Cmd {
 // openCmd corre solo después de que el usuario confirme. La URL se valida otra vez
 // aquí: un mensaje puede llevar cualquier href y solo se abren enlaces web y de
 // correo.
-func (m *model) openCmd(href string) tea.Cmd {
+func (m *Model) openCmd(href string) tea.Cmd {
 	open := m.openURL
 	return func() tea.Msg {
 		target, err := renderclient.OpenableURL(href)
@@ -327,7 +327,7 @@ func (m *model) openCmd(href string) tea.Cmd {
 			return openedMsg{href: href, err: err}
 		}
 		if open == nil {
-			return openedMsg{href: target, err: errors.New("no system opener is configured")}
+			return openedMsg{href: target, err: errors.New("no system Opener is configured")}
 		}
 		return openedMsg{href: target, err: open(target)}
 	}
@@ -336,17 +336,17 @@ func (m *model) openCmd(href string) tea.Cmd {
 // Update aplica el mensaje y escribe el frame completo, salvo que el visor esté
 // cerrándose: entonces solo deja la pantalla limpia. Escribir aquí mantiene un
 // único escritor para texto y gráficos.
-func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
-	model, cmd := m.update(msg)
+func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
+	Model, cmd := m.update(msg)
 	if m.quitting {
 		m.clear()
-		return model, cmd
+		return Model, cmd
 	}
 	m.paint()
-	return model, cmd
+	return Model, cmd
 }
 
-func (m *model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
+func (m *Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	switch msg := msg.(type) {
 	case tea.WindowSizeMsg:
 		if msg.Width <= 0 || msg.Height <= 0 {
@@ -457,7 +457,7 @@ func (m *model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 // confirmación explícita, en los dos modos. Sin documento cargado no hay
 // geometría que preguntar: el clic no hace nada, aunque la rueda sigue
 // desplazando el respaldo de texto plano.
-func (m *model) handleMouse(msg tea.MouseMsg) (tea.Model, tea.Cmd) {
+func (m *Model) handleMouse(msg tea.MouseMsg) (tea.Model, tea.Cmd) {
 	if msg.Action != tea.MouseActionPress {
 		return m, nil
 	}
@@ -497,7 +497,7 @@ func (m *model) handleMouse(msg tea.MouseMsg) (tea.Model, tea.Cmd) {
 // handleHitTest adopta el resultado del clic. Abrir un enlace sigue siendo el
 // único paso que sale del terminal, así que un clic solo propone el enlace: la
 // confirmación explícita sigue haciendo falta.
-func (m *model) handleHitTest(msg hitTestMsg) (tea.Model, tea.Cmd) {
+func (m *Model) handleHitTest(msg hitTestMsg) (tea.Model, tea.Cmd) {
 	if msg.err != nil {
 		m.notice = "hit test: " + statusForError(msg.err)
 		return m, nil
@@ -516,7 +516,7 @@ func (m *model) handleHitTest(msg hitTestMsg) (tea.Model, tea.Cmd) {
 	return m, nil
 }
 
-func (m *model) setLayout(layout renderclient.Layout, plan graphicsPlan, visual visualPlan) {
+func (m *Model) setLayout(layout renderclient.Layout, plan graphicsPlan, visual visualPlan) {
 	m.layout = layout
 	m.images = plan.images
 	m.graphicsErr = plan.note
@@ -533,7 +533,7 @@ func (m *model) setLayout(layout renderclient.Layout, plan graphicsPlan, visual 
 	}
 }
 
-func (m *model) handleKey(key tea.KeyMsg) (tea.Model, tea.Cmd) {
+func (m *Model) handleKey(key tea.KeyMsg) (tea.Model, tea.Cmd) {
 	if m.confirm != nil {
 		switch key.String() {
 		case "y", "Y":
@@ -568,13 +568,19 @@ func (m *model) handleKey(key tea.KeyMsg) (tea.Model, tea.Cmd) {
 			m.reanchorSelection()
 			return m, nil
 		case "y", "Y":
+			// Sin escritor no hay secuencia que llegue al terminal: la línea de
+			// aviso lo dice en vez de anunciar una copia que nunca ocurrió. La
+			// orden render-viewer siempre tiene escritor; -snapshot escribe el
+			// resultado por su cuenta con RunSnapshot.
+			if m.out == nil {
+				m.notice = "Not copied: no clipboard writer is configured."
+				return m, nil
+			}
 			payload, _, err := m.copySelection()
 			if err != nil {
 				return m, nil
 			}
-			if m.out != nil {
-				_, _ = io.WriteString(m.out, payload)
-			}
+			_, _ = io.WriteString(m.out, payload)
 			return m, nil
 		case "esc":
 			m.clearSelection()
@@ -605,7 +611,7 @@ func (m *model) handleKey(key tea.KeyMsg) (tea.Model, tea.Cmd) {
 	case "enter":
 		return m, m.beginOpen()
 	case "v":
-		if m.mode != modeHybrid {
+		if m.mode != ModeHybrid {
 			m.notice = "Selection is a hybrid-mode feature."
 			return m, nil
 		}
@@ -616,7 +622,7 @@ func (m *model) handleKey(key tea.KeyMsg) (tea.Model, tea.Cmd) {
 		// Cambiar de mensaje no puede dejar en pantalla los píxeles del anterior:
 		// el raster se descarta antes de pedir el documento nuevo. El modo híbrido
 		// conserva su comportamiento de siempre.
-		if m.mode == modeVisual {
+		if m.mode == ModeVisual {
 			m.raster = nil
 		}
 		return m, m.loadCmd()
@@ -625,7 +631,7 @@ func (m *model) handleKey(key tea.KeyMsg) (tea.Model, tea.Cmd) {
 }
 
 // maxOffset es el desplazamiento máximo que aún muestra parte del documento.
-func (m *model) maxOffset() float64 {
+func (m *Model) maxOffset() float64 {
 	if !m.loaded {
 		return 0
 	}
@@ -636,7 +642,7 @@ func (m *model) maxOffset() float64 {
 	return limit
 }
 
-func (m *model) scrollBy(rows int) tea.Cmd {
+func (m *Model) scrollBy(rows int) tea.Cmd {
 	if !m.loaded {
 		// El respaldo de texto plano se desplaza en filas de terminal.
 		limit := len(m.plain) - m.contentRows()
@@ -655,7 +661,7 @@ func (m *model) scrollBy(rows int) tea.Cmd {
 	return m.scrollTo(m.offsetY + float64(rows)*cellHeightPX)
 }
 
-func (m *model) scrollTo(target float64) tea.Cmd {
+func (m *Model) scrollTo(target float64) tea.Cmd {
 	if !m.loaded {
 		return nil
 	}
@@ -675,7 +681,7 @@ func (m *model) scrollTo(target float64) tea.Cmd {
 
 // focusShift mueve el foco del teclado entre enlaces y desplaza el enfocado al
 // viewport, para que el resaltado siempre se vea.
-func (m *model) focusShift(delta int) tea.Cmd {
+func (m *Model) focusShift(delta int) tea.Cmd {
 	if !m.loaded {
 		m.notice = "No links in the plain-text fallback."
 		return nil
@@ -696,7 +702,7 @@ func (m *model) focusShift(delta int) tea.Cmd {
 	return m.revealFocus()
 }
 
-func (m *model) revealFocus() tea.Cmd {
+func (m *Model) revealFocus() tea.Cmd {
 	link := m.links[m.focus]
 	height := float64(m.viewport().Height)
 	switch {
@@ -710,7 +716,7 @@ func (m *model) revealFocus() tea.Cmd {
 
 // beginOpen pregunta antes de actuar. Abrir un enlace es la única operación del
 // visor que sale del terminal, así que siempre necesita confirmación explícita.
-func (m *model) beginOpen() tea.Cmd {
+func (m *Model) beginOpen() tea.Cmd {
 	if !m.loaded || len(m.links) == 0 || m.focus < 0 {
 		m.notice = "Focus a link with tab before opening it."
 		return nil
@@ -729,14 +735,14 @@ func (m *model) beginOpen() tea.Cmd {
 // píxeles CSS, que esa celda muestra ahora: el centro de la celda más el
 // desplazamiento aplicado. Es lo que hace que la selección ancle al documento y
 // sobreviva al scroll.
-func (m *model) cellDocPoint(c cellPos) floatPoint {
+func (m *Model) cellDocPoint(c cellPos) floatPoint {
 	x, y := cellToPoint(c.col, c.row)
 	return floatPoint{x: x, y: y + m.offsetY}
 }
 
 // clampCell recorta una celda al panel dibujado: la selección nunca sale de
 // las columnas y filas del terminal.
-func (m *model) clampCell(c cellPos) cellPos {
+func (m *Model) clampCell(c cellPos) cellPos {
 	if c.col < 0 {
 		c.col = 0
 	}
@@ -755,7 +761,7 @@ func (m *model) clampCell(c cellPos) cellPos {
 // startSelection abre el modo de selección con el ancla en el cursor de celda.
 // Sin geometría del renderizador no hay tiradas que seleccionar: el respaldo
 // de texto plano lo dice y no entra en el modo.
-func (m *model) startSelection() {
+func (m *Model) startSelection() {
 	if !m.loaded {
 		m.notice = "Selection needs the renderer geometry."
 		return
@@ -767,7 +773,7 @@ func (m *model) startSelection() {
 }
 
 // reanchorSelection vuelve a fijar el ancla en el cursor actual.
-func (m *model) reanchorSelection() {
+func (m *Model) reanchorSelection() {
 	m.sel.anchor = m.sel.cursor
 	point := m.cellDocPoint(m.sel.cursor)
 	m.sel.anchorPt = point
@@ -777,7 +783,7 @@ func (m *model) reanchorSelection() {
 // moveSelectionCursor mueve el cursor de celda dentro del panel y extiende la
 // selección hasta él. La cabeza se captura con el desplazamiento del momento,
 // así que un scroll posterior no la mueve.
-func (m *model) moveSelectionCursor(dc, dr int) {
+func (m *Model) moveSelectionCursor(dc, dr int) {
 	c := m.clampCell(cellPos{col: m.sel.cursor.col + dc, row: m.sel.cursor.row + dr})
 	m.sel.cursor = c
 	m.selCursor = c
@@ -786,14 +792,14 @@ func (m *model) moveSelectionCursor(dc, dr int) {
 
 // clearSelection deja la selección vacía: al cambiar de mensaje no puede
 // sobrevivir ninguna selección del mensaje anterior.
-func (m *model) clearSelection() {
+func (m *Model) clearSelection() {
 	m.sel = selectionState{}
 }
 
 // applySelectionCells fija la selección a dos celdas del panel, recortadas a
 // él. Es el camino de -snapshot: reproduce con celdas lo que el teclado hace
 // con v y los movimientos, sin interacción.
-func (m *model) applySelectionCells(anchor, head cellPos) {
+func (m *Model) applySelectionCells(anchor, head cellPos) {
 	anchor, head = m.clampCell(anchor), m.clampCell(head)
 	m.selCursor = head
 	m.sel = selectionState{active: true, anchor: anchor, cursor: head}
@@ -806,7 +812,7 @@ func (m *model) applySelectionCells(anchor, head cellPos) {
 // escritor: el modo interactivo escribe en m.out y -snapshot la imprime junto
 // al frame. Una selección vacía o por encima del tope se rechaza con el motivo
 // en la línea de aviso: nunca se copia nada sin decirlo.
-func (m *model) copySelection() (string, int, error) {
+func (m *Model) copySelection() (string, int, error) {
 	text := m.selectionText()
 	payload, err := buildClipboardPayload(text)
 	if err != nil {
@@ -819,7 +825,7 @@ func (m *model) copySelection() (string, int, error) {
 
 // selectionText reúne el texto de las celdas dentro de la selección, con la
 // misma rejilla que dibuja el frame: seleccionar es seleccionar lo visible.
-func (m *model) selectionText() string {
+func (m *Model) selectionText() string {
 	if !m.sel.active || !m.loaded {
 		return ""
 	}
@@ -832,7 +838,7 @@ func (m *model) selectionText() string {
 }
 
 // focusHref es el href del enlace enfocado, o vacío.
-func (m *model) focusHref() string {
+func (m *Model) focusHref() string {
 	if m.focus >= 0 && m.focus < len(m.links) {
 		return m.links[m.focus].Href
 	}
@@ -840,7 +846,7 @@ func (m *model) focusHref() string {
 }
 
 // drawnImages dice qué cajas de imagen ya tienen sus píxeles dibujados.
-func (m *model) drawnImages() map[int]bool {
+func (m *Model) drawnImages() map[int]bool {
 	drawn := make(map[int]bool, len(m.images))
 	for _, graphic := range m.images {
 		drawn[graphic.reportIndex] = true
@@ -861,7 +867,7 @@ func statusForError(err error) string {
 
 // View dibuja el cuerpo, la línea de estado y la de ayuda o confirmación. No
 // incluye los gráficos: `frame` los coloca después del texto.
-func (m *model) View() string {
+func (m *Model) View() string {
 	if m.width <= 0 || m.height <= 0 {
 		return "Waiting for the terminal size…"
 	}
@@ -874,12 +880,12 @@ func (m *model) View() string {
 	return strings.Join(lines, "\n")
 }
 
-func (m *model) bodyLines(rows int) []string {
+func (m *Model) bodyLines(rows int) []string {
 	// En el modo visual con raster el cuerpo son píxeles: no se duplica el texto
 	// nativo debajo de la imagen. Si el raster no existe (sin SIXEL o render
 	// fallido), el cuerpo vuelve a las tiradas del modo híbrido para no dejar el
 	// mensaje vacío.
-	if m.mode == modeVisual && m.raster != nil {
+	if m.mode == ModeVisual && m.raster != nil {
 		return make([]string, rows)
 	}
 	if !m.loaded {
@@ -906,14 +912,14 @@ func (m *model) bodyLines(rows int) []string {
 	return drawLayout(m.layout, m.width, rows, m.focusHref(), func(index int) bool { return m.drawnImages()[index] }, selection)
 }
 
-func (m *model) statusLine() string {
+func (m *Model) statusLine() string {
 	if !m.loaded && m.fallback != "" {
 		// Ningún renderizador respondió: la línea de estado no puede decir que sí.
 		parts := []string{"plain text (Go)"}
 		if m.status != "" {
 			parts = append(parts, plainText(m.status))
 		}
-		if m.mode == modeVisual {
+		if m.mode == ModeVisual {
 			parts = append(parts, "visual mode unavailable: the renderer did not answer · showing hybrid")
 		}
 		return styleDim(strings.Join(parts, " · "))
@@ -924,7 +930,7 @@ func (m *model) statusLine() string {
 		parts = append(parts, fmt.Sprintf("scroll %.0f/%.0f", m.offsetY, m.maxOffset()))
 		parts = append(parts, fmt.Sprintf("%d links", len(m.links)))
 		parts = append(parts, fmt.Sprintf("%d images", len(m.layout.ReportableImages())))
-		if m.mode == modeHybrid && m.graphics != graphicsPlaceholders {
+		if m.mode == ModeHybrid && m.graphics != GraphicsPlaceholders {
 			parts = append(parts, fmt.Sprintf("%d %s", len(m.images), graphicsName(m.graphics)))
 			// Qué camino dibujó los píxeles y qué regla de tamaño se aplicó: el
 			// respaldo y el dibujo 1:1 se anuncian en la misma línea.
@@ -936,7 +942,7 @@ func (m *model) statusLine() string {
 			}
 		}
 	}
-	if m.mode == modeVisual {
+	if m.mode == ModeVisual {
 		// El modo y el raster se anuncian siempre, con o sin píxeles: un cuerpo
 		// vacío sin explicación es justo lo que esta rebanada evita.
 		switch {
@@ -975,7 +981,7 @@ func (m *model) statusLine() string {
 	return styleDim(line)
 }
 
-func (m *model) hintLine() string {
+func (m *Model) hintLine() string {
 	if m.confirm != nil {
 		return styleReverse("Open " + plainText(truncate(m.confirm.href, 96)) + " in the system browser? y/n")
 	}
@@ -995,14 +1001,14 @@ func (m *model) hintLine() string {
 	}
 	if m.focus >= 0 && m.focus < len(m.links) {
 		link := m.links[m.focus]
-		if m.mode == modeVisual {
+		if m.mode == ModeVisual {
 			return styleDim(fmt.Sprintf("link %d/%d %s · enter open · tab next · click link · q quit",
 				m.focus+1, len(m.links), truncate(plainText(link.Href), 64)))
 		}
 		return styleDim(fmt.Sprintf("link %d/%d %s · enter open · tab next · q quit",
 			m.focus+1, len(m.links), truncate(plainText(link.Href), 64)))
 	}
-	if m.mode == modeVisual {
+	if m.mode == ModeVisual {
 		return styleDim("↓/↑ scroll · tab focus link · enter open · click link · q quit")
 	}
 	return styleDim("↓/↑ scroll · tab focus link · enter open · q quit")
@@ -1020,7 +1026,7 @@ func styleReverse(text string) string { return "\x1b[7m" + text + "\x1b[0m" }
 // se escribe la capa de interacción (estado y ayuda) en sus filas. Como el raster
 // está acotado al área de contenido con el margen inferior, esas filas quedan
 // fuera de sus píxeles.
-func (m *model) frame() string {
+func (m *Model) frame() string {
 	var out strings.Builder
 	out.WriteString(clearScreen)
 	out.WriteString(cursorHome)
@@ -1028,7 +1034,7 @@ func (m *model) frame() string {
 	// borrado propio del protocolo (a=d,d=A) va antes de cualquier gráfico
 	// nuevo, con lo que un scroll, un redimensionado o un recarga no dejan
 	// residuo ni duplicado.
-	if m.graphics == graphicsKitty {
+	if m.graphics == GraphicsKitty {
 		out.WriteString(kittyDeleteAll)
 	}
 	lines := strings.Split(m.View(), "\n")
@@ -1058,7 +1064,7 @@ func (m *model) frame() string {
 
 // paint escribe el frame entero. Sin escritor (pruebas y -snapshot) no hace
 // nada: el llamador pide el frame cuando lo necesita.
-func (m *model) paint() {
+func (m *Model) paint() {
 	if m.out == nil {
 		return
 	}
@@ -1075,7 +1081,7 @@ func (m *model) paint() {
 // clear deja la pantalla sin gráficos ni texto. Se escribe antes de devolver el
 // control a la terminal, además del cierre de la pantalla alternativa que hace
 // Bubble Tea.
-func (m *model) clear() {
+func (m *Model) clear() {
 	if m.out == nil {
 		return
 	}
@@ -1083,8 +1089,46 @@ func (m *model) clear() {
 	// Al salir, Kitty pide además el borrado propio del protocolo: los gráficos
 	// colocados no desaparecen solo con el borrado de pantalla.
 	suffix := ""
-	if m.graphics == graphicsKitty {
+	if m.graphics == GraphicsKitty {
 		suffix = kittyDeleteAll
 	}
 	_, _ = io.WriteString(m.out, clearScreen+cursorHome+suffix)
+}
+
+// Load lanza la carga del documento y produce su primer frame. Es la mitad de
+// Init que la aplicación puede encadenar con su propio bucle: el tamaño del
+// terminal ya llegó por WindowSizeMsg antes de abrirla.
+func (m *Model) Load() tea.Cmd {
+	return m.loadCmd()
+}
+
+// Owns informa si un mensaje pertenece a este visor: una respuesta asíncrona de
+// su carga, su desplazamiento o su prueba de objetivo. El modelo que lo integra
+// reenvía estos mensajes aquí en vez de repetir su propio reparto.
+func (m *Model) Owns(msg tea.Msg) bool {
+	switch msg.(type) {
+	case loadedMsg, relayoutMsg, resizeTickMsg, openedMsg, hitTestMsg:
+		return true
+	}
+	return false
+}
+
+// Modal informa si el visor está en un estado que consume Escape: la
+// confirmación de abrir un enlace o una selección de texto activa. El modelo que
+// lo integra usa esta respuesta para decidir si Esc cierra el visor o se la
+// deja a su estado interno.
+func (m *Model) Modal() bool {
+	return m.confirm != nil || m.sel.active
+}
+
+// SetMode elige la representación del mensaje después de construir el visor.
+func (m *Model) SetMode(mode RepresentationMode) { m.mode = mode }
+
+// SetImageSource elige de dónde salen los píxeles de las imágenes.
+func (m *Model) SetImageSource(source ImageSource) { m.ImageSource = source }
+
+// SetGraphics fija el protocolo de gráficos detectado y el motivo de la
+// elección, para la línea de estado.
+func (m *Model) SetGraphics(mode GraphicsMode, note string) {
+	m.graphics, m.graphicsNote = mode, note
 }

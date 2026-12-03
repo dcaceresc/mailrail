@@ -1,4 +1,4 @@
-package main
+package renderviewer
 
 import (
 	"image"
@@ -20,21 +20,21 @@ func TestDetectGraphicsOnlyWhenTheTerminalAdvertisesSixel(t *testing.T) {
 	cases := []struct {
 		name string
 		env  map[string]string
-		want graphicsMode
+		want GraphicsMode
 	}{
-		{"foot", map[string]string{"TERM": "foot"}, graphicsSixel},
-		{"foot-extra", map[string]string{"TERM": "foot-extra"}, graphicsSixel},
-		{"xterm-sixel", map[string]string{"TERM": "xterm-sixel"}, graphicsSixel},
-		{"mlterm", map[string]string{"TERM": "mlterm"}, graphicsSixel},
-		{"yaft", map[string]string{"TERM": "yaft-256color"}, graphicsSixel},
-		{"wezterm", map[string]string{"TERM": "xterm-256color", "TERM_PROGRAM": "WezTerm"}, graphicsSixel},
-		{"plain xterm", map[string]string{"TERM": "xterm-256color"}, graphicsPlaceholders},
-		{"kitty", map[string]string{"TERM": "xterm-kitty"}, graphicsKitty},
-		{"no environment", map[string]string{}, graphicsPlaceholders},
+		{"foot", map[string]string{"TERM": "foot"}, GraphicsSixel},
+		{"foot-extra", map[string]string{"TERM": "foot-extra"}, GraphicsSixel},
+		{"xterm-sixel", map[string]string{"TERM": "xterm-sixel"}, GraphicsSixel},
+		{"mlterm", map[string]string{"TERM": "mlterm"}, GraphicsSixel},
+		{"yaft", map[string]string{"TERM": "yaft-256color"}, GraphicsSixel},
+		{"wezterm", map[string]string{"TERM": "xterm-256color", "TERM_PROGRAM": "WezTerm"}, GraphicsSixel},
+		{"plain xterm", map[string]string{"TERM": "xterm-256color"}, GraphicsPlaceholders},
+		{"kitty", map[string]string{"TERM": "xterm-kitty"}, GraphicsKitty},
+		{"no environment", map[string]string{}, GraphicsPlaceholders},
 	}
 	for _, test := range cases {
 		t.Run(test.name, func(t *testing.T) {
-			mode, note := detectGraphics("auto", environment(test.env))
+			mode, note := DetectGraphics("auto", environment(test.env))
 			if mode != test.want {
 				t.Fatalf("mode = %v, want %v (note %q)", mode, test.want, note)
 			}
@@ -48,11 +48,11 @@ func TestDetectGraphicsOnlyWhenTheTerminalAdvertisesSixel(t *testing.T) {
 // TestDetectGraphicsHonoursTheExplicitFlag comprueba que la bandera manda sobre
 // la detección en los dos sentidos.
 func TestDetectGraphicsHonoursTheExplicitFlag(t *testing.T) {
-	if mode, _ := detectGraphics("none", environment(map[string]string{"TERM": "foot"})); mode != graphicsPlaceholders {
+	if mode, _ := DetectGraphics("none", environment(map[string]string{"TERM": "foot"})); mode != GraphicsPlaceholders {
 		t.Fatalf("mode = %v, want placeholders with -graphics=none", mode)
 	}
-	mode, note := detectGraphics("sixel", environment(map[string]string{"TERM": "xterm-256color"}))
-	if mode != graphicsSixel {
+	mode, note := DetectGraphics("sixel", environment(map[string]string{"TERM": "xterm-256color"}))
+	if mode != GraphicsSixel {
 		t.Fatalf("mode = %v, want sixel with -graphics=sixel", mode)
 	}
 	if !strings.Contains(note, "sixel") {

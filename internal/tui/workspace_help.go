@@ -19,6 +19,7 @@ func (m *model) helpLines() []string {
 		"Space / ← / →   Fold or unfold a provider or account",
 		"1 + ↑/↓ + Enter Choose a saved account",
 		"/               Filter loaded messages",
+		"o               Open the HTML viewer full screen (Esc returns)",
 		"l         Cycle: " + layout,
 		"c               Connect another account",
 		"r               Retry sync or reload Inbox",

@@ -1,4 +1,4 @@
-package main
+package renderviewer
 
 import (
 	"bytes"
@@ -21,7 +21,7 @@ import (
 // visualModel devuelve un modelo en modo visual, ya cargado, con SIXEL activo y
 // sin medidas de celda: es la ruta de esta máquina y la que produce un raster de
 // un píxel CSS por píxel de terminal.
-func visualModel(t *testing.T, engine *fakeEngine) *model {
+func visualModel(t *testing.T, engine *fakeEngine) *Model {
 	t.Helper()
 	layout, page := fixtureLayout()
 	layout.Images[2] = renderclient.Image{
@@ -31,8 +31,8 @@ func visualModel(t *testing.T, engine *fakeEngine) *model {
 	}
 	engine.layout, engine.page = layout, page
 	viewer := newTestModel(t, engine, "fixtures/fake.html")
-	viewer.mode = modeVisual
-	viewer.graphics = graphicsSixel
+	viewer.mode = ModeVisual
+	viewer.graphics = GraphicsSixel
 	loadFrame(t, viewer)
 	return viewer
 }
@@ -40,18 +40,18 @@ func visualModel(t *testing.T, engine *fakeEngine) *model {
 // TestParseModeKeepsHybridAsTheDefault deja el modo como una elección cerrada y
 // con el valor de siempre: cualquier valor que no se reconozca se rechaza.
 func TestParseModeKeepsHybridAsTheDefault(t *testing.T) {
-	for value, want := range map[string]representationMode{
-		"":       modeHybrid,
-		"hybrid": modeHybrid,
-		"visual": modeVisual,
-		"VISUAL": modeVisual,
+	for value, want := range map[string]RepresentationMode{
+		"":       ModeHybrid,
+		"hybrid": ModeHybrid,
+		"visual": ModeVisual,
+		"VISUAL": ModeVisual,
 	} {
-		got, err := parseMode(value)
+		got, err := ParseMode(value)
 		if err != nil || got != want {
-			t.Fatalf("parseMode(%q) = %v, %v", value, got, err)
+			t.Fatalf("ParseMode(%q) = %v, %v", value, got, err)
 		}
 	}
-	if _, err := parseMode("kitty"); err == nil {
+	if _, err := ParseMode("kitty"); err == nil {
 		t.Fatal("an unknown mode was accepted")
 	}
 }
@@ -62,7 +62,7 @@ func TestParseModeKeepsHybridAsTheDefault(t *testing.T) {
 func TestHybridModeIsUnchangedByTheNewFlag(t *testing.T) {
 	engine := &fakeEngine{}
 	viewer := sixelModel(t, engine)
-	if viewer.mode != modeHybrid {
+	if viewer.mode != ModeHybrid {
 		t.Fatalf("the default mode = %v, want hybrid", viewer.mode)
 	}
 	frame := viewer.frame()
@@ -152,8 +152,8 @@ func TestVisualModeWithoutSixelSaysSoAndShowsHybrid(t *testing.T) {
 	layout, page := fixtureLayout()
 	engine.layout, engine.page = layout, page
 	viewer := newTestModel(t, engine, "fixtures/fake.html")
-	viewer.mode = modeVisual
-	viewer.graphics = graphicsPlaceholders
+	viewer.mode = ModeVisual
+	viewer.graphics = GraphicsPlaceholders
 	loadFrame(t, viewer)
 	if viewer.raster != nil {
 		t.Fatal("visual mode built a raster without sixel support")
@@ -190,8 +190,8 @@ func TestVisualFallbackWithoutTheRendererSaysSo(t *testing.T) {
 	}
 	engine := &fakeEngine{loadErr: fmt.Errorf("%w: the binary is missing", renderclient.ErrUnavailable)}
 	viewer := newTestModel(t, engine, path)
-	viewer.mode = modeVisual
-	viewer.graphics = graphicsSixel
+	viewer.mode = ModeVisual
+	viewer.graphics = GraphicsSixel
 	loadFrame(t, viewer)
 	if viewer.raster != nil {
 		t.Fatal("a missing renderer still produced a raster")
@@ -213,8 +213,8 @@ func TestVisualModeSaysWhyTheRasterFailed(t *testing.T) {
 	layout, page := fixtureLayout()
 	engine.layout, engine.page = layout, page
 	viewer := newTestModel(t, engine, "fixtures/fake.html")
-	viewer.mode = modeVisual
-	viewer.graphics = graphicsSixel
+	viewer.mode = ModeVisual
+	viewer.graphics = GraphicsSixel
 	loadFrame(t, viewer)
 	if viewer.raster != nil {
 		t.Fatal("a failed render still produced a raster")
@@ -498,8 +498,8 @@ func TestVisualRasterIsScaledToTheMeasuredCell(t *testing.T) {
 	layout, page := fixtureLayout()
 	engine.layout, engine.page = layout, page
 	viewer := newTestModel(t, engine, "fixtures/fake.html")
-	viewer.mode = modeVisual
-	viewer.graphics = graphicsSixel
+	viewer.mode = ModeVisual
+	viewer.graphics = GraphicsSixel
 	viewer.metrics = cellMetrics{width: 9, height: 18, known: true, source: "TIOCGWINSZ"}
 	loadFrame(t, viewer)
 	if viewer.raster == nil {
@@ -525,7 +525,7 @@ func TestPrepareVisualRasterRefusesWithoutSixel(t *testing.T) {
 	engine := &fakeEngine{}
 	layout, page := fixtureLayout()
 	engine.layout, engine.page = layout, page
-	plan := prepareVisualRaster(context.Background(), engine, layout, layout.Viewport, 40, 10, graphicsPlaceholders, cellMetrics{})
+	plan := prepareVisualRaster(context.Background(), engine, layout, layout.Viewport, 40, 10, GraphicsPlaceholders, cellMetrics{})
 	if plan.raster != nil {
 		t.Fatal("a plan without sixel support produced a raster")
 	}
@@ -543,7 +543,7 @@ func TestVisualRasterSequenceStaysInsideTheSixelBudget(t *testing.T) {
 	engine := &fakeEngine{}
 	layout, page := fixtureLayout()
 	engine.layout, engine.page = layout, page
-	plan := prepareVisualRaster(context.Background(), engine, layout, layout.Viewport, 40, 10, graphicsSixel, cellMetrics{})
+	plan := prepareVisualRaster(context.Background(), engine, layout, layout.Viewport, 40, 10, GraphicsSixel, cellMetrics{})
 	if plan.raster == nil {
 		t.Fatalf("no raster: %q", plan.note)
 	}

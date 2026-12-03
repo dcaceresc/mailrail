@@ -1,6 +1,10 @@
 package main
 
-import "testing"
+import (
+	"testing"
+
+	"mailrail/internal/tui/renderviewer"
+)
 
 func TestRunPlanCombinesMeasurementWithTheRequestedSnapshot(t *testing.T) {
 	for _, testCase := range []struct {
@@ -23,17 +27,17 @@ func TestRunPlanCombinesMeasurementWithTheRequestedSnapshot(t *testing.T) {
 }
 
 func TestCheckOptionConflictRejectsOptionsThatWouldBeIgnored(t *testing.T) {
-	if err := checkOptionConflict(modeVisual, imageSourceBytes); err == nil {
+	if err := checkOptionConflict(renderviewer.ModeVisual, renderviewer.ImageSourceBytes); err == nil {
 		t.Fatal("the visual mode cannot honour per-image bytes and must say so")
 	}
 	for _, combination := range []struct {
-		mode   representationMode
-		source imageSource
+		mode   renderviewer.RepresentationMode
+		source renderviewer.ImageSource
 	}{
-		{modeVisual, imageSourceViewport},
-		{modeVisual, imageSourceAuto},
-		{modeHybrid, imageSourceBytes},
-		{modeHybrid, imageSourceViewport},
+		{renderviewer.ModeVisual, renderviewer.ImageSourceViewport},
+		{renderviewer.ModeVisual, renderviewer.ImageSourceAuto},
+		{renderviewer.ModeHybrid, renderviewer.ImageSourceBytes},
+		{renderviewer.ModeHybrid, renderviewer.ImageSourceViewport},
 	} {
 		if err := checkOptionConflict(combination.mode, combination.source); err != nil {
 			t.Fatalf("combination %+v rejected: %v", combination, err)

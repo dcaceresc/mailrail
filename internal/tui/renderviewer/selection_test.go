@@ -1,4 +1,4 @@
-package main
+package renderviewer
 
 import (
 	"bytes"
@@ -14,7 +14,7 @@ import (
 // selectWith carga la maquetación dada y arranca una selección con v y los
 // movimientos dados, como lo haría el teclado. Devuelve el modelo listo para
 // aserciones, con su escritor de frames en un buffer.
-func selectWith(t *testing.T, engine *fakeEngine, layout renderclient.Layout, page renderclient.PageSize, moves []string) (*model, *bytes.Buffer) {
+func selectWith(t *testing.T, engine *fakeEngine, layout renderclient.Layout, page renderclient.PageSize, moves []string) (*Model, *bytes.Buffer) {
 	t.Helper()
 	engine.layout, engine.page = layout, page
 	viewer := newTestModel(t, engine, "fixtures/fake.html")
@@ -33,7 +33,7 @@ func selectWith(t *testing.T, engine *fakeEngine, layout renderclient.Layout, pa
 }
 
 // selectFrame es selectWith con la maquetación de referencia del paquete.
-func selectFrame(t *testing.T, engine *fakeEngine, moves []string) (*model, *bytes.Buffer) {
+func selectFrame(t *testing.T, engine *fakeEngine, moves []string) (*Model, *bytes.Buffer) {
 	t.Helper()
 	layout, page := fixtureLayout()
 	return selectWith(t, engine, layout, page, moves)
@@ -318,13 +318,13 @@ func TestMouseInHybridModeFollowsTheVisualRules(t *testing.T) {
 
 // TestParseSelectReadsTwoCells: la especificación de -select es cerrada.
 func TestParseSelectReadsTwoCells(t *testing.T) {
-	anchor, head, err := parseSelect("0,1:10,3")
+	anchor, head, err := ParseSelect("0,1:10,3")
 	if err != nil || anchor != (cellPos{0, 1}) || head != (cellPos{10, 3}) {
-		t.Fatalf("parseSelect = %+v %+v, %v", anchor, head, err)
+		t.Fatalf("ParseSelect = %+v %+v, %v", anchor, head, err)
 	}
 	for _, bad := range []string{"", "0,1", "0,1:10,3:5,5", "a,1:2,2", "-1,0:2,2", "0,1:10"} {
-		if _, _, err := parseSelect(bad); err == nil {
-			t.Fatalf("parseSelect(%q) was accepted", bad)
+		if _, _, err := ParseSelect(bad); err == nil {
+			t.Fatalf("ParseSelect(%q) was accepted", bad)
 		}
 	}
 }
@@ -336,8 +336,8 @@ func TestSnapshotRendersTheSelectionAndCopiesIt(t *testing.T) {
 	engine.layout, engine.page = fixtureLayout()
 	viewer := newTestModel(t, engine, "fixtures/fake.html")
 	out := &bytes.Buffer{}
-	if err := runSnapshot(viewer, 40, 12, out, "0,0:3,0", true); err != nil {
-		t.Fatalf("runSnapshot: %v", err)
+	if err := RunSnapshot(viewer, 40, 12, out, "0,0:3,0", true); err != nil {
+		t.Fatalf("RunSnapshot: %v", err)
 	}
 	if !strings.Contains(out.String(), "\x1b[7mHola\x1b[0m") {
 		t.Fatalf("the snapshot frame does not render the selection reversed: %q", out.String())
@@ -355,7 +355,7 @@ func TestSnapshotCopyWithoutSelectionRefuses(t *testing.T) {
 	engine.layout, engine.page = fixtureLayout()
 	viewer := newTestModel(t, engine, "fixtures/fake.html")
 	out := &bytes.Buffer{}
-	if err := runSnapshot(viewer, 40, 12, out, "", true); err == nil {
+	if err := RunSnapshot(viewer, 40, 12, out, "", true); err == nil {
 		t.Fatal("a copy without a selection succeeded")
 	}
 	if strings.Contains(out.String(), "\x1b]52") {

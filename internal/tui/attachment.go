@@ -25,6 +25,11 @@ func (m *model) fit(line string) string {
 }
 
 func (m *model) View() string {
+	// El visor a pantalla completa reemplaza por completo la vista de la
+	// bandeja: su documento, su línea de estado y su ayuda.
+	if m.viewer != nil {
+		return m.viewer.View()
+	}
 	if m.helpOpen {
 		return strings.TrimSuffix(m.helpView(), "\n")
 	}

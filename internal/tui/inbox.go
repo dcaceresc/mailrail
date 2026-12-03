@@ -167,6 +167,9 @@ const retrySyncButton = "[r] Retry sync"
 
 func (m *model) inboxFooter() []string {
 	rows := []string{helpBadge}
+	if m.viewerNotice != "" {
+		rows = append(rows, m.viewerNotice)
+	}
 	if m.canRetryInbox() {
 		rows = append(rows, retrySyncButton)
 	}

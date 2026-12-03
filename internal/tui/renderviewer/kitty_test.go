@@ -1,4 +1,4 @@
-package main
+package renderviewer
 
 import (
 	"bytes"
@@ -21,18 +21,18 @@ func TestDetectGraphicsAddsKittyWhenTheTerminalDeclaresIt(t *testing.T) {
 	cases := []struct {
 		name string
 		env  map[string]string
-		want graphicsMode
+		want GraphicsMode
 	}{
-		{"TERM xterm-kitty", map[string]string{"TERM": "xterm-kitty"}, graphicsKitty},
-		{"TERM kitty", map[string]string{"TERM": "kitty"}, graphicsKitty},
-		{"TERM_PROGRAM kitty", map[string]string{"TERM": "xterm-256color", "TERM_PROGRAM": "kitty"}, graphicsKitty},
-		{"KITTY_WINDOW_ID", map[string]string{"TERM": "xterm-256color", "KITTY_WINDOW_ID": "3"}, graphicsKitty},
-		{"kitty antes que sixel", map[string]string{"TERM": "xterm-kitty", "TERM_PROGRAM": "WezTerm"}, graphicsKitty},
-		{"terminal muda", map[string]string{"TERM": "xterm-256color"}, graphicsPlaceholders},
+		{"TERM xterm-kitty", map[string]string{"TERM": "xterm-kitty"}, GraphicsKitty},
+		{"TERM kitty", map[string]string{"TERM": "kitty"}, GraphicsKitty},
+		{"TERM_PROGRAM kitty", map[string]string{"TERM": "xterm-256color", "TERM_PROGRAM": "kitty"}, GraphicsKitty},
+		{"KITTY_WINDOW_ID", map[string]string{"TERM": "xterm-256color", "KITTY_WINDOW_ID": "3"}, GraphicsKitty},
+		{"kitty antes que sixel", map[string]string{"TERM": "xterm-kitty", "TERM_PROGRAM": "WezTerm"}, GraphicsKitty},
+		{"terminal muda", map[string]string{"TERM": "xterm-256color"}, GraphicsPlaceholders},
 	}
 	for _, test := range cases {
 		t.Run(test.name, func(t *testing.T) {
-			mode, note := detectGraphics("auto", environment(test.env))
+			mode, note := DetectGraphics("auto", environment(test.env))
 			if mode != test.want {
 				t.Fatalf("mode = %v, want %v (note %q)", mode, test.want, note)
 			}
@@ -47,22 +47,22 @@ func TestDetectGraphicsAddsKittyWhenTheTerminalDeclaresIt(t *testing.T) {
 // pedida: -graphics=kitty sin soporte Kitty retrocede a SIXEL cuando el entorno
 // lo anuncia y a marcadores cuando no; con soporte Kitty se obedece.
 func TestForcedKittyFallsBackToSixelThenPlaceholders(t *testing.T) {
-	mode, note := detectGraphics("kitty", environment(map[string]string{"TERM": "xterm-kitty"}))
-	if mode != graphicsKitty {
+	mode, note := DetectGraphics("kitty", environment(map[string]string{"TERM": "xterm-kitty"}))
+	if mode != GraphicsKitty {
 		t.Fatalf("mode = %v, want kitty in a kitty terminal (note %q)", mode, note)
 	}
 	if !strings.Contains(note, "kitty") {
 		t.Fatalf("note = %q, want the forced flag named", note)
 	}
-	mode, note = detectGraphics("kitty", environment(map[string]string{"TERM": "foot"}))
-	if mode != graphicsSixel {
+	mode, note = DetectGraphics("kitty", environment(map[string]string{"TERM": "foot"}))
+	if mode != GraphicsSixel {
 		t.Fatalf("mode = %v, want the sixel fallback (note %q)", mode, note)
 	}
 	if !strings.Contains(note, "kitty") || !strings.Contains(note, "sixel") {
 		t.Fatalf("note = %q, want both the request and the fallback named", note)
 	}
-	mode, note = detectGraphics("kitty", environment(map[string]string{"TERM": "xterm-256color"}))
-	if mode != graphicsPlaceholders {
+	mode, note = DetectGraphics("kitty", environment(map[string]string{"TERM": "xterm-256color"}))
+	if mode != GraphicsPlaceholders {
 		t.Fatalf("mode = %v, want placeholders when nothing is detected (note %q)", mode, note)
 	}
 	if !strings.Contains(note, "kitty") {
@@ -70,11 +70,11 @@ func TestForcedKittyFallsBackToSixelThenPlaceholders(t *testing.T) {
 	}
 	// La orden explícita de SIXEL sigue mandando incluso en una terminal Kitty:
 	// la bandera no se descarta en silencio.
-	if mode, _ := detectGraphics("sixel", environment(map[string]string{"TERM": "xterm-kitty"})); mode != graphicsSixel {
+	if mode, _ := DetectGraphics("sixel", environment(map[string]string{"TERM": "xterm-kitty"})); mode != GraphicsSixel {
 		t.Fatal("the explicit sixel flag stopped being obeyed")
 	}
 	// none no emite gráficos en ninguna terminal.
-	if mode, _ := detectGraphics("none", environment(map[string]string{"TERM": "xterm-kitty"})); mode != graphicsPlaceholders {
+	if mode, _ := DetectGraphics("none", environment(map[string]string{"TERM": "xterm-kitty"})); mode != GraphicsPlaceholders {
 		t.Fatal("-graphics=none stopped being obeyed")
 	}
 }
@@ -238,7 +238,7 @@ func TestKittyModeDrawsImagesLikeSixel(t *testing.T) {
 	}
 	engine.layout, engine.page = layout, page
 	viewer := newTestModel(t, engine, "fixtures/fake.html")
-	viewer.graphics = graphicsKitty
+	viewer.graphics = GraphicsKitty
 	loadFrame(t, viewer)
 	if !viewer.loaded {
 		t.Fatalf("the fixture did not load: %q", viewer.status)
@@ -282,7 +282,7 @@ func TestKittySequenceFollowsTheSixelScalingRules(t *testing.T) {
 	engine.layout, engine.page = layout, page
 	engine.imageBytes = imageBytesFor(layout)
 	viewer := newTestModel(t, engine, "fixtures/fake.html")
-	viewer.graphics = graphicsKitty
+	viewer.graphics = GraphicsKitty
 	viewer.metrics = cellMetrics{width: 9, height: 18, known: true, source: "TIOCGWINSZ"}
 	loadFrame(t, viewer)
 	if len(viewer.images) != 2 {
@@ -310,7 +310,7 @@ func TestKittyFrameDeletesPlacedGraphicsBeforeRepainting(t *testing.T) {
 	layout, page := fixtureLayout()
 	engine.layout, engine.page = layout, page
 	viewer := newTestModel(t, engine, "fixtures/fake.html")
-	viewer.graphics = graphicsKitty
+	viewer.graphics = GraphicsKitty
 	loadFrame(t, viewer)
 	if len(viewer.images) == 0 {
 		t.Fatal("the loaded layout carries no kitty graphics")
@@ -418,8 +418,8 @@ func TestVisualKittyModeDrawsOneViewportRaster(t *testing.T) {
 	layout, page := fixtureLayout()
 	engine.layout, engine.page = layout, page
 	viewer := newTestModel(t, engine, "fixtures/fake.html")
-	viewer.mode = modeVisual
-	viewer.graphics = graphicsKitty
+	viewer.mode = ModeVisual
+	viewer.graphics = GraphicsKitty
 	loadFrame(t, viewer)
 	if !viewer.loaded || viewer.raster == nil {
 		t.Fatalf("visual mode did not build a kitty raster: %q", viewer.visualNote)
@@ -442,8 +442,8 @@ func TestVisualKittyModeDrawsOneViewportRaster(t *testing.T) {
 	sixelEngine := &fakeEngine{}
 	sixelEngine.layout, sixelEngine.page = layout, page
 	sixelViewer := newTestModel(t, sixelEngine, "fixtures/fake.html")
-	sixelViewer.mode = modeVisual
-	sixelViewer.graphics = graphicsSixel
+	sixelViewer.mode = ModeVisual
+	sixelViewer.graphics = GraphicsSixel
 	loadFrame(t, sixelViewer)
 	if viewer.raster.width != sixelViewer.raster.width || viewer.raster.height != sixelViewer.raster.height {
 		t.Fatalf("kitty raster %dx%d differs from the sixel raster %dx%d",
@@ -462,8 +462,8 @@ func TestVisualKittyModeStillDegradesWithoutSupport(t *testing.T) {
 	layout, page := fixtureLayout()
 	engine.layout, engine.page = layout, page
 	viewer := newTestModel(t, engine, "fixtures/fake.html")
-	viewer.mode = modeVisual
-	viewer.graphics = graphicsPlaceholders
+	viewer.mode = ModeVisual
+	viewer.graphics = GraphicsPlaceholders
 	loadFrame(t, viewer)
 	if viewer.raster != nil {
 		t.Fatal("visual mode built a raster without support")
@@ -484,8 +484,8 @@ func TestVisualKittyModeStillDegradesWithoutSupport(t *testing.T) {
 // que no declara Kitty no se envía ni un byte de Kitty, incluso con la bandera
 // forzada; el dibujo retrocede a marcadores.
 func TestKittyRefusalKeepsPlaceholders(t *testing.T) {
-	mode, note := detectGraphics("kitty", environment(map[string]string{"TERM": "xterm-256color"}))
-	if mode != graphicsPlaceholders {
+	mode, note := DetectGraphics("kitty", environment(map[string]string{"TERM": "xterm-256color"}))
+	if mode != GraphicsPlaceholders {
 		t.Fatalf("mode = %v, want placeholders (note %q)", mode, note)
 	}
 	if note == "" {
@@ -495,7 +495,7 @@ func TestKittyRefusalKeepsPlaceholders(t *testing.T) {
 
 // kittyModel devuelve un modelo híbrido con Kitty activo y dos imágenes
 // disponibles, ya cargado.
-func kittyModel(t *testing.T, engine *fakeEngine) *model {
+func kittyModel(t *testing.T, engine *fakeEngine) *Model {
 	t.Helper()
 	layout, page := fixtureLayout()
 	layout.Images[2] = renderclient.Image{
@@ -506,7 +506,7 @@ func kittyModel(t *testing.T, engine *fakeEngine) *model {
 	engine.layout, engine.page = layout, page
 	engine.imageBytes = imageBytesFor(layout)
 	viewer := newTestModel(t, engine, "fixtures/fake.html")
-	viewer.graphics = graphicsKitty
+	viewer.graphics = GraphicsKitty
 	loadFrame(t, viewer)
 	return viewer
 }

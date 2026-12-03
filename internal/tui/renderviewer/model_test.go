@@ -1,4 +1,4 @@
-package main
+package renderviewer
 
 import (
 	"bytes"
@@ -175,28 +175,28 @@ func (f *fakeEngine) summary(viewport renderclient.Viewport, offsetY float64) re
 	return renderclient.Summary{Viewport: viewport, Scroll: renderclient.Scroll{Requested: offsetY, Applied: applied}, Page: f.page}
 }
 
-func newTestModel(t *testing.T, engine *fakeEngine, path string) *model {
+func newTestModel(t *testing.T, engine *fakeEngine, path string) *Model {
 	t.Helper()
-	viewer := newModel(engine, path, func(string) error { return nil })
+	viewer := New(engine, path, func(string) error { return nil })
 	viewer.width, viewer.height = 40, 12
 	return viewer
 }
 
 // loadFrame entrega el primer frame al modelo, como haría Bubble Tea.
-func loadFrame(t *testing.T, viewer *model) {
+func loadFrame(t *testing.T, viewer *Model) {
 	t.Helper()
 	if msg := viewer.loadCmd()(); msg != nil {
 		viewer.Update(msg)
 	}
 }
 
-func press(t *testing.T, viewer *model, key string) []tea.Msg {
+func press(t *testing.T, viewer *Model, key string) []tea.Msg {
 	t.Helper()
 	_, cmd := viewer.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune(key)})
 	return runCmd(t, cmd)
 }
 
-func pressKey(t *testing.T, viewer *model, key tea.KeyType) []tea.Msg {
+func pressKey(t *testing.T, viewer *Model, key tea.KeyType) []tea.Msg {
 	t.Helper()
 	_, cmd := viewer.Update(tea.KeyMsg{Type: key})
 	return runCmd(t, cmd)
@@ -465,7 +465,7 @@ func TestEnterAsksBeforeOpeningALink(t *testing.T) {
 	engine := &fakeEngine{}
 	engine.layout, engine.page = fixtureLayout()
 	opened := []string{}
-	viewer := newModel(engine, "fixtures/fake.html", func(target string) error {
+	viewer := New(engine, "fixtures/fake.html", func(target string) error {
 		opened = append(opened, target)
 		return nil
 	})
@@ -506,13 +506,13 @@ func TestUnopenableSchemeIsRefusedBeforeTheOpenerRuns(t *testing.T) {
 	engine.layout.Links[0].Href = "javascript:alert(1)"
 	engine.layout.Links[1].Href = "javascript:alert(2)"
 	ran := false
-	viewer := newModel(engine, "fixtures/fake.html", func(string) error { ran = true; return nil })
+	viewer := New(engine, "fixtures/fake.html", func(string) error { ran = true; return nil })
 	viewer.width, viewer.height = 40, 12
 	loadFrame(t, viewer)
 	pressKey(t, viewer, tea.KeyTab)
 	pressKey(t, viewer, tea.KeyEnter)
 	if viewer.confirm != nil || ran {
-		t.Fatal("a javascript: link reached the confirmation or the opener")
+		t.Fatal("a javascript: link reached the confirmation or the Opener")
 	}
 	if !strings.Contains(viewer.View(), "Not opened") {
 		t.Fatalf("the refusal is not reported: %q", viewer.View())
@@ -695,7 +695,7 @@ func TestViewKeepsAColourThatStaysReadable(t *testing.T) {
 
 // sixelModel devuelve un modelo con una imagen disponible y otra bloqueada, ya
 // cargado, para las pruebas de gráficos.
-func sixelModel(t *testing.T, engine *fakeEngine) *model {
+func sixelModel(t *testing.T, engine *fakeEngine) *Model {
 	t.Helper()
 	layout, page := fixtureLayout()
 	// La tercera caja del fixture no tiene área: se sustituye por una bloqueada
@@ -707,7 +707,7 @@ func sixelModel(t *testing.T, engine *fakeEngine) *model {
 	}
 	engine.layout, engine.page = layout, page
 	viewer := newTestModel(t, engine, "fixtures/fake.html")
-	viewer.graphics = graphicsSixel
+	viewer.graphics = GraphicsSixel
 	loadFrame(t, viewer)
 	return viewer
 }
@@ -773,7 +773,7 @@ func TestGraphicsAreDroppedWhenTheRasterFails(t *testing.T) {
 	layout, page := fixtureLayout()
 	engine.layout, engine.page = layout, page
 	viewer := newTestModel(t, engine, "fixtures/fake.html")
-	viewer.graphics = graphicsSixel
+	viewer.graphics = GraphicsSixel
 	loadFrame(t, viewer)
 	if got := len(viewer.images); got != 0 {
 		t.Fatalf("graphics = %d after a failed raster", got)
@@ -805,7 +805,7 @@ func TestLayoutChangeDropsStaleGraphicsUntilTheNewRasterArrives(t *testing.T) {
 	if strings.Contains(viewer.frame(), sixelIntroducer) {
 		t.Fatal("the frame repainted pixels from the previous layout")
 	}
-	graphics := prepareGraphics(context.Background(), engine, shifted, viewer.viewport(), viewer.width, viewer.contentRows(), graphicsSixel, imageSourceAuto, viewer.metrics)
+	graphics := prepareGraphics(context.Background(), engine, shifted, viewer.viewport(), viewer.width, viewer.contentRows(), GraphicsSixel, ImageSourceAuto, viewer.metrics)
 	if graphics.note != "" && len(graphics.images) == 0 {
 		t.Fatalf("prepareGraphics refused the shift: %q", graphics.note)
 	}
