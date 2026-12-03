@@ -69,8 +69,8 @@ Leyenda: **[x]** hecho y verificado · **[~]** parcial, con la parte que falta d
 
 | # | Subetapa | Estado | Evidencia |
 | --- | --- | --- | --- |
-| E.1 | Revisar los requisitos obligatorios de la sección 12.1 uno por uno | [ ] | — |
-| E.2 | Cerrar la comparación de modos (5.3) con las filas que faltan | [ ] | faltan selección, compatibilidad y complejidad |
+| E.1 | Revisar los requisitos obligatorios de la sección 12.1 uno por uno | [x] | `docs/renderer/requirements-compliance.md`: 10 cumplen, 2 en parte (seguridad en Windows, integración real) y 1 no cumple (imágenes remotas) |
+| E.2 | Cerrar la comparación de modos (5.3) con las filas que faltan | [x] | tabla completa en `phase2-plan.md` §5.3; lo no medido dice `sin medir` y qué haría falta |
 | E.3 | Contraste con los presupuestos de la sección 8.3 | [~] | medido el motor, falta el visor completo |
 | E.4 | Puntuación ponderada con evidencias | [ ] | — |
 | E.5 | `docs/renderer/architecture-decision.md` y decisión final | [ ] | — |
@@ -84,9 +84,9 @@ Leyenda: **[x]** hecho y verificado · **[~]** parcial, con la parte que falta d
 | `docs/renderer/ipc-protocol.md` | [x] |
 | `docs/renderer/interactive-viewer.md` | [x] |
 | `docs/renderer/platform-compatibility.md` | [x] |
-| `docs/renderer/benchmark-results.md` | [ ] |
+| `docs/renderer/benchmark-results.md` | [~] | motor medido; falta el visor completo (§8.4) |
 | `docs/renderer/security-validation.md` | [x] |
-| `results/servo/` y `results/litehtml/` reproducibles | [ ] |
+| `results/servo/` y `results/litehtml/` reproducibles | [−] | Servo descartado y litehtml suspendido; no se reproducen, y las referencias históricas quedan en `testdata/renderer/reference/` |
 
 ---
 

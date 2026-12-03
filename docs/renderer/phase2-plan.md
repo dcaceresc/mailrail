@@ -354,16 +354,20 @@ La interacción con enlaces no debe requerir ejecutar comandos externos manualme
 
 Comparar ambos modos utilizando los mismos documentos.
 
+Modo **híbrido**: geometría estructurada con texto nativo e imágenes gráficas. Modo **visual**: el raster completo del motor dibujado en la terminal.
+
 | Criterio | Modo híbrido | Modo visual |
 |---|---|---|
-| Fidelidad visual | Por medir | Por medir |
-| Selección de texto | Por validar | Por validar |
-| Interacción con enlaces | Por validar | Por validar |
-| Memoria | Por medir | Por medir |
-| Latencia | Por medir | Por medir |
-| Fluidez del scroll | Por medir | Por medir |
-| Compatibilidad | Por validar | Por validar |
-| Complejidad | Por evaluar | Por evaluar |
+| Fidelidad visual | Medido en el motor: SSIM 0.938 con imágenes locales, 0.923 con marcadores y 0.716 con imágenes bloqueadas (`visual-fidelity.md`) | Sin medir en la terminal: el motor produce el mismo raster, pero la pérdida que introduce la codificación SIXEL no está medida. Requeriría comparar la captura de la terminal contra la referencia |
+| Selección de texto | Cumple: texto real con selección y copia por OSC 52 (commit `4244730`) | No: son píxeles, no hay texto que seleccionar. Recuperarlo exigiría el modo híbrido |
+| Interacción con enlaces | Cumple: rectángulos de la geometría, enfoque por teclado y confirmación explícita | No implementado: haría falta hit-testing sobre la imagen, que el motor no publica en modo raster |
+| Memoria | Medido el motor (25/50 MB de §8.3 son presupuesto, ver `benchmark-results.md`); el visor completo sigue sin medir | Igual que el híbrido más el búfer del PNG por cuadro; sin medir |
+| Latencia | Medido el motor; la latencia del visor completo sigue sin medir (§8.4) | Igual, más la codificación de la imagen por cuadro; sin medir |
+| Fluidez del scroll | Cumple: desplazamiento por geometría con rebanado de líneas, sin repintar el documento | Sin medir: obliga a recodificar y redibujar la imagen visible en cada desplazamiento |
+| Compatibilidad | Depende de la geometría y del texto; funciona en toda terminal, con o sin gráficos | Depende de SIXEL o Kitty: en una terminal sin gráficos no hay modo visual |
+| Complejidad | Mayor: dos caminos de dibujo, selección, enfoque y validación de geometría | Menor en la terminal, pero exige conservar el motor completo y no aporta selección ni enlaces |
+
+**Conclusión de la comparación.** El modo visual no aporta nada que el híbrido no tenga y pierde selección y enlaces, así que no se justifica mantenerlo como segunda implementación de producción. Se conserva como capacidad declarada (`RasterOnly`) para motores que solo publican imagen, y como modo de diagnóstico para comparar fidelidad.
 
 Determinar si Mailrail debe utilizar un único modo o permitir ambos.
 
