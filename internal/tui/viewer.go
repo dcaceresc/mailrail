@@ -45,6 +45,13 @@ func (m *model) viewerStatus() string {
 	return ""
 }
 
+// newViewerEngine construye la sesión del renderizador del visor. Es una
+// variable para que las pruebas internas la sustituyan por un motor falso y
+// ejerzan el visor integrado sin un proceso renderizador.
+var newViewerEngine = func(client *renderclient.Client) renderviewer.Engine {
+	return renderviewer.NewSerialEngine(client)
+}
+
 // openViewer prepara el documento del mensaje en un directorio temporal que el
 // renderizador puede leer (RootFor del archivo), construye la sesión del
 // renderizador con el binario de $MAILRAIL_RENDERER y cambia la vista al visor
@@ -80,12 +87,25 @@ func (m *model) openViewer() tea.Cmd {
 		IdleTimeout:    viewerIdleTimeout,
 		RequestTimeout: viewerRequestTimeout,
 	}
-	engine := renderviewer.NewSerialEngine(client)
+	engine := newViewerEngine(client)
 	viewer := renderviewer.New(engine, path, renderviewer.Opener())
+	// El visor escribe sus frames y su copia al portapapeles por el stdout del
+	// programa: sin escritor no se pinta nada y la copia lo dice.
+	viewer.SetOut(m.stdout)
+	// El protocolo de gráficos se detecta por el entorno, igual que la orden
+	// render-viewer sin bandera: SIXEL cuando el terminal lo anuncia y
+	// marcadores cuando no. La línea de ayuda dice cuál de los dos caminos se
+	// usó, con o sin soporte.
+	mode, note := renderviewer.DetectGraphics(renderviewer.GraphicsAuto, os.Getenv)
+	viewer.SetGraphics(mode, note)
+	viewer.SetImageNote("images: " + note)
 	if m.width > 0 && m.height > 0 {
 		viewer.Update(tea.WindowSizeMsg{Width: m.width, Height: m.height})
 	}
 	m.viewer, m.viewerEngine, m.viewerDir = viewer, engine, dir
+	// La rueda y el arrastre del ratón son del visor mientras está abierto: el
+	// modo se apaga al cerrarlo, fuera del visor la TUI no usa el ratón.
+	m.requestMouse(true)
 	return viewer.Load()
 }
 
@@ -113,7 +133,14 @@ func (m *model) viewerKey(key tea.KeyMsg) tea.Cmd {
 // sesión del renderizador se apaga y el documento temporal se borra en un
 // comando aparte.
 func (m *model) closeViewer() tea.Cmd {
-	engine, dir := m.shutdownViewer()
+	engine, dir, viewer := m.shutdownViewer()
+	if viewer != nil {
+		// El visor deja la pantalla limpia antes de volver: sin esto, los
+		// píxeles y el texto de su último frame quedarían bajo la bandeja. El
+		// modo de ratón se apaga con el mismo turno.
+		viewer.Clear()
+		m.requestMouse(false)
+	}
 	if engine == nil {
 		return nil
 	}
@@ -130,7 +157,11 @@ func (m *model) closeViewer() tea.Cmd {
 // síncrona: solo la usa la salida de la aplicación, donde no habrá otro turno
 // de comandos que lo haga.
 func (m *model) shutdownViewerNow() {
-	engine, dir := m.shutdownViewer()
+	engine, dir, viewer := m.shutdownViewer()
+	if viewer != nil {
+		viewer.Clear()
+		m.requestMouse(false)
+	}
 	if engine == nil {
 		return
 	}
@@ -140,10 +171,10 @@ func (m *model) shutdownViewerNow() {
 	}
 }
 
-// shutdownViewer recupera el estado del modelo y devuelve el motor y el
-// directorio temporal que el cierre debe apagar y borrar.
-func (m *model) shutdownViewer() (*renderviewer.SerialEngine, string) {
-	engine, dir := m.viewerEngine, m.viewerDir
+// shutdownViewer recupera el estado del modelo y devuelve el visor, el motor
+// y el directorio temporal que el cierre debe limpiar, apagar y borrar.
+func (m *model) shutdownViewer() (renderviewer.Engine, string, *renderviewer.Model) {
+	engine, dir, viewer := m.viewerEngine, m.viewerDir, m.viewer
 	m.viewer, m.viewerEngine, m.viewerDir = nil, nil, ""
-	return engine, dir
+	return engine, dir, viewer
 }

@@ -33,7 +33,7 @@ type visualPlan struct {
 // documento. Un mensaje más alto que el panel se pide por ventanas, una por
 // desplazamiento, así que un correo extenso nunca produce una imagen de sus
 // dimensiones completas.
-func prepareVisualRaster(ctx context.Context, engine engine, layout renderclient.Layout, viewport renderclient.Viewport, cols, rows int, mode GraphicsMode, metrics cellMetrics) visualPlan {
+func prepareVisualRaster(ctx context.Context, engine Engine, layout renderclient.Layout, viewport renderclient.Viewport, cols, rows int, mode GraphicsMode, metrics cellMetrics) visualPlan {
 	if mode == GraphicsPlaceholders {
 		return visualPlan{note: "no graphics support detected"}
 	}

@@ -37,9 +37,11 @@ const (
 	resizeDebounce = 150 * time.Millisecond
 )
 
-// engine es la parte del cliente de render que necesita el visor. Es una interfaz
-// para poder probar el modelo sin un proceso renderizador.
-type engine interface {
+// Engine es la parte del cliente de render que necesita el visor. Es una
+// interfaz para poder probar el modelo sin un proceso renderizador, y es
+// exportada para que el modelo que integra el visor pueda aportar un motor
+// propio, igual que hace SerialEngine.
+type Engine interface {
 	Load(ctx context.Context, path string, viewport renderclient.Viewport, offsetY float64) (renderclient.Document, error)
 	Layout(ctx context.Context, documentID uint64, viewport renderclient.Viewport, offsetY float64) (renderclient.Layout, error)
 	Scroll(ctx context.Context, documentID uint64, offsetY float64, viewport renderclient.Viewport) (renderclient.Summary, error)
@@ -100,7 +102,7 @@ type openedMsg struct {
 }
 
 type Model struct {
-	engine  engine
+	engine  Engine
 	path    string
 	openURL func(string) error
 	now     func() time.Time
@@ -160,19 +162,27 @@ type Model struct {
 	// fuera del modo de selección, para que v vuelva a empezar ahí.
 	sel       selectionState
 	selCursor cellPos
+	// mousePress es la celda donde empezó la pulsación izquierda y mousePressed
+	// dice que sigue pulsada: son lo que un arrastre convierte en selección.
+	mousePress   cellPos
+	mousePressed bool
 
 	plain       []string
 	plainOffset int
 	fallback    string
-	renderer    string
-	status      string
-	notice      string
-	layoutMS    time.Duration
-	firstFrame  time.Duration
-	resizeSeq   int
+	// imageNote es el texto que la línea de ayuda muestra sobre las imágenes:
+	// qué protocolo de gráficos se eligió y por qué. El modelo que integra el
+	// visor lo fija al abrirlo; la orden render-viewer no lo fija.
+	imageNote  string
+	renderer   string
+	status     string
+	notice     string
+	layoutMS   time.Duration
+	firstFrame time.Duration
+	resizeSeq  int
 }
 
-func New(engine engine, path string, openURL func(string) error) *Model {
+func New(engine Engine, path string, openURL func(string) error) *Model {
 	metrics := detectCellMetrics()
 	return &Model{
 		engine:       engine,
@@ -452,37 +462,41 @@ func (m *Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 }
 
 // handleMouse es la capa de interacción del ratón, compartida por los dos
-// modos: la rueda desplaza por el mismo camino del teclado y un clic izquierdo
-// resuelve el objetivo con hit_test. Abrir un enlace sigue exigiendo la
-// confirmación explícita, en los dos modos. Sin documento cargado no hay
-// geometría que preguntar: el clic no hace nada, aunque la rueda sigue
-// desplazando el respaldo de texto plano.
+// modos: la rueda desplaza por el mismo camino del teclado, un clic izquierdo
+// resuelve el objetivo con hit_test y un arrastre izquierdo selecciona el
+// texto que recorre. Abrir un enlace sigue exigiendo la confirmación
+// explícita, en los dos modos. Sin documento cargado no hay geometría que
+// preguntar: el clic no hace nada, aunque la rueda sigue desplazando el
+// respaldo de texto plano.
 func (m *Model) handleMouse(msg tea.MouseMsg) (tea.Model, tea.Cmd) {
-	if msg.Action != tea.MouseActionPress {
+	switch msg.Action {
+	case tea.MouseActionPress:
+		switch msg.Button {
+		case tea.MouseButtonWheelUp:
+			return m, m.scrollBy(-scrollRows)
+		case tea.MouseButtonWheelDown:
+			return m, m.scrollBy(scrollRows)
+		case tea.MouseButtonLeft:
+			// La pulsación fija el ancla del arrastre; el objetivo del clic se
+			// resuelve más abajo, igual que siempre.
+			m.mousePressed = true
+			m.mousePress = m.clampCell(cellPos{col: msg.X, row: msg.Y})
+		default:
+			return m, nil
+		}
+	case tea.MouseActionMotion:
+		if msg.Button != tea.MouseButtonLeft || !m.mousePressed {
+			return m, nil
+		}
+		return m, m.dragSelectionTo(msg.X, msg.Y)
+	case tea.MouseActionRelease:
+		m.mousePressed = false
 		return m, nil
 	}
-	switch msg.Button {
-	case tea.MouseButtonWheelUp:
-		return m, m.scrollBy(-scrollRows)
-	case tea.MouseButtonWheelDown:
-		return m, m.scrollBy(scrollRows)
-	case tea.MouseButtonLeft:
-	default:
+	if msg.Button != tea.MouseButtonLeft {
 		return m, nil
 	}
 	if !m.loaded {
-		return m, nil
-	}
-	if msg.Action != tea.MouseActionPress {
-		return m, nil
-	}
-	switch msg.Button {
-	case tea.MouseButtonWheelUp:
-		return m, m.scrollBy(-scrollRows)
-	case tea.MouseButtonWheelDown:
-		return m, m.scrollBy(scrollRows)
-	case tea.MouseButtonLeft:
-	default:
 		return m, nil
 	}
 	// La capa de estado no es contenido del mensaje: un clic ahí no es un clic al
@@ -492,6 +506,16 @@ func (m *Model) handleMouse(msg tea.MouseMsg) (tea.Model, tea.Cmd) {
 	}
 	x, y := cellToPoint(msg.X, msg.Y)
 	return m, m.hitTestCmd(x, y)
+}
+
+// dragSelectionTo extiende la selección hasta la celda del arrastre, anclada
+// en la pulsación. Arrastrar es seleccionar texto, así que retira la
+// confirmación pendiente de un enlace y limpia el aviso anterior.
+func (m *Model) dragSelectionTo(col, row int) tea.Cmd {
+	m.confirm = nil
+	m.applySelectionCells(m.mousePress, m.clampCell(cellPos{col: col, row: row}))
+	m.notice = ""
+	return nil
 }
 
 // handleHitTest adopta el resultado del clic. Abrir un enlace sigue siendo el
@@ -999,19 +1023,30 @@ func (m *Model) hintLine() string {
 		}
 		return styleDim(fmt.Sprintf("select %d cells · y copy · esc cancel", (cols+1)*(rows+1)))
 	}
+	hint := ""
 	if m.focus >= 0 && m.focus < len(m.links) {
 		link := m.links[m.focus]
 		if m.mode == ModeVisual {
-			return styleDim(fmt.Sprintf("link %d/%d %s · enter open · tab next · click link · q quit",
-				m.focus+1, len(m.links), truncate(plainText(link.Href), 64)))
+			hint = fmt.Sprintf("link %d/%d %s · enter open · tab next · click link · q quit",
+				m.focus+1, len(m.links), truncate(plainText(link.Href), 64))
+		} else {
+			hint = fmt.Sprintf("link %d/%d %s · enter open · tab next · q quit",
+				m.focus+1, len(m.links), truncate(plainText(link.Href), 64))
 		}
-		return styleDim(fmt.Sprintf("link %d/%d %s · enter open · tab next · q quit",
-			m.focus+1, len(m.links), truncate(plainText(link.Href), 64)))
+	} else if m.mode == ModeVisual {
+		hint = "↓/↑ scroll · tab focus link · enter open · click link · q quit"
+	} else {
+		hint = "↓/↑ scroll · tab focus link · enter open · q quit"
 	}
-	if m.mode == ModeVisual {
-		return styleDim("↓/↑ scroll · tab focus link · enter open · click link · q quit")
+	// El camino que dibuja las imágenes se anuncia delante de las pistas, que
+	// se conservan: así la línea dice siempre qué se usó, con o sin gráficos.
+	// Solo se trunca cuando la nota alarga la línea; sin ella el texto es
+	// idéntico al de siempre, que es lo que deja la salida de render-viewer
+	// intacta.
+	if m.imageNote != "" {
+		hint = truncate(plainText(m.imageNote)+" · "+hint, m.width)
 	}
-	return styleDim("↓/↑ scroll · tab focus link · enter open · q quit")
+	return styleDim(hint)
 }
 
 func styleDim(text string) string     { return "\x1b[2m" + text + "\x1b[0m" }
@@ -1123,6 +1158,22 @@ func (m *Model) Modal() bool {
 
 // SetMode elige la representación del mensaje después de construir el visor.
 func (m *Model) SetMode(mode RepresentationMode) { m.mode = mode }
+
+// SetOut fija el escritor al que el visor escribe sus frames y la secuencia
+// OSC 52 de la copia. El modelo que integra el visor lo llama con el stdout
+// del programa antes de abrirlo; sin escritor el visor no pinta nada y la
+// copia lo dice en la línea de aviso.
+func (m *Model) SetOut(out io.Writer) { m.out = out }
+
+// SetImageNote fija el texto sobre el camino de las imágenes que la línea de
+// ayuda muestra junto a las pistas. La orden render-viewer no lo fija, así
+// que su salida queda intacta.
+func (m *Model) SetImageNote(note string) { m.imageNote = note }
+
+// Clear borra el terminal: pantalla, cursor y los gráficos que el protocolo
+// de Kitty dejó colocados. El modelo que integra el visor lo llama al cerrarlo,
+// antes de que su propia vista vuelva a pintarse.
+func (m *Model) Clear() { m.clear() }
 
 // SetImageSource elige de dónde salen los píxeles de las imágenes.
 func (m *Model) SetImageSource(source ImageSource) { m.ImageSource = source }

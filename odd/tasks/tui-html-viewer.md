@@ -18,12 +18,15 @@ Integrar el visor HTML experimental en la aplicación real: ver el correo render
 
 **S7.** Ninguna prueba se debilita ni se elimina para conseguir lo anterior.
 
+**S8.** A pantalla completa, las imágenes del correo se dibujan con SIXEL cuando la terminal lo soporta, el ratón desplaza y selecciona, y la copia escribe en el portapapeles; sin soporte gráfico se ven marcadores en su sitio y se dice cuál de los dos caminos se usó.
+
 ## Tasks
 
 | ID | Tarea | Specs | Ruta | Commit |
 | --- | --- | --- | --- | --- |
 | T1 | Visor a pantalla completa desde la bandeja, con `o` y `Esc` para volver | S1 S3 S5 S7 | inline | — |
 | T2 | Correo renderizado dentro del panel de vista previa | S1 S2 S4 S6 S7 | worker | — |
+| T4 | Salida, imágenes, ratón y portapapeles del visor incrustado | S5 S7 | worker | — |
 | T3 | Documentación de uso y verificación en la máquina real | S1 S2 S5 | inline | — |
 
 ## Log

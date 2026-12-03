@@ -28,6 +28,15 @@ func (m *model) View() string {
 	// El visor a pantalla completa reemplaza por completo la vista de la
 	// bandeja: su documento, su línea de estado y su ayuda.
 	if m.viewer != nil {
+		// Con escritor del terminal, el visor escribe sus frames y sus gráficos
+		// por su cuenta: una vista vacía deja al renderizador de Bubble Tea sin
+		// texto que repinte encima de los gráficos (la biblioteca pinta un solo
+		// espacio la primera vez y no vuelve a escribir), y al cerrar el visor
+		// la bandeja se repinta entera porque ya no coincide con ese espacio.
+		// Sin escritor —las pruebas— la vista es el propio visor.
+		if m.stdout != nil {
+			return ""
+		}
 		return m.viewer.View()
 	}
 	if m.helpOpen {

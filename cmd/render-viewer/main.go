@@ -165,9 +165,13 @@ func main() {
 		}
 		return
 	}
-	// El modelo escribe cada frame por su cuenta; el renderizador de Bubble Tea
-	// solo aporta el modo crudo, los eventos de tamaño y la pantalla alternativa.
-	// Su View está vacío para que no intercale su propio repintado con los gráficos.
+	// El modelo escribe cada frame por su cuenta y también la copia OSC 52, así
+	// que su único escritor es el stdout del programa; -snapshot y -measure
+	// siguen escribiendo por su cuenta, así que el escritor solo se fija aquí.
+	viewer.SetOut(os.Stdout)
+	// El renderizador de Bubble Tea solo aporta el modo crudo, los eventos de
+	// tamaño y la pantalla alternativa. Su View está vacío para que no
+	// intercale su propio repintado con los gráficos.
 	options := []tea.ProgramOption{tea.WithAltScreen(), tea.WithMouseCellMotion()}
 	program := tea.NewProgram(programModel{viewer}, options...)
 	if _, err := program.Run(); err != nil {

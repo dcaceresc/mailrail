@@ -2,6 +2,7 @@ package tui
 
 import (
 	"context"
+	"io"
 
 	tea "github.com/charmbracelet/bubbletea"
 	"mailrail/internal/tui/renderviewer"
@@ -29,12 +30,19 @@ type model struct {
 	// viewerEngine y viewerDir son la sesión del renderizador y el documento
 	// temporal que el cierre debe apagar y borrar.
 	viewer       *renderviewer.Model
-	viewerEngine *renderviewer.SerialEngine
+	viewerEngine renderviewer.Engine
 	viewerDir    string
 	// viewerNotice es la línea de estado del visor: explica en la banda de
 	// estado de la bandeja por qué la tecla no abrió el visor o por qué la
 	// sesión del renderizador terminó mal. Se borra con la siguiente acción.
-	viewerNotice  string
+	viewerNotice string
+	// stdout es el escritor del terminal con el que el visor escribe sus frames
+	// y su copia al portapapeles; Run lo fija con el stdout del programa. Un
+	// modelo de pruebas sin escritor deja el visor sin frames.
+	stdout io.Writer
+	// program es el programa de Bubble Tea en marcha: el modelo lo usa para
+	// pedir el modo de ratón del visor sin devolver órdenes desde Update.
+	program       programHandle
 	session       Session
 	cancel        context.CancelFunc
 	generation    uint64
@@ -108,9 +116,41 @@ type authorizationPrompt struct {
 	next       tea.Cmd
 }
 
+// programHandle es lo que el modelo necesita del programa de Bubble Tea:
+// pedir el modo de ratón sin devolver órdenes desde Update. *tea.Program lo
+// cumple; las pruebas internas lo sustituyen por un doble que registra.
+type programHandle interface {
+	Send(tea.Msg)
+}
+
 // New constructs the Google Workspace setup and Gmail Inbox model.
 func New(ctx context.Context, session Session) tea.Model {
-	return &model{ctx: ctx, session: session}
+	return NewWithOutput(ctx, session, nil)
+}
+
+// NewWithOutput construye el modelo igual que New y además fija el escritor
+// del terminal con el que el visor a pantalla completa escribe sus frames y
+// su copia al portapapeles. Run lo llama con el stdout del programa.
+func NewWithOutput(ctx context.Context, session Session, out io.Writer) tea.Model {
+	return &model{ctx: ctx, session: session, stdout: out}
+}
+
+// requestMouse pide al programa el modo de ratón sin devolver una orden desde
+// Update: Send bloquea hasta que el bucle recibe, así que la petición viaja en
+// su propia goroutine y el bucle la atiende en su siguiente turno. Fuera del
+// visor la TUI no usa el ratón, y al salir la biblioteca apaga el modo.
+func (m *model) requestMouse(enable bool) {
+	if m.program == nil {
+		return
+	}
+	program := m.program
+	go func() {
+		if enable {
+			program.Send(tea.EnableMouseCellMotion())
+			return
+		}
+		program.Send(tea.DisableMouse())
+	}()
 }
 
 func (m *model) Init() tea.Cmd {
@@ -278,6 +318,15 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if msg.err != nil {
 			m.viewerNotice = "The renderer session did not shut down cleanly: " + msg.err.Error()
 		}
+	case tea.MouseMsg:
+		// Mientras el visor está abierto el ratón es suyo: la rueda desplaza y
+		// el arrastre selecciona. Fuera de él la TUI no usa el ratón y los
+		// eventos no cambian nada, como hasta ahora.
+		if m.viewer != nil {
+			_, cmd := m.viewer.Update(msg)
+			return m, cmd
+		}
+		return m, nil
 	case bodyVerified:
 		if msg.generation == m.bodyGeneration && msg.id == m.bodyID {
 			m.setBody(msg.text, msg.status, msg.styled, msg.html)

@@ -52,6 +52,13 @@ func Run(in io.Reader, out io.Writer) error {
 		}
 		session = desktop.WithMailProfile(root)
 	}
-	_, err := tea.NewProgram(New(ctx, session), tea.WithInput(in), tea.WithOutput(out), tea.WithAltScreen()).Run()
+	m := NewWithOutput(ctx, session, out)
+	program := tea.NewProgram(m, tea.WithInput(in), tea.WithOutput(out), tea.WithAltScreen())
+	// El modelo usa el programa para pedir el modo de ratón del visor a
+	// pantalla completa y apagarlo al cerrarlo.
+	if tm, ok := m.(*model); ok {
+		tm.program = program
+	}
+	_, err := program.Run()
 	return err
 }

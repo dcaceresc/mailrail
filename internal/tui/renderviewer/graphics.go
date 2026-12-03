@@ -268,7 +268,7 @@ type graphicsPlan struct {
 //
 // Un fallo aquí nunca deja el mensaje sin dibujar: se vuelve a las cajas
 // etiquetadas.
-func prepareGraphics(ctx context.Context, engine engine, layout renderclient.Layout, viewport renderclient.Viewport, cols, rows int, mode GraphicsMode, source ImageSource, metrics cellMetrics) graphicsPlan {
+func prepareGraphics(ctx context.Context, engine Engine, layout renderclient.Layout, viewport renderclient.Viewport, cols, rows int, mode GraphicsMode, source ImageSource, metrics cellMetrics) graphicsPlan {
 	if mode == GraphicsPlaceholders {
 		return graphicsPlan{}
 	}
@@ -311,7 +311,7 @@ func prepareGraphics(ctx context.Context, engine engine, layout renderclient.Lay
 }
 
 // prepareFromBytes dibuja desde los bytes que `get_images` envía por imagen.
-func prepareFromBytes(ctx context.Context, engine engine, layout renderclient.Layout, cols, rows int, mode GraphicsMode, metrics cellMetrics) graphicsPlan {
+func prepareFromBytes(ctx context.Context, engine Engine, layout renderclient.Layout, cols, rows int, mode GraphicsMode, metrics cellMetrics) graphicsPlan {
 	plan := graphicsPlan{path: "per-image bytes"}
 	served, err := engine.Images(ctx, layout.DocumentID)
 	if err != nil {
@@ -387,7 +387,7 @@ func prepareFromBytes(ctx context.Context, engine engine, layout renderclient.La
 
 // prepareFromViewport es el camino anterior: pinta el viewport y recorta de ese
 // PNG la zona de cada caja. Se conserva como respaldo explícito.
-func prepareFromViewport(ctx context.Context, engine engine, layout renderclient.Layout, viewport renderclient.Viewport, cols, rows int, mode GraphicsMode) graphicsPlan {
+func prepareFromViewport(ctx context.Context, engine Engine, layout renderclient.Layout, viewport renderclient.Viewport, cols, rows int, mode GraphicsMode) graphicsPlan {
 	plan := graphicsPlan{path: "viewport render"}
 	reportable := layout.ReportableImages()
 	rendered, err := engine.Render(ctx, layout.DocumentID, viewport, layout.Scroll.Applied)
