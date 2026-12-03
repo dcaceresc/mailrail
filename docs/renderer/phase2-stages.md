@@ -97,3 +97,16 @@ Leyenda: **[x]** hecho y verificado · **[~]** parcial, con la parte que falta d
 3. **D.10** — cerrar lo que queda del aislamiento del proceso renderizador: la mitad de Linux está hecha —el entorno limpio, el hijo atado a la vida del cliente y el confinamiento de archivos con Landlock (`--sandbox-root`, medido en `tests/sandbox.rs` y en el cliente Go con `Client.Sandbox()`), según §5.1 y §5.3.1 de `docs/renderer/security-validation.md`—. Falta AppContainer en Windows (`os/exec` no puede crear un proceso con `SECURITY_CAPABILITIES`) y la mitad de red en Linux (seccomp contra `socket`/`connect`). D.6, D.7 y D.8 quedan cerrados con la evidencia de ese documento; D.9 sigue en `[~]` porque sin cliente HTTP no hay redirección que validar: la prueba solo demuestra que no sale ninguna conexión.
 4. **C.11 y C.12** — selección de texto y ratón, con la geometría ya disponible.
 5. **E.1 a E.5** — decisión arquitectónica, más los documentos que faltan.
+
+## Pendiente en la máquina Windows
+
+Todo lo que sigue requiere ejecutarse en Windows: no se puede verificar desde Linux, y escribirlo a ciegas sería peor que dejarlo anotado.
+
+| # | Tarea | Por qué necesita Windows |
+| --- | --- | --- |
+| C.9b | Verificar la medida de celda en una consola real | `GetConsoleWindow` devuelve 0 sin ventana; el entorno de pruebas no tiene consola |
+| C.10 | SIXEL y OSC 8 en Windows Terminal | Solo validado en `foot`; el soporte gráfico de Windows Terminal no está comprobado |
+| D.10c bis | AppContainer para confinar archivos | Necesita `CreateAppContainerProfile` y lanzar con `PROC_THREAD_ATTRIBUTE_SECURITY_CAPABILITIES`; `os/exec` no lo permite, y una comprobación de compilación no prueba que confine |
+| D.10e | Confirmar el Job Object en Windows real | Las pruebas de aislamiento de Windows solo se han compilado aquí; ejecutarlas es lo que falta |
+
+Al llegar a la máquina Windows: ejecutar primero estas cuatro, y registrar el resultado en `platform-compatibility.md` antes de dar por cerrada la etapa D.
