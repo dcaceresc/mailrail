@@ -86,6 +86,16 @@ type Client struct {
 	// de memoria y conserva el kill-on-close. Solo lo aplica un sistema con Job
 	// Objects; en el resto Isolation lo declara en Unavailable.
 	MemoryLimitBytes int64
+	// SandboxRoot pide al renderizador el confinamiento de Landlock: el hijo
+	// aplica el ruleset antes de leer el documento y el kernel deniega todo lo
+	// demás. Opt-in: vacío deja el comportamiento de siempre. El cliente pasa la
+	// bandera solo cuando el renderizador la declara en initialize
+	// (features.sandbox.supported) y exige que confirme active en la sesión
+	// arrancada con ella; si el renderizador no puede confinar, el cliente no
+	// sirve renders sin confinamiento: devuelve un ErrUnavailable con el motivo
+	// y el llamador cae a su fallback documentado. Sandbox() informa lo que el
+	// sistema confirmó.
+	SandboxRoot string
 	// ClientName se informa al renderizador en initialize.
 	ClientName string
 
@@ -97,6 +107,9 @@ type Client struct {
 	sequence  uint64
 	nextID    uint64
 	viewports map[uint64]Viewport
+	// lastSandbox guarda lo que la última sesión declaró en initialize, para
+	// que Sandbox() pueda informar aunque la sesión ya esté cerrada.
+	lastSandbox *sandboxFeature
 }
 
 // call es una solicitud esperando su respuesta.
@@ -130,6 +143,8 @@ type connection struct {
 	// uno menor en initialize.
 	readLimit  int
 	writeLimit int
+	// sandbox es lo que esta sesión declaró en initialize (features.sandbox).
+	sandbox *sandboxFeature
 }
 
 type writeCloser interface {
@@ -320,7 +335,45 @@ func (c *Client) ensure(ctx context.Context) error {
 	// Un fallo al recolectar el proceso anterior no es fatal: el siguiente lo
 	// sustituye.
 	_ = c.drop()
-	cmd, err := c.command(ctx)
+	if c.SandboxRoot == "" {
+		return c.start(ctx, false)
+	}
+	// Fase 1: sondeo sin la bandera. La única forma de saber si el renderizador
+	// la acepta es la que él mismo declara en initialize.
+	if err := c.start(ctx, false); err != nil {
+		return err
+	}
+	feature := c.conn.sandbox
+	_ = c.drop()
+	if feature == nil || !feature.Supported {
+		return fmt.Errorf("%w: the renderer cannot apply the requested sandbox: it does not advertise the landlock mechanism", ErrUnavailable)
+	}
+	// Fase 2: la bandera viaja, y la sesión arrancada con ella tiene que
+	// confirmar que el kernel aplicó el confinamiento. Un hijo que acepte la
+	// bandera y no confirme el confinamiento no es una sesión servible: el
+	// llamador cae a su fallback, nunca a un render sin confinamiento.
+	if err := c.start(ctx, true); err != nil {
+		return err
+	}
+	confirmed := c.conn.sandbox
+	// El renderizador confirma la raíz canónica: el cliente la compara canónica
+	// también, para que una ruta con un enlace simbólico no falsifique ni un
+	// éxito ni un fallo.
+	requested := c.SandboxRoot
+	if resolved, err := filepath.EvalSymlinks(c.SandboxRoot); err == nil {
+		requested = resolved
+	}
+	if confirmed == nil || !confirmed.Active || confirmed.Root != requested {
+		_ = c.drop()
+		return fmt.Errorf("%w: the renderer did not confirm the sandbox for %q", ErrUnavailable, c.SandboxRoot)
+	}
+	return nil
+}
+
+// start arranca el hijo, lo aísla y completa initialize. sandboxed añade
+// --sandbox-root a la línea de órdenes. Deja la conexión en c.conn.
+func (c *Client) start(ctx context.Context, sandboxed bool) error {
+	cmd, err := c.command(ctx, sandboxed)
 	if err != nil {
 		return err
 	}
@@ -386,15 +439,24 @@ func (c *Client) ensure(ctx context.Context) error {
 		c.conn = nil
 		return err
 	}
+	c.mu.Lock()
+	c.lastSandbox = conn.sandbox
+	c.mu.Unlock()
 	return nil
 }
 
 // command construye la línea de órdenes del renderizador. Las pruebas sustituyen
-// c.spawn.
-func (c *Client) command(ctx context.Context) (*exec.Cmd, error) {
+// c.spawn; el parámetro sandboxed decide si --sandbox-root viaja.
+func (c *Client) command(ctx context.Context, sandboxed bool) (*exec.Cmd, error) {
 	if c.spawn != nil {
 		return c.spawn(ctx)
 	}
+	return c.buildCommand(ctx, sandboxed)
+}
+
+// buildCommand es la línea de órdenes real, sin el gancho de pruebas, para que
+// una prueba que envuelve a command pueda extenderla sin recursión.
+func (c *Client) buildCommand(ctx context.Context, sandboxed bool) (*exec.Cmd, error) {
 	binary, err := c.binaryPath()
 	if err != nil {
 		return nil, err
@@ -408,6 +470,9 @@ func (c *Client) command(ctx context.Context) (*exec.Cmd, error) {
 	)
 	if c.Root != "" {
 		args = append(args, "--root", c.Root)
+	}
+	if sandboxed {
+		args = append(args, "--sandbox-root", c.SandboxRoot)
 	}
 	cmd := exec.Command(binary, args...)
 	// El hijo no hereda el entorno del cliente: recibe solo lo que necesita.
@@ -618,11 +683,15 @@ func (c *Client) initialize(ctx context.Context, conn *connection) error {
 			MaxFrameBytes   int `json:"max_frame_bytes"`
 			MaxRequestBytes int `json:"max_request_bytes"`
 		} `json:"limits"`
-		Painting string `json:"painting"`
+		Painting string   `json:"painting"`
+		Features struct {
+			Sandbox *sandboxFeature `json:"sandbox"`
+		} `json:"features"`
 	}
 	if err := json.Unmarshal(result.result, &answer); err != nil {
 		return protocolErrorf("malformed_response", true, "initialize answered with invalid JSON: %v", err)
 	}
+	conn.sandbox = answer.Features.Sandbox
 	if answer.ProtocolVersion != int(ProtocolVersion) {
 		return protocolErrorf("unsupported_version", true, "initialize answered protocol %d, client speaks %d", answer.ProtocolVersion, ProtocolVersion)
 	}

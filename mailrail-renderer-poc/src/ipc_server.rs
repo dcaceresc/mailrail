@@ -34,6 +34,7 @@ use crate::render::{
     MAX_IMAGE_PAYLOAD_BYTES,
 };
 use crate::resources::{ResourceMap, DEFAULT_ORIGIN};
+use crate::sandbox::{self, SandboxStatus};
 use crate::sha256;
 
 /// Cada operación que acepta el servidor, en el orden que documenta el protocolo.
@@ -68,6 +69,10 @@ pub struct ServerConfig {
     pub idle_timeout: Duration,
     pub root: PathBuf,
     pub resources: Option<ResourceMap>,
+    /// El estado del confinamiento de Landlock: lo que la línea de órdenes
+    /// pidió y lo que el kernel aplicó. Sin `--sandbox-root` declara el sondeo
+    /// de la ABI; `initialize` lo publica en `features.sandbox`.
+    pub sandbox: SandboxStatus,
 }
 
 impl Default for ServerConfig {
@@ -77,6 +82,7 @@ impl Default for ServerConfig {
             idle_timeout: Duration::from_millis(DEFAULT_IDLE_TIMEOUT_MS),
             root: std::env::current_dir().unwrap_or_else(|_| PathBuf::from(".")),
             resources: None,
+            sandbox: sandbox::probe_status(),
         }
     }
 }
@@ -162,6 +168,7 @@ pub fn run(config: ServerConfig, output: File) -> Result<(), String> {
         idle_timeout: config.idle_timeout,
         started: Instant::now(),
         sequence_out: 0,
+        sandbox: config.sandbox,
     };
     let result = worker_loop(state, receiver, writer, metrics.clone(), latest);
     // El lector puede seguir bloqueado en stdin. El proceso termina en cuanto
@@ -351,6 +358,7 @@ fn read_loop(
 struct State {
     root: PathBuf,
     resources: ResourceMap,
+    sandbox: SandboxStatus,
     documents: BTreeMap<u64, Scene>,
     next_document: u64,
     active: Option<u64>,
@@ -559,6 +567,11 @@ fn initialize(state: &mut State, params: &Map<String, Value>) -> Result<Action, 
             "image_bytes": ["none", "viewport", "all"],
             "max_image_bytes": MAX_IMAGE_PAYLOAD_BYTES,
             "max_image_total_bytes": MAX_IMAGE_TOTAL_BYTES,
+            // El confinamiento del proceso: lo que el kernel aplicó y la ABI
+            // que lo hizo, para que el cliente pase --sandbox-root solo cuando
+            // el renderizador lo declara y pueda distinguir «no pedido» de
+            // «no disponible».
+            "sandbox": state.sandbox,
         },
     })))
 }

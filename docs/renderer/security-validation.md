@@ -17,10 +17,10 @@ El aislamiento del proceso en el cliente Go que usa Mailrail se mide aparte, sin
 Rust y sin cuentas reales:
 
 ```sh
-go test ./internal/renderclient -run 'Environment|Job|Memory|Survive|OutsideTheConfiguredRoot|Pipe|Cancels' -count=1 -v
+go test ./internal/renderclient -run 'Environment|Job|Memory|Sandbox|Survive|OutsideTheConfiguredRoot|Pipe|Cancels' -count=1 -v
 # y con el renderizador de verdad, si está compilado
-MAILRAIL_RENDERER=mailrail-renderer-poc/target/release/render-poc.exe \
-  go test ./internal/renderclient -run Live -count=1 -v
+MAILRAIL_RENDERER=mailrail-renderer-poc/target/debug/render-poc \
+  go test ./internal/renderclient -run 'Live|LiveSandboxed' -count=1 -v
 ```
 
 En esta máquina las tres necesitan el toolchain GNU y Python en `PATH`
@@ -32,6 +32,20 @@ test.
 Fixtures sintéticos nuevos, todos etiquetados `SYNTHETIC FIXTURE` y listados en
 `fixtures/README.md`: `active-content.html`, `active-content-executed.html`,
 `css-resources.html`, `resource-targets.html`, `network-egress.html`.
+
+El confinamiento de D.10 en Linux (§5.3) se mide con una suite propia, que
+arranca el binario real y observa lo que el kernel hace:
+
+```sh
+cargo test --locked --test sandbox
+MAILRAIL_RENDERER=mailrail-renderer-poc/target/debug/render-poc \
+  go test ./internal/renderclient -run LiveSandboxed -count=1 -v
+```
+
+Estas medidas se tomaron sobre Linux, kernel `7.2.15-4-omarchy` con Landlock en
+la lista del LSM y **ABI 10** (sondeada con
+`landlock_create_ruleset(NULL, 0, LANDLOCK_CREATE_RULESET_VERSION)`); las de la
+sección 5.1 se tomaron sobre Windows con el mismo documento.
 
 ## 2. Pruebas de la suite y qué demuestra cada una
 
@@ -49,6 +63,22 @@ Fixtures sintéticos nuevos, todos etiquetados `SYNTHETIC FIXTURE` y listados en
 | `the_memory_cap_is_enforced_or_declared_unenforceable` | D.10: el techo de memoria comprometida se aplica. Con los límites por defecto el renderizador responde bajo 512 MiB; con 1 MiB muere antes de responder (`Unavailable`) y el trabajo declara el techo pedido. Donde no hay Job Objects, el cliente lo escribe en `unavailable` en vez de callarlo. |
 | `a_child_does_not_survive_the_client_process` | D.10: un cliente simulado arranca un hijo que deja de leer su entrada; al matar el cliente sin cierre ordenado el hijo **desaparece en 1,2 ms**. La vida del hijo no se sondea por pid: el test abre el proceso una vez, comprueba contra la hora de creación que el hijo informa desde dentro que ese pid es ese hijo, y espera con `WaitForSingleObject` sobre el handle abierto, que además impide que Windows reutilice el pid mientras el handle vive. Sin Job Object el hijo seguiría vivo y la prueba falla. |
 | `the_security_fixtures_are_synthetic_and_listed` | Los fixtures se etiquetan y están listados. |
+
+Las pruebas del confinamiento (§5.3) viven en `tests/sandbox.rs` y en el lado Go
+en `internal/renderclient/sandbox_test.go` (con el doble) y
+`sandbox_live_test.go` (con el renderizador de Rust real). Cada una arranca el
+binario de verdad —un hijo con pid propio, no una llamada a una librería—:
+
+| Prueba | Demuestra |
+| --- | --- |
+| `the_sandboxed_renderer_renders_a_document_inside_the_root` | Con `--sandbox-root`, un documento dentro de la raíz se renderiza con texto de verdad: las reglas del sandbox cubren lo que el motor necesita para maquetar (fuentes, fontconfig y las bibliotecas que `dlopen` carga en caliente). El pid del hijo es distinto del de la prueba. |
+| `the_kernel_refuses_a_document_outside_the_sandbox_root` | El documento está dentro del `--root` pero fuera del sandbox: la política de la aplicación dice sí y el kernel dice no. El error observado es `document_not_found` con el mensaje del kernel, no el `forbidden_path` de la aplicación. |
+| `the_kernel_refuses_the_file_outside_the_root_that_the_document_asks_for` | El documento pide una imagen que el mapa de recursos resuelve fuera de la raíz (`../outside/secret.png`): el rechazo se registra con el error del kernel, `bytes_delivered` es 0 y la imagen no entrega ni un byte. El camino de aplicación no se interponía: el mapa no conoce raíces. |
+| `without_the_flag_the_renderer_still_reads_what_the_root_allows` | Sin la bandera el mismo hijo lee lo que el `--root` le deja: el cambio es opt-in y reversible. |
+| `the_sandboxed_renderer_lays_out_the_same_text_as_the_unsandboxed_one` | El mismo fixture maqueta igual confinado que sin confinar: si a las reglas le faltara una fuente o una biblioteca, las tiradas cambiarían. |
+| `initialize_declares_the_sandbox_status` | `initialize` declara `features.sandbox` —`requested`, `active`, `supported`, `mechanism`, `abi`, `root` canónica—, para que el cliente distinga «confinado de verdad» de «no pedido» y de «no disponible». |
+| `the_sandbox_fails_closed_when_the_root_cannot_be_opened` | Una raíz inexistente termina el proceso con el **código de salida 3** y `render-poc: sandbox: cannot resolve the sandbox root …: No such file or directory (os error 2)`, antes de leer nada. |
+| `the_cli_applies_the_sandbox_before_reading_the_document` | `outline --sandbox-root` aplica el mismo confinamiento: dentro, código 0 y el texto del documento; fuera, código 1 y `fixture: cannot read …: Permission denied (os error 13)`. |
 
 ## 3. Tabla por regla de la sección 9
 
@@ -79,7 +109,7 @@ Fixtures sintéticos nuevos, todos etiquetados `SYNTHETIC FIXTURE` y listados en
 | No transmitir credenciales al renderizador | [x] | revisión del protocolo (`docs/renderer/ipc-protocol.md`), `src/ipc_client.rs`, `tests/security.rs::the_child_cannot_see_the_parent_environment`, `internal/renderclient/isolation_test.go::TestSpawnedRendererGetsOnlyTheAllowlistedEnvironment` | El protocolo no tiene ningún campo de credencial: transporta HTML, rutas y bytes de recursos. En el PoC el hijo arranca con el entorno vacío —`child_command` llama a `env_clear` y no pasa ninguna variable— y lo declara desde dentro: **0 variables** frente a las 117 del cliente. En el cliente Go recibe solo la lista blanca `rendererEnvironmentKeys` —**4 variables de 92** en esta máquina— y la centinela del proceso de pruebas no aparece; `Client.Isolation().Environment` informa de esa lista, y no hay API para añadir ninguna otra. | Nada en este camino. Un secreto en un **archivo** del usuario sigue al alcance del proceso; eso es la fila de acceso a archivos locales y D.10 §5.2, no esta. |
 | No utilizar cookies externas | [x] | `the_dependency_graph_has_no_http_client` | No hay cliente HTTP ni almacén de cookies (`grep -rni "cookie" src/ --include=*.rs` no devuelve nada); sin peticiones no hay `Set-Cookie` que conservar. | Nada. |
 | Recursos pedidos por CSS (`url()`, `@import`, fuentes) | [x] | `css_resources_are_refused_and_a_data_uri_is_delivered` | Se registran y se rechazan el `<link rel=stylesheet>`, el `@import url(…)`, el `background-image` de una regla `<style>` y el de un atributo `style` inline: 4 URL, 0 entregas, 0 bytes, y los dos fondos que se habrían pintado quedan en blanco. El fondo `data:` del mismo documento sí se entrega (`image/png`, origen `data-uri`) y se pinta: ambos números de esta fila están fijados por aserciones — 88 bytes entregados y `[32,138,92,255]` en (100,150) —, así que la fila no puede citar una medida que nadie comprueba. | `@font-face src: url(…)`: Blitz 0.2 **no pide nunca la fuente**, así que no hay solicitud que rechazar. La prueba fija esa ausencia (la URL `remote.woff2` no aparece) en vez de fingir un rechazo del proveedor. Si el motor incorpora carga de fuentes, la regla pasa a depender del proveedor. |
-| Evaluar aislamiento del proceso renderizador | [~] | `the_renderer_reads_any_file_the_process_can_read`, `the_child_cannot_see_the_parent_environment`, `closing_the_job_kills_a_renderer_that_never_got_shutdown`, `the_memory_cap_is_enforced_or_declared_unenforceable`, `a_child_does_not_survive_the_client_process`; en el cliente Go `TestSpawnedRendererGetsOnlyTheAllowlistedEnvironment`, `TestTheChildIsAssignedToAJobObject`, `TestTheMemoryCapKillsARendererThatExceedsIt`, `TestTheChildDoesNotSurviveTheClientProcess` | Aplicado y medido en los dos clientes (§5.1): entorno limpio, Job Object con techo de 512 MiB de memoria comprometida y kill-on-close, y ningún hijo que sobreviva al cliente —en el cliente Go el hijo muere en 0–1 ms, y sin trabajo sobrevive los 5 s de la espera—. Sigue sin haber confinamiento de archivos ni de red (§5.2): con `--root` en el directorio temporal el hijo lee y compone un archivo de ahí —también el que arranca el cliente Go, que además lee un archivo de un directorio distinto del configurado—, y el único límite de rutas es una comparación. | El mecanismo de §5.3: AppContainer en Windows y Landlock/seccomp en Linux. `D.10` sigue en `[~]` hasta que un archivo fuera del directorio autorizado y una conexión saliente fallen dentro del proceso. |
+| Evaluar aislamiento del proceso renderizador | [~] | `the_renderer_reads_any_file_the_process_can_read`, `the_child_cannot_see_the_parent_environment`, `closing_the_job_kills_a_renderer_that_never_got_shutdown`, `the_memory_cap_is_enforced_or_declared_unenforceable`, `a_child_does_not_survive_the_client_process`; en el cliente Go `TestSpawnedRendererGetsOnlyTheAllowlistedEnvironment`, `TestTheChildIsAssignedToAJobObject`, `TestTheMemoryCapKillsARendererThatExceedsIt`, `TestTheChildDoesNotSurviveTheClientProcess` | Aplicado y medido en los dos clientes (§5.1): entorno limpio, Job Object con techo de 512 MiB de memoria comprometida y kill-on-close, y ningún hijo que sobreviva al cliente —en el cliente Go el hijo muere en 0–1 ms, y sin trabajo sobrevive los 5 s de la espera—. Sigue sin haber confinamiento de archivos ni de red (§5.2): con `--root` en el directorio temporal el hijo lee y compone un archivo de ahí —también el que arranca el cliente Go, que además lee un archivo de un directorio distinto del configurado—, y el único límite de rutas es una comparación cuando no se pide el sandbox. En Linux, `--sandbox-root` añade el confinamiento del kernel (§5.3): `tests/sandbox.rs::the_kernel_refuses_a_document_outside_the_sandbox_root` y `the_kernel_refuses_the_file_outside_the_root_that_the_document_asks_for`, más el cliente Go (`TestTheClientPassesTheSandboxFlagWhenTheRendererAdvertisesIt`, `TestLiveSandboxedRendererRefusesADocumentOutsideTheSandboxRoot`). | Queda de §5.3: AppContainer en Windows y la mitad de red (seccomp) en Linux. `D.10` sigue en `[~]` hasta que una conexión saliente falle dentro del proceso y hasta que un archivo fuera del directorio autorizado falle dentro del renderizador de Windows. |
 
 ### 9.3. Seguridad de terminal
 
@@ -147,8 +177,10 @@ Primer paso, implementado y medido en los dos clientes: el del PoC de Rust
 (`mailrail-renderer-poc/src/ipc_client.rs` y `src/job.rs`) y el Go que usa Mailrail
 (`internal/renderclient`). El hijo **no hereda el entorno del padre** y, en
 Windows, vive dentro de un **Job Object** con techo de memoria y kill-on-close.
-Esto no es un sandbox: **no hay confinamiento del sistema de archivos ni de la
-red**, y el proceso sigue leyendo cualquier archivo que el usuario pueda leer.
+En Linux, con la bandera opt-in `--sandbox-root` (§5.3.1), el hijo aplica su
+propio confinamiento de Landlock. Esto **no es un sandbox completo**: la red no
+está confinada en ninguna plataforma y, sin la bandera, el proceso sigue
+leyendo cualquier archivo que el usuario pueda leer.
 
 ### 5.1. Lo que el sistema operativo aplica hoy
 
@@ -224,69 +256,173 @@ Job Objects (`process_unix.go`) el cliente devuelve `Isolation.Unavailable`
 explicando que no hay techo ni kill-on-close, en vez de simularlo
 (`isolation_unix_test.go::TestTheMissingJobObjectIsDeclaredOnThisPlatform`).
 
-### 5.2. Lo que el proceso todavía alcanza
+### 5.2. Lo que el proceso todavía alcanza (sin `--sandbox-root`)
+
+Esta tabla describe el proceso **sin la bandera de confinamiento**; con
+`--sandbox-root` en Linux el kernel deniega lo que falta (§5.3).
 
 | Hecho | Comando y prueba | Resultado observado |
 | --- | --- | --- |
-| Lee cualquier archivo que el usuario pueda leer | `the_renderer_reads_any_file_the_process_can_read` (sin cambios, sigue en verde) y `scratch=$(mktemp -d); printf '%s\n' '<!doctype html><html><body><p>mailrail-d10-outside-the-repository</p></body></html>' > "$scratch/outside.html"; ./target/debug/render-poc.exe outline "$scratch/outside.html" 320 120` | El hijo que arranca `RendererClient` lee y compone un fixture del directorio temporal del sistema cuando su `--root` es ese directorio, y el `outline` de la CLI contiene `"text":"mailrail-d10-outside-the-repository"`. Ninguno de los dos límites nuevos lo impide: no hay AppContainer ni Landlock. |
-| El único límite de rutas es una comparación, no un confinamiento | `src/ipc_server.rs:1114` y `the_renderer_reads_any_file_the_process_can_read` | Con `--root` en el directorio temporal el hijo lee cualquier archivo de ese árbol; con `--root` en el crate, el mismo archivo se rechaza con `forbidden_path`. Es un `canonical.starts_with(root)` en `fixture_from_params`: nada del sistema operativo participa, y la raíz la elige quien arranca el proceso. |
-| Sin aislamiento de red a nivel de sistema | `src/server.rs` y `std::net` en el grafo | El proceso puede abrir sockets. Lo que no existe es un cliente HTTP (D.9). No hay firewall, namespace ni filtro que lo impida. |
+| Lee cualquier archivo que el usuario pueda leer | `the_renderer_reads_any_file_the_process_can_read` (sin cambios, sigue en verde) y `tests/sandbox.rs::without_the_flag_the_renderer_still_reads_what_the_root_allows` | El hijo que arranca `RendererClient` lee y compone un fixture del directorio temporal del sistema cuando su `--root` es ese directorio. Sin `--sandbox-root` nada del sistema operativo lo impide: no hay AppContainer ni Landlock, y la bandera es opt-in. |
+| El único límite de rutas es una comparación, no un confinamiento | `src/ipc_server.rs::fixture_from_params` y `the_renderer_reads_any_file_the_process_can_read` | Con `--root` en el directorio temporal el hijo lee cualquier archivo de ese árbol; con `--root` en el crate, el mismo archivo se rechaza con `forbidden_path`. Es un `canonical.starts_with(root)` en `fixture_from_params`: nada del sistema operativo participa, y la raíz la elige quien arranca el proceso. |
+| Sin aislamiento de red a nivel de sistema | `src/server.rs` y `std::net` en el grafo | El proceso puede abrir sockets. Lo que no existe es un cliente HTTP (D.9). Landlock no cubre la red (§5.3.3): no hay firewall, namespace ni filtro que lo impida. |
 | Sin presupuesto de tiempo por documento | §3, fila de límites | El techo nuevo es de memoria. `JOB_OBJECT_LIMIT_JOB_TIME` no se usa: sigue sin haber watchdog ni cancelación por plazo para un render individual. |
 | El hijo del cliente Go lee un archivo fuera del `--root` configurado | `internal/renderclient/isolation_test.go::TestTheChildReadsAFileOutsideTheConfiguredRoot` | El hijo, arrancado con `--root` en un directorio temporal, lee e informa del contenido de un archivo de **otro** directorio temporal. Nada del sistema operativo se lo impide: el cliente Go no confina el sistema de archivos, igual que el de Rust. Con el renderizador real y `--root` en el directorio temporal del sistema, el mismo hijo compone un fixture de ahí (`page 525×51`, 1 tirada de texto): los límites de entorno y de trabajo no cambian qué archivos puede leer. |
 
-Lo que esto significa, sin adornos: si el documento, el motor o una dependencia
-intentaran leer `C:\Users\…\.ssh\id_rsa` o abrir una conexión, nada del sistema
-operativo se lo impediría —el entorno vacío no cambia eso, porque los secretos
-que importan están en archivos—. La defensa sigue siendo que **el camino de
-render no tiene código que lo haga**: no hay motor de script, no hay cliente HTTP
-y el proveedor de recursos solo entrega bytes de tres orígenes locales. Una
+Lo que esto significa, sin adornos: sin `--sandbox-root`, si el documento, el
+motor o una dependencia intentaran leer `C:\Users\…\.ssh\id_rsa` o abrir una
+conexión, nada del sistema operativo se lo impediría —el entorno vacío no
+cambia eso, porque los secretos que importan están en archivos—. La defensa
+sigue siendo que **el camino de render no tiene código que lo haga**: no hay
+motor de script, no hay cliente HTTP y el proveedor de recursos solo entrega
+bytes de tres orígenes locales. Con `--sandbox-root` en Linux, el kernel
+separa las dos mitades del problema: un archivo fuera de la raíz ya no se lee
+(§5.3.1); una conexión puede abrirse, porque Landlock no cubre la red y la
+defensa de la red sigue siendo la ausencia de cliente (§5.3.3). Una
 vulnerabilidad en Blitz, en un decodificador de imágenes o en una dependencia
-nueva rompería esa defensa sin que ninguna prueba de este documento la detecte.
-Lo que cambió es que un renderizador atascado ya no sobrevive al cliente y que
-no puede crecer sin techo.
+nueva se queda con el archivo denegado por el kernel y sin sockets que le
+sirvan de destino; en Windows, donde no hay confinamiento, la defensa sigue
+siendo la ausencia de código.
 
-### 5.3. Mecanismo pendiente (no implementado)
+### 5.3. El mecanismo: Landlock en Linux, aplicado por el renderizador; AppContainer en Windows, pendiente
 
-1. **Windows**: ejecutar el hijo dentro de un AppContainer creado con
-   `CreateAppContainerProfile`, con una capacidad de acceso de solo lectura al
-   directorio temporal del documento y ninguna capacidad de red, pasando el
-   token con `PROC_THREAD_ATTRIBUTE_SECURITY_CAPABILITIES` en un
-   `STARTUPINFOEX`. Nada de eso está en `std`: exige FFI a `userenv`/`kernel32`
-   —declaraciones `extern "system"` como las de `src/job.rs` y
-   `src/stdio_channel.rs`, o la dependencia nueva `windows-sys`— y por eso queda
-   pendiente en vez de aproximarse. La parte de Job Object de este punto ya está
-   hecha y medida en §5.1.
-2. **Linux**: `Landlock` para limitar el sistema de archivos al directorio del
-   documento y `seccomp` para denegar `socket`/`connect` en el proceso
-   renderizador. Tampoco está: en una plataforma sin Job Objects
-   `newProcessIsolation` devuelve un `processIsolation` sin trabajo que lo declara
-   en `Isolation.Unavailable` —lo declara, no lo simula—, así que allí el hijo no
-   tiene techo de memoria ni queda atado a la vida del cliente. El PoC de Rust
-   devuelve `ErrorKind::Unsupported` por el mismo camino.
-3. **Ambos**: arrancar el hijo con el directorio del documento como único punto
-   de lectura. Hoy `--root` es una comparación de rutas (§5.2), no un límite del
-   sistema operativo, y el cliente Go pasa esa raíz sin añadir nada.
+#### 5.3.1. Linux: Landlock, implementado y medido
 
-`D.10` sigue en `[~]` hasta que una prueba demuestre que un archivo fuera del
-directorio autorizado y una conexión saliente fallan **dentro** del proceso
-renderizador. Hoy ninguna de las dos cosas falla: el archivo se lee (§5.2) y no
-hay cliente que produzca la conexión (D.9).
+El renderizador aplica su propio confinamiento con la bandera **opt-in**
+`--sandbox-root <dir>`: antes de leer el documento —o el mapa de recursos, o
+nada— crea un *ruleset* de Landlock y se restringe a sí mismo con
+`restrict_self` (`src/sandbox.rs`). Implementación sin crates nuevos: cuatro
+llamadas al sistema declaradas contra la `libc` ya enlazada
+(`landlock_create_ruleset`, `landlock_add_rule`, `landlock_restrict_self` y
+`prctl(PR_SET_NO_NEW_PRIVS)`).
+
+Lo que el kernel aplica, exactamente:
+
+- El *ruleset* cubre **todos** los accesos al sistema de archivos que soporta
+  la ABI del kernel (EXECUTE, WRITE_FILE, READ_FILE, READ_DIR, REMOVE_DIR,
+  REMOVE_FILE, MAKE_*, MAKE_SYM, y REFER/TRUNCATE/IOCTL_DEV desde las ABIs 2,
+  3 y 4); todo lo que no tenga una regla queda **denegado**, escrituras
+  incluidas. Ese es el motivo por el que `render` no acepta la bandera: tiene
+  que escribir el PNG de salida.
+- La raíz pedida recibe EXECUTE, READ_FILE y READ_DIR.
+- Lo que el proceso necesita para arrancar: los directorios de fuentes
+  (`/usr/share/fonts`, `/usr/local/share/fonts`, los de X11, `$HOME/.fonts`,
+  `$HOME/.local/share/fonts` y los equivalentes de `XDG_DATA_HOME`), la
+  configuración y las cachés de fontconfig (`/etc/fonts`,
+  `/usr/share/fontconfig`, `/var/cache/fontconfig`, `XDG_CACHE_HOME/fontconfig`,
+  `XDG_CONFIG_HOME/fontconfig`), y los directorios de bibliotecas que `dlopen`
+  abre en caliente (`/usr/lib`, `/usr/lib64`, `/lib`, `/lib64` y los de
+  multiarquitectura; fontique carga `libfontconfig` en la primera consulta de
+  fuentes, ya después del confinamiento) más `/etc/ld.so.cache`. Las
+  bibliotecas reciben leer y ejecutar **sin listado**; las fuentes, leer y
+  listar sin ejecutar.
+- Un `--resources`/`--map` fuera de la raíz del sandbox falla cerrado antes de
+  leer nada, en vez de arrancar sin confinamiento.
+
+Lo observado en esta máquina (kernel `7.2.15-4-omarchy`, Landlock activo en el
+LSM, **ABI 10**):
+
+| Hecho | Prueba y comando | Resultado observado |
+| --- | --- | --- |
+| Documento dentro de la raíz | `cargo test --locked --test sandbox` (`the_sandboxed_renderer_renders_a_document_inside_the_root`) | El hijo real —pid distinto del de la prueba— renderiza el documento y las tiradas de texto conservan métricas de fuentes de verdad. |
+| Documento fuera de la raíz, dentro del `--root` | `the_kernel_refuses_a_document_outside_the_sandbox_root` | `document_not_found` con el mensaje del kernel: `fixture: cannot read <ruta>: Permission denied (os error 13)`. No es el `forbidden_path` de la aplicación: la política de la aplicación decía sí. En la CLI, `outline` termina con código **1** y ese mismo mensaje en stderr. |
+| Archivo fuera de la raíz que el documento pide | `the_kernel_refuses_the_file_outside_the_root_that_the_document_asks_for` | El mapa resuelve `/secret.png` a `../outside/secret.png`; el rechazo se registra en `network.failures` con el mismo `Permission denied (os error 13)`, `bytes_delivered` es 0 y la imagen no entrega bytes. |
+| Sin la bandera | `without_the_flag_the_renderer_still_reads_what_the_root_allows` | El mismo hijo lee lo que el `--root` le deja: opt-in y reversible. |
+| El maquetado no cambia | `the_sandboxed_renderer_lays_out_the_same_text_as_the_unsandboxed_one` | Las tiradas de `password-reset.html` son idénticas confinadas y sin confinar. |
+| Falla cerrado | `the_sandbox_fails_closed_when_the_root_cannot_be_opened` | Raíz inexistente: `render-poc: sandbox: cannot resolve the sandbox root …: No such file or directory (os error 2)`, **código de salida 3**, antes de leer nada. El 3 es distinto del 1 de ejecución y del 2 de uso. |
+
+La denegación del kernel puede verse a mano, sin pruebas:
+
+```sh
+scratch=$(mktemp -d); mkdir -p "$scratch/doc"
+printf '<!doctype html><html><body><p>fuera</p></body></html>' > "$scratch/outside.html"
+render-poc outline --sandbox-root "$scratch/doc" "$scratch/outside.html"   # código 1, Permission denied
+render-poc outline --sandbox-root "$scratch/no-existe" fixtures/newsletter.html  # código 3
+```
+
+**Evidencia de fallo deliberado** —cada límite, demostrado rompiéndolo—:
+
+- Sin `restrict_self` (el ruleset se crea pero el proceso no se restringe):
+  `the_kernel_refuses_a_document_outside_the_sandbox_root` falla porque
+  `load_document` **tiene éxito** y devuelve el documento; fallan también
+  `the_kernel_refuses_the_file_outside_the_root_that_the_document_asks_for` y la
+  parte de rechazo de `the_cli_applies_the_sandbox_before_reading_the_document`.
+- Sin la regla de la raíz (el ruleset se restringe pero la raíz no recibe
+  acceso): `the_sandboxed_renderer_renders_a_document_inside_the_root` falla con
+  `document_not_found: fixture: cannot read …/inside.html: Permission denied
+  (os error 13)`, y fallan igualmente
+  `the_sandboxed_renderer_lays_out_the_same_text_as_the_unsandboxed_one` y la
+  parte de éxito de la prueba de la CLI. Las pruebas distinguen el límite real
+  de un confinamiento que solo existe en la declaración.
+
+**Cómo lo detecta el cliente Go**: el renderizador declara su estado en
+`initialize` en `features.sandbox` —`supported` (la ABI del kernel),
+`mechanism` (`"landlock"`), `abi` y, si la bandera viajó, `active` y la `root`
+canónica—. Como el cliente no puede saber si el binario soporta la bandera
+antes de arrancarlo, sondea en dos fases (`client.go::ensure`): arranca sin la
+bandera, lee la declaración; si el renderizador declara soporte, lo vuelve a
+arrancar con `--sandbox-root` y **exige** que la sesión confirmada diga
+`active: true` con la raíz canónica coincidente. `Client.Sandbox()` informa lo
+confirmado —`Requested`, `Supported`, `Mechanism`, `ABIVersion`, `Active`,
+`Root`— y, cuando no hay confinamiento, `Unavailable` dice por qué, igual que
+`Isolation.Unavailable`. Si el renderizador no declara el mecanismo, el cliente
+no sirve el documento sin confinamiento: devuelve un `ErrUnavailable` con
+«cannot apply the requested sandbox» y el llamador cae a su fallback
+documentado (el texto plano). Si el renderizador acepta la bandera pero no
+confirma el confinamiento, el cliente descarta la sesión por el mismo camino.
+Pruebas: `sandbox_test.go` con el doble —la bandera viaja de verdad: el
+registro del hijo la captura en su línea de órdenes; sin ella el cliente no
+sirve documentos; sin `SandboxRoot` todo queda como hoy— y `sandbox_live_test.go`
+con el renderizador real: dentro se renderiza; fuera el kernel lo deniega con
+`Permission denied`; la imagen fuera de la raíz no entrega bytes mientras la de
+dentro sí.
+
+#### 5.3.2. Windows: AppContainer, pendiente
+
+Ejecutar el hijo dentro de un AppContainer creado con
+`CreateAppContainerProfile`, con una capacidad de acceso de solo lectura al
+directorio temporal del documento y ninguna capacidad de red, pasando el token
+con `PROC_THREAD_ATTRIBUTE_SECURITY_CAPABILITIES` en un `STARTUPINFOEX`. Nada
+de eso está en `std` ni en `os/exec`: `os/exec` no puede crear un proceso con
+`SECURITY_CAPABILITIES` —el `SysProcAttr` de Windows solo tiene `Token`,
+`HideWindow` y similares—, así que fingirlo sería peor que decirlo. Exige FFI a
+`userenv`/`kernel32` —declaraciones `extern "system"` como las de `src/job.rs` y
+`src/stdio_channel.rs`, o la dependencia nueva `windows-sys`—. La parte de Job
+Object ya está hecha y medida en §5.1. Cuando llegue, el camino del cliente ya
+está preparado: el renderizador de Windows declarará `supported: false` en
+`features.sandbox` y el cliente seguirá fallando cerrado en vez de renderizar
+sin confinamiento.
+
+#### 5.3.3. Lo que queda de D.10
+
+`D.10` sigue en `[~]`: un archivo fuera del directorio autorizado ya falla
+**dentro** del proceso renderizador en Linux —lo emite el kernel—, pero una
+conexión saliente sigue sin poder fallar porque no hay cliente que la produzca
+(D.9) y Landlock no cubre la red: falta `seccomp` para denegar
+`socket`/`connect` en Linux, y falta AppContainer en Windows (§5.3.2). En una
+plataforma sin Job Objects el cliente Go lo declara en `Isolation.Unavailable`
+—lo declara, no lo simula—, así que allí el hijo no tiene techo de memoria ni
+queda atado a la vida del cliente; el PoC de Rust devuelve
+`ErrorKind::Unsupported` por el mismo camino.
 
 Estas afirmaciones valen para los dos clientes: el del PoC de Rust
 (`mailrail-renderer-poc/src/ipc_client.rs` y `src/job.rs`) y el Go que usa
 Mailrail (`internal/renderclient`). El cliente Go limpia el entorno en
 `client.go::command`, crea el Job Object en `process_windows.go` y lo asigna en
-`ensure`, con las pruebas de `isolation_test.go` e `isolation_windows_test.go`; en
-el resto de plataformas lo que falta se lee en `Isolation.Unavailable`.
+`ensure`, sondea el sandbox en `ensure` y lo informa en `Client.Sandbox()`
+(`sandbox.go`), con las pruebas de `isolation_test.go`,
+`isolation_windows_test.go`, `sandbox_test.go` y `sandbox_live_test.go`.
 
 ## 6. Lo que no está cubierto
 
 - Servo ejecuta JavaScript y descarga recursos: ninguna afirmación de este
   documento aplica al backend `servo`, que es experimental y no de producción.
 - No hay presupuesto de tiempo por documento (§3, fila de límites).
-- No hay sandbox de sistema operativo (§5.2): la defensa es la ausencia de código
-  peligroso, no el confinamiento. El Job Object limita memoria y vida del
-  proceso, no qué archivos puede leer ni qué sockets puede abrir.
+- El confinamiento de sistema operativo es opt-in y parcial: el Job Object
+  (Windows) limita memoria y vida del proceso, `--sandbox-root` (Linux) cierra
+  el sistema de archivos con Landlock y no cubre la red ni Windows (§5.3).
+  Sin la bandera, la defensa es la ausencia de código peligroso, no el
+  confinamiento: el proceso sigue leyendo lo que el usuario pueda leer (§5.2).
 - El entorno del padre se descarta en los dos clientes (§5.1): el del PoC de Rust
   lo vacía del todo y el Go deja solo la lista blanca `rendererEnvironmentKeys`.
 - La validación de redirecciones no existe como mecanismo; la propiedad es que

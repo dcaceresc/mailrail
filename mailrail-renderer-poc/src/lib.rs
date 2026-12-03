@@ -16,7 +16,10 @@
 //!   prebuilt `servoshell`, with time and process-tree memory measured and the
 //!   geometry it cannot expose stated instead of invented;
 //! * [`job`] retiene al proceso hijo en un Job Object de Windows —techo de
-//!   memoria y kill-on-close— y no simula ese límite donde no existe.
+//!   memoria y kill-on-close— y no simula ese límite donde no existe;
+//! * [`sandbox`] aplica el confinamiento de Landlock del propio proceso (solo
+//!   Linux) con `--sandbox-root`, antes de leer el documento, y falla cerrado
+//!   cuando el kernel no puede aplicarlo.
 //!
 //! Hay dos comportamientos de backend que conviene conocer de antemano. Blitz
 //! escribe en stdout: el sink de parseo de `blitz-html` imprime diagnósticos
@@ -46,6 +49,7 @@ pub mod protocol;
 pub mod reference;
 pub mod render;
 pub mod resources;
+pub mod sandbox;
 pub mod server;
 pub mod sha256;
 pub mod servo;
@@ -61,4 +65,5 @@ pub use markers::{Marker, MarkerSizing, MarkedDocument};
 pub use render::{BlockedImages, RenderOptions, Raster, Scene, Size};
 pub use resources::{ResourceMap, ResourceOrigin};
 pub use protocol::{Frame, FrameKind, VERSION};
+pub use sandbox::SandboxStatus;
 pub use server::Server;

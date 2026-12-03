@@ -177,6 +177,16 @@ func fakeRenderer(config fakeConfig) int {
 			writer.sendJSON(request.requestID, fakeOK(request.requestID, fakeInitialize("partial")))
 			continue
 		}
+		if (mode == "sandbox" || mode == "nosandbox") && body.Op == "initialize" {
+			// La prueba lee este registro: si la línea aparece, la bandera viajó
+			// de verdad en la línea de órdenes de este proceso, no en un campo
+			// que nadie envía.
+			if root, sandboxed := parseFakeSandboxRoot(os.Args); sandboxed {
+				appendLog(logPath, "sandbox-root="+root)
+			}
+			writer.sendJSON(request.requestID, fakeOK(request.requestID, fakeInitialize(mode)))
+			continue
+		}
 		if body.Op == "shutdown" {
 			writer.sendJSON(request.requestID, fakeOK(request.requestID, map[string]any{"shutdown": true}))
 			if mode == "slow_exit" {
@@ -342,6 +352,20 @@ func fakeImagePNG(width, height int) []byte {
 	return buffer.Bytes()
 }
 
+// parseFakeSandboxRoot busca --sandbox-root en los argumentos del proceso,
+// igual que el renderizador de verdad lo recibe de su línea de órdenes.
+func parseFakeSandboxRoot(args []string) (string, bool) {
+	for index, arg := range args {
+		if arg == "--sandbox-root" && index+1 < len(args) {
+			return args[index+1], true
+		}
+		if value, ok := strings.CutPrefix(arg, "--sandbox-root="); ok {
+			return value, true
+		}
+	}
+	return "", false
+}
+
 func fakeViewport(params json.RawMessage) Viewport {
 	var body struct {
 		Viewport Viewport `json:"viewport"`
@@ -371,11 +395,32 @@ func fakeInitialize(variant string) map[string]any {
 	if variant == "partial" {
 		operations = []string{"initialize", "load_document", "render"}
 	}
+	features := map[string]any{}
+	switch variant {
+	case "sandbox", "nosandbox":
+		root, sandboxed := parseFakeSandboxRoot(os.Args)
+		features["sandbox"] = map[string]any{
+			// El doble modela al renderizador de verdad: declara lo que su
+			// kernel soporta y lo que la sesión que lo arrancó le pidió.
+			"supported": variant == "sandbox",
+			"mechanism": func() string {
+				if variant == "sandbox" {
+					return "landlock"
+				}
+				return "none"
+			}(),
+			"abi":       10,
+			"requested": sandboxed,
+			"active":    sandboxed,
+			"root":      root,
+		}
+	}
 	return map[string]any{
 		"protocol_version": 1,
 		"server":           "fake-renderer",
 		"pid":              os.Getpid(),
 		"operations":       operations,
+		"features":         features,
 		"limits": map[string]any{
 			"max_frame_bytes":            DefaultMaxFrameBytes,
 			"max_request_bytes":          DefaultMaxFrameBytes,

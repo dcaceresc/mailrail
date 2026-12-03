@@ -45,8 +45,9 @@ render-poc compare  [--resources <dir>|--map <file>] [--results <dir>] [--port <
                     [--chromium <path>] <fixture> <config> [width] [height]
 render-poc variants [--out <dir>] [--resources <dir>] [<source>]
 render-poc serve    [--resources <dir>|--map <file>] [--document <file>] [--port <n>]
-render-poc ipc      --stdio [--root <dir>] [--resources <dir>|--map <file>]
-                    [--idle-timeout-ms <n>] [--max-frame-bytes <n>]
+render-poc ipc      --stdio [--root <dir>] [--sandbox-root <dir>]
+                    [--resources <dir>|--map <file>] [--idle-timeout-ms <n>]
+                    [--max-frame-bytes <n>]
 render-poc probe    [--chromium <path>]
 ```
 
@@ -80,6 +81,16 @@ render-poc probe    [--chromium <path>]
   process and one parsed document across renders, answers the thirteen operations
   in [`docs/renderer/ipc-protocol.md`](../docs/renderer/ipc-protocol.md), and
   exits on `shutdown`, EOF or `--idle-timeout-ms`.
+- `--sandbox-root <dir>` applies Linux Landlock confinement before the process
+  reads anything: a ruleset that covers every filesystem access the kernel
+  supports, allows reading, executing and listing only under `<dir>` —plus the
+  font, fontconfig and library paths the engine needs to start— and denies
+  everything else, writes included. The refusal is the kernel's, not a path
+  comparison. If Landlock is unavailable (old kernel, disabled in the LSM,
+  missing root path) the process exits with code `3` and never runs unsandboxed
+  while claiming a sandbox. `initialize` reports the outcome in
+  `features.sandbox`; `outline` and `bench` accept the flag, `render` does not
+  (it writes the output PNG). See `docs/renderer/security-validation.md` §5.3.
 - `probe` measures the JavaScript policy on both engines with the control fixture
   and prints the pixels it observed.
 - `<fixture>` is a `.html` file or an `.eml` message. Blitz resolves an `.eml`'s
@@ -89,7 +100,8 @@ render-poc probe    [--chromium <path>]
   `servoshell` has no scroll offset argument, and passing one is a usage error.
 - Exit codes: `0` success, `1` runtime failure (unreadable fixture, impossible
   viewport, Servo or Chromium unavailable or timed out, a reference screenshot
-  that is not a usable PNG), `2` bad usage.
+  that is not a usable PNG), `2` bad usage, `3` the sandbox requested with
+  `--sandbox-root` could not be applied.
 
 ```sh
 ./target/release/render-poc render fixtures/newsletter.html out/newsletter.png 525 958
@@ -533,6 +545,14 @@ zero elsewhere). The comparison composites both over white and records the count
 - 1 stability test (`tests/stability.rs`): 1.000 renders in one process,
   alternating documents and viewports, with RSS before and after written to
   `results/ipc/stability.json`.
+- 8 sandbox tests (`tests/sandbox.rs`): the Landlock confinement of the real
+  spawned renderer — a document inside the root renders with real text metrics,
+  a document outside the root is refused by the kernel with its observed error,
+  a file the document asks for outside the root is refused and recorded, today's
+  unsandboxed behaviour keeps working without the flag, the layout is byte-equal
+  to the unsandboxed one, `initialize` declares the sandbox status, the missing
+  root fails closed with exit code 3, and the CLI applies the same confinement
+  before reading the document.
 
 `isolation-probe` (`tests/support/isolation_probe.rs`) is a test double, not a
 command: the security tests spawn it through `RendererClient` because the two

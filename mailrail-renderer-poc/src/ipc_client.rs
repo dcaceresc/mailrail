@@ -86,6 +86,9 @@ struct Connection {
     sequence: u64,
     max_frame_bytes: usize,
     binary: VecDeque<Event>,
+    /// La respuesta de `initialize` de esta conexión, para que el llamador
+    /// pueda leer lo que el servidor declaró (límites, estado del sandbox).
+    initialize: Value,
     /// Posee el handle del trabajo mientras viva este hijo: si se cerrara antes,
     /// `kill-on-close` mataría al renderizador. No se lee, se conserva.
     #[allow(dead_code)]
@@ -220,6 +223,8 @@ pub struct RendererClient {
     max_frame_bytes: usize,
     idle_timeout_ms: u64,
     root: Option<PathBuf>,
+    sandbox_root: Option<PathBuf>,
+    map: Option<PathBuf>,
     job_limits: JobLimits,
     job_report: Option<JobReport>,
     connection: Option<Connection>,
@@ -236,6 +241,8 @@ impl RendererClient {
             max_frame_bytes: DEFAULT_MAX_FRAME_BYTES,
             idle_timeout_ms: 300_000,
             root: None,
+            sandbox_root: None,
+            map: None,
             job_limits: JobLimits::default(),
             job_report: None,
             connection: None,
@@ -255,6 +262,22 @@ impl RendererClient {
 
     pub fn with_root(mut self, root: impl Into<PathBuf>) -> Self {
         self.root = Some(root.into());
+        self
+    }
+
+    /// Pide al hijo el confinamiento de Landlock con `--sandbox-root`: el
+    /// kernel deniega todo acceso al sistema de archivos fuera de la raíz
+    /// antes de que el proceso lea el documento. Sin esto no hay confinamiento.
+    pub fn with_sandbox_root(mut self, root: impl Into<PathBuf>) -> Self {
+        self.sandbox_root = Some(root.into());
+        self
+    }
+
+    /// Mapa de recursos en disco para las pruebas del confinamiento: una
+    /// clave del documento que resuelve a un archivo fuera de la raíz del
+    /// sandbox tiene que ser el kernel quien la deniegue.
+    pub fn with_map(mut self, map: impl Into<PathBuf>) -> Self {
+        self.map = Some(map.into());
         self
     }
 
@@ -290,6 +313,14 @@ impl RendererClient {
             .as_ref()
             .map(Connection::stderr_tail)
             .unwrap_or_default()
+    }
+
+    /// La respuesta de `initialize` del hijo en marcha, o nulo si no hay uno.
+    pub fn last_initialize(&self) -> Value {
+        self.connection
+            .as_ref()
+            .map(|connection| connection.initialize.clone())
+            .unwrap_or(Value::Null)
     }
 
     /// Id del proceso hijo cuando hay uno en ejecución.
@@ -455,6 +486,12 @@ impl RendererClient {
         if let Some(root) = &self.root {
             command.arg("--root").arg(root);
         }
+        if let Some(sandbox_root) = &self.sandbox_root {
+            command.arg("--sandbox-root").arg(sandbox_root);
+        }
+        if let Some(map) = &self.map {
+            command.arg("--map").arg(map);
+        }
         command.env_clear();
         command
             .stdin(Stdio::piped())
@@ -539,6 +576,7 @@ impl RendererClient {
             sequence: 0,
             max_frame_bytes: self.max_frame_bytes,
             binary: VecDeque::new(),
+            initialize: Value::Null,
             job,
         };
         let init_id = 0;
@@ -562,6 +600,7 @@ impl RendererClient {
                 "initialize returned another protocol version".to_string(),
             ));
         }
+        connection.initialize = response.value;
         self.connection = Some(connection);
         Ok(())
     }

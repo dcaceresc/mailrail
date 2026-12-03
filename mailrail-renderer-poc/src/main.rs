@@ -11,8 +11,9 @@
 //!                     [--chromium <path>] <fixture> <config> [width] [height]
 //! render-poc variants [--out <dir>] [--resources <dir>] [<source>]
 //! render-poc serve    [--resources <dir>|--map <file>] [--document <file>] [--port <n>]
-//! render-poc ipc      --stdio [--root <dir>] [--resources <dir>|--map <file>]
-//!                     [--idle-timeout-ms <n>] [--max-frame-bytes <n>]
+//! render-poc ipc      --stdio [--root <dir>] [--sandbox-root <dir>]
+//!                     [--resources <dir>|--map <file>] [--idle-timeout-ms <n>]
+//!                     [--max-frame-bytes <n>]
 //! render-poc probe    [--chromium <path>]
 //! ```
 //!
@@ -22,8 +23,10 @@
 //! `compare` renders one document with Blitz and with Chromium under the same
 //! policy and writes the evidence described in `results/README.md`.
 //!
-//! Exit codes: `0` success, `1` runtime failure, `2` bad usage. Diagnostics go to
-//! stderr. `outline`, `bench`, `compare`, `variants` and `probe` print one JSON
+//! Exit codes: `0` success, `1` runtime failure, `2` bad usage, `3` the sandbox
+//! requested with `--sandbox-root` could not be applied — the process refuses to
+//! run unsandboxed while claiming a sandbox. Diagnostics go to stderr.
+//! `outline`, `bench`, `compare`, `variants` and `probe` print one JSON
 //! object; with the default engine `outline` prints it last because `blitz-html`
 //! writes HTML5 parse diagnostics to stdout that this process cannot redirect
 //! (see `lib.rs`).
@@ -32,6 +35,8 @@ use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use std::time::Duration;
+
+use mailrail_renderer_poc::sandbox::{self, SandboxStatus};
 
 use mailrail_renderer_poc::bench;
 use mailrail_renderer_poc::compare;
@@ -84,6 +89,14 @@ ipc: the persistent renderer over stdin/stdout. `--stdio` is required. Protocol
         frames use a private descriptor, so Blitz's parse diagnostics cannot
         corrupt them; they go to stderr. --idle-timeout-ms 0 disables the idle
         exit. See docs/renderer/ipc-protocol.md.
+--sandbox-root <dir>: Linux-only, opt-in confinement. Before reading the
+        document or any resource map, the renderer applies a Landlock ruleset
+        that allows reading and executing only under <dir> (plus the font and
+        library paths the engine needs to run) and denies everything else,
+        writes included. If Landlock is unavailable the process exits with
+        code 3 instead of running unsandboxed. `outline` and `bench` accept it
+        too; `render` does not, because it writes the output PNG.
+        See docs/renderer/security-validation.md §5.3.
 
 Blitz fetches nothing: remote images stay blocked and are reported in the JSON.
 Servo is a browser engine: it runs scripts and fetches remote resources, and the
@@ -123,10 +136,11 @@ struct Flags {
     idle_timeout_ms: Option<u64>,
     max_frame_bytes: Option<usize>,
     root: Option<PathBuf>,
+    sandbox_root: Option<PathBuf>,
     seen: BTreeSet<String>,
 }
 
-const KNOWN_FLAGS: [&str; 13] = [
+const KNOWN_FLAGS: [&str; 14] = [
     "engine",
     "resources",
     "map",
@@ -140,6 +154,7 @@ const KNOWN_FLAGS: [&str; 13] = [
     "idle-timeout-ms",
     "max-frame-bytes",
     "root",
+    "sandbox-root",
 ];
 
 fn main() -> ExitCode {
@@ -187,6 +202,16 @@ impl Failure {
     fn usage(message: impl Into<String>) -> Self {
         Self {
             code: 2,
+            message: message.into(),
+        }
+    }
+
+    /// El confinamiento pedido con `--sandbox-root` no se pudo aplicar: el
+    /// código 3 es distinto de los fallos de ejecución para que el llamador
+    /// pueda saber que la sesión no va a existir, no que falló un render.
+    fn sandbox(message: impl Into<String>) -> Self {
+        Self {
+            code: 3,
             message: message.into(),
         }
     }
@@ -271,6 +296,7 @@ fn parse_flags(args: &[String], allowed: &[&str]) -> Result<(Flags, Vec<String>)
             "document" => flags.document = Some(PathBuf::from(value)),
             "out" => flags.out = Some(PathBuf::from(value)),
             "root" => flags.root = Some(PathBuf::from(value)),
+            "sandbox-root" => flags.sandbox_root = Some(PathBuf::from(value)),
             "idle-timeout-ms" => {
                 flags.idle_timeout_ms = Some(value.parse::<u64>().map_err(|_| {
                     Failure::usage(format!(
@@ -391,8 +417,9 @@ fn render_command(args: &[String]) -> Result<(), Failure> {
 fn outline_command(args: &[String]) -> Result<(), Failure> {
     let (flags, args) = parse_flags(
         args,
-        &["engine", "resources", "map", "blocked-images"],
+        &["engine", "resources", "map", "blocked-images", "sandbox-root"],
     )?;
+    apply_sandbox(&flags)?;
     let Some(fixture_path) = args.first() else {
         return Err(Failure::usage(format!(
             "outline needs a fixture\n\n{USAGE}"
@@ -432,7 +459,8 @@ fn outline_command(args: &[String]) -> Result<(), Failure> {
 
 /// `bench [--engine …] <fixture> [width] [height]`
 fn bench_command(args: &[String]) -> Result<(), Failure> {
-    let (flags, args) = parse_flags(args, &["engine"])?;
+    let (flags, args) = parse_flags(args, &["engine", "sandbox-root"])?;
+    apply_sandbox(&flags)?;
     let Some(fixture_path) = args.first() else {
         return Err(Failure::usage(format!("bench needs a fixture\n\n{USAGE}")));
     };
@@ -636,6 +664,7 @@ fn ipc_command(args: &[String]) -> Result<(), Failure> {
         &[
             "stdio",
             "root",
+            "sandbox-root",
             "resources",
             "map",
             "idle-timeout-ms",
@@ -652,6 +681,10 @@ fn ipc_command(args: &[String]) -> Result<(), Failure> {
             "ipc needs --stdio: the protocol runs on stdin/stdout\n\n{USAGE}"
         )));
     }
+    // El confinamiento se aplica antes de leer nada: ni el documento ni el
+    // mapa de recursos. Un mapa fuera de la raíz falla cerrado en vez de
+    // quedarse sin confinamiento.
+    let sandbox = apply_sandbox(&flags)?;
     let resources = resource_map(&flags)?;
     let root = match flags.root {
         Some(root) => root,
@@ -674,10 +707,44 @@ fn ipc_command(args: &[String]) -> Result<(), Failure> {
             idle_timeout,
             root,
             resources,
+            sandbox: sandbox.unwrap_or_else(sandbox::probe_status),
         },
         output,
     )
     .map_err(Failure::runtime)
+}
+
+/// Aplica el confinamiento de `--sandbox-root` antes de leer cualquier
+/// documento o mapa de recursos. Sin la bandera no hay confinamiento: es un
+/// cambio opt-in y reversible.
+fn apply_sandbox(flags: &Flags) -> Result<Option<SandboxStatus>, Failure> {
+    let Some(root) = flags.sandbox_root.as_deref() else {
+        return Ok(None);
+    };
+    for (flag, path) in [
+        ("--resources", flags.resources.as_deref()),
+        ("--map", flags.map.as_deref()),
+    ] {
+        let Some(path) = path else { continue };
+        if let Ok(canonical_root) = std::fs::canonicalize(root) {
+            if let Ok(canonical) = std::fs::canonicalize(path) {
+                if !canonical.starts_with(&canonical_root) {
+                    return Err(Failure::sandbox(format!(
+                        "sandbox: {} {} is outside the sandbox root {}; the renderer \
+                         refuses to run with resources it could never read",
+                        flag,
+                        canonical.display(),
+                        canonical_root.display()
+                    )));
+                }
+            }
+            // Un recurso que no se puede resolver ya fallará con el error del
+            // kernel tras el confinamiento; no hace falta predecirlo aquí.
+        }
+    }
+    sandbox::apply(Path::new(root))
+        .map(Some)
+        .map_err(Failure::sandbox)
 }
 
 /// `probe [--chromium <path>]`: measured evidence that both engines ignore

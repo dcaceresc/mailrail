@@ -579,3 +579,18 @@ documentos y los bytes por imagen: ninguna respuesta sin `include_bytes`, un
 frame por imagen seleccionada con tamaño, digest y dimensiones de cabecera, el
 tope de bytes por imagen y la selección de viewport como subconjunto de `all`.
 La prueba de estabilidad está en `tests/stability.rs`.
+
+### `features.sandbox`
+
+`initialize` declares whether the renderer confined itself:
+
+| Campo | Significado |
+| --- | --- |
+| `requested` | el llamador pidió `--sandbox-root` |
+| `active` | el sandbox quedó aplicado de verdad, comprobado antes de leer nada |
+| `supported` | el kernel ofrece el mecanismo (Landlock en Linux) |
+| `mechanism` | `landlock`, o vacío donde no hay |
+| `abi` | versión de la ABI de Landlock observada |
+| `root` | raíz canónica pedida |
+
+El cliente no sirve ningún documento si `requested` es cierto y `active` no lo es. Un renderizador que omita el campo se trata como no soportado.
