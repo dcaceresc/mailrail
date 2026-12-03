@@ -177,7 +177,7 @@ func fakeRenderer(config fakeConfig) int {
 			writer.sendJSON(request.requestID, fakeOK(request.requestID, fakeInitialize("partial")))
 			continue
 		}
-		if (mode == "sandbox" || mode == "nosandbox") && body.Op == "initialize" {
+		if (mode == "sandbox" || mode == "nosandbox" || mode == "nonetwork") && body.Op == "initialize" {
 			// La prueba lee este registro: si la línea aparece, la bandera viajó
 			// de verdad en la línea de órdenes de este proceso, no en un campo
 			// que nadie envía.
@@ -397,22 +397,32 @@ func fakeInitialize(variant string) map[string]any {
 	}
 	features := map[string]any{}
 	switch variant {
-	case "sandbox", "nosandbox":
+	case "sandbox", "nosandbox", "nonetwork":
 		root, sandboxed := parseFakeSandboxRoot(os.Args)
+		// El doble modela al renderizador de verdad: declara lo que su
+		// kernel soporta y lo que la sesión que lo arrancó le pidió.
+		// "nonetwork" modela un renderizador que confina archivos pero
+		// no declara ni confirma la mitad de red (seccomp).
 		features["sandbox"] = map[string]any{
-			// El doble modela al renderizador de verdad: declara lo que su
-			// kernel soporta y lo que la sesión que lo arrancó le pidió.
-			"supported": variant == "sandbox",
+			"supported": variant != "nosandbox",
 			"mechanism": func() string {
-				if variant == "sandbox" {
-					return "landlock"
+				if variant == "nosandbox" {
+					return "none"
 				}
-				return "none"
+				return "landlock"
 			}(),
 			"abi":       10,
 			"requested": sandboxed,
 			"active":    sandboxed,
 			"root":      root,
+			"network_requested":   sandboxed,
+			"network_active":      sandboxed && variant == "sandbox",
+			"network_mechanism": func() string {
+				if variant == "sandbox" {
+					return "seccomp"
+				}
+				return "none"
+			}(),
 		}
 	}
 	return map[string]any{

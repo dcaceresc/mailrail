@@ -104,6 +104,14 @@ func TestLiveSandboxedRendererRendersADocumentInsideTheRoot(t *testing.T) {
 	if report.Mechanism != "landlock" {
 		t.Fatalf("Mechanism = %q, want landlock", report.Mechanism)
 	}
+	// La mitad de red también viaja con la bandera: el hijo real instaló el
+	// filtro seccomp y el cliente lo declara en el informe.
+	if !report.NetworkActive {
+		t.Fatalf("the live session did not confirm the network half: %+v", report)
+	}
+	if report.NetworkMechanism != "seccomp" {
+		t.Fatalf("NetworkMechanism = %q, want seccomp", report.NetworkMechanism)
+	}
 }
 
 // TestLiveSandboxedRendererRefusesADocumentOutsideTheSandboxRoot: el documento

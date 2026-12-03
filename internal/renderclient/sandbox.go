@@ -1,9 +1,10 @@
 package renderclient
 
-// SandboxReport informa del confinamiento del sistema de archivos del proceso
-// renderizador: lo que se pidió, lo que el renderizador declara soportar y lo
-// que el kernel confirmó. Es la cara de `--sandbox-root` (Landlock, solo
-// Linux; docs/renderer/security-validation.md §5.3) mirada desde el cliente.
+// SandboxReport informa del confinamiento del sistema de archivos y de la red
+// del proceso renderizador: lo que se pidió, lo que el renderizador declara
+// soportar y lo que el kernel confirmó. Es la cara de `--sandbox-root`
+// (Landlock para los archivos y seccomp para la red, solo Linux;
+// docs/renderer/security-validation.md §5.3) mirada desde el cliente.
 type SandboxReport struct {
 	// Requested indica que el cliente pidió un sandbox con SandboxRoot.
 	Requested bool
@@ -21,9 +22,16 @@ type SandboxReport struct {
 	Active bool
 	// Root es la raíz canónica que el renderizador confirmó.
 	Root string
+	// NetworkActive indica que la sesión en marcha confirmó también la mitad
+	// de red: el renderizador instaló el filtro seccomp que deniega crear y
+	// conectar sockets. Solo puede ser verdadero junto con Active.
+	NetworkActive bool
+	// NetworkMechanism es el mecanismo de red declarado, "seccomp" cuando hay
+	// soporte. Vacío cuando el renderizador no lo declara.
+	NetworkMechanism string
 	// Unavailable explica por qué no hay confinamiento: no se pidió, el
-	// renderizador no lo declara o ninguna sesión lo confirmó todavía.
-	// Vacío cuando Active es verdadero.
+	// renderizador no lo declara, la mitad de red no se confirmó o ninguna
+	// sesión lo confirmó todavía. Vacío cuando Active es verdadero.
 	Unavailable string
 }
 
@@ -37,6 +45,11 @@ type sandboxFeature struct {
 	Mechanism  string `json:"mechanism"`
 	ABIVersion int    `json:"abi"`
 	Root       string `json:"root"`
+	// La mitad de red del mismo sandbox. Un renderizador que no la declara
+	// (uno anterior a seccomp) la deja a cero, y el cliente la trata como
+	// no confirmada.
+	NetworkActive    bool   `json:"network_active"`
+	NetworkMechanism string `json:"network_mechanism"`
 }
 
 // Sandbox informa del confinamiento del proceso renderizador en marcha,
@@ -62,10 +75,16 @@ func (c *Client) Sandbox() SandboxReport {
 	report.Supported = feature.Supported
 	report.Mechanism = feature.Mechanism
 	report.ABIVersion = feature.ABIVersion
+	report.NetworkMechanism = feature.NetworkMechanism
 	report.Root = feature.Root
 	if feature.Active && report.Requested {
-		report.Active = true
-		report.Root = feature.Root
+		if feature.NetworkActive {
+			report.Active = true
+			report.NetworkActive = true
+			report.Root = feature.Root
+			return report
+		}
+		report.Unavailable = "the renderer session did not confirm the network part of the sandbox (seccomp)"
 		return report
 	}
 	if !report.Requested {

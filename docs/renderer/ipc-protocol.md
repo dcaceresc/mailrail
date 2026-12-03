@@ -592,5 +592,8 @@ La prueba de estabilidad está en `tests/stability.rs`.
 | `mechanism` | `landlock`, o vacío donde no hay |
 | `abi` | versión de la ABI de Landlock observada |
 | `root` | raíz canónica pedida |
+| `network_requested` | el llamador pidió bloquear la red |
+| `network_active` | el filtro de sockets quedó instalado |
+| `network_mechanism` | `seccomp`, o vacío donde no hay |
 
-El cliente no sirve ningún documento si `requested` es cierto y `active` no lo es. Un renderizador que omita el campo se trata como no soportado.
+El cliente no sirve ningún documento si `requested` es cierto y `active` no lo es, ni si `network_requested` es cierto y `network_active` tampoco: exige ambas mitades. Un renderizador que omita el campo se trata como no soportado.

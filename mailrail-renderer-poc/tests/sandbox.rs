@@ -10,6 +10,7 @@
 //! `restrict_self` afectaría al proceso entero de pruebas y a los demás tests.
 
 use std::io::Write;
+use std::net::TcpListener;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::time::Duration;
@@ -318,8 +319,26 @@ fn initialize_declares_the_sandbox_status() {
         json!(sandbox.display().to_string()),
         "the declaration names the canonical root: {sandboxed}"
     );
+    assert_eq!(
+        sandboxed["features"]["sandbox"]["network_active"],
+        json!(true),
+        "the declaration covers the network half: {sandboxed}"
+    );
+    assert_eq!(
+        sandboxed["features"]["sandbox"]["network_mechanism"],
+        json!("seccomp"),
+        "the declaration names the network mechanism: {sandboxed}"
+    );
     assert_eq!(unsandboxed["features"]["sandbox"]["active"], json!(false));
     assert_eq!(unsandboxed["features"]["sandbox"]["requested"], json!(false));
+    assert_eq!(
+        unsandboxed["features"]["sandbox"]["network_active"],
+        json!(false)
+    );
+    assert_eq!(
+        unsandboxed["features"]["sandbox"]["network_requested"],
+        json!(false)
+    );
 }
 
 /// Falla cerrado: una raíz que no existe termina el proceso con el código 3 y
@@ -397,4 +416,145 @@ fn the_cli_applies_the_sandbox_before_reading_the_document() {
 
 fn viewport() -> mailrail_renderer_poc::Size {
     mailrail_renderer_poc::Size::new(VIEWPORT_WIDTH, VIEWPORT_HEIGHT)
+}
+
+/// Un listener del propio test: el destino del intento de conexión. El proceso
+/// de pruebas no está confinado, así que su listener vive siempre.
+fn local_listener() -> (TcpListener, u16) {
+    let listener = TcpListener::bind("127.0.0.1:0").expect("the test listener binds");
+    let port = listener
+        .local_addr()
+        .expect("the listener has an address")
+        .port();
+    (listener, port)
+}
+
+/// El listener no recibió ninguna conexión: en modo no bloqueante, un `accept`
+/// responde `WouldBlock` cuando nadie llamó.
+fn listener_received_nothing(listener: &TcpListener) {
+    listener.set_nonblocking(true).expect("the listener goes quiet");
+    match listener.accept() {
+        Ok(_) => panic!("the listener received a connection"),
+        Err(error) => assert_eq!(
+            error.kind(),
+            std::io::ErrorKind::WouldBlock,
+            "unexpected listener error: {error}"
+        ),
+    }
+}
+
+/// La mitad de red del sandbox (seccomp, §5.3.1): el hijo con `--sandbox-root`
+/// no puede crear el socket —el kernel responde EAFNOSUPPORT al `socket`— y el
+/// intento no llega nunca al listener. La prueba lanza el binario de verdad:
+/// un hijo con pid propio que intenta una conexión TCP real, no una llamada a
+/// una librería del proceso de pruebas (que no estaría confinado).
+#[test]
+fn the_sandboxed_probe_cannot_create_a_socket() {
+    let scratch = Scratch::new("socket-refused");
+    std::fs::create_dir_all(scratch.sandbox()).expect("the sandbox root is created");
+    let (listener, port) = local_listener();
+
+    let output = Command::new(binary())
+        .args(["socket-probe", "--sandbox-root"])
+        .arg(scratch.sandbox())
+        .arg("127.0.0.1")
+        .arg(port.to_string())
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .output()
+        .expect("the renderer is runnable");
+
+    assert_eq!(output.status.code(), Some(0), "{:?}", output.stderr);
+    let report: Value = serde_json::from_slice(&output.stdout)
+        .unwrap_or_else(|error| panic!("the probe prints one JSON object: {error}"));
+    assert_eq!(report["connected"], json!(false), "{report}");
+    let error = report["error"].as_str().expect("the report carries the error");
+    assert!(
+        error.contains("os error 97"),
+        "the refusal is EAFNOSUPPORT, not a crash: {error}"
+    );
+    listener_received_nothing(&listener);
+}
+
+/// Fallo deliberado: sin el filtro, el mismo intento conecta de verdad. Sin
+/// `--sandbox-root` el comportamiento es el de siempre y el listener recibe la
+/// conexión; es la demostración de lo que el filtro se lleva por delante y de
+/// que el cambio sigue siendo opt-in y reversible.
+#[test]
+fn without_the_flag_the_probe_connects_to_the_listener() {
+    let scratch = Scratch::new("socket-allowed");
+    std::fs::create_dir_all(scratch.sandbox()).expect("the sandbox root is created");
+    let (listener, port) = local_listener();
+
+    let output = Command::new(binary())
+        .args(["socket-probe"])
+        .arg("127.0.0.1")
+        .arg(port.to_string())
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .output()
+        .expect("the renderer is runnable");
+
+    assert_eq!(output.status.code(), Some(0), "{:?}", output.stderr);
+    let report: Value = serde_json::from_slice(&output.stdout)
+        .unwrap_or_else(|error| panic!("the probe prints one JSON object: {error}"));
+    assert_eq!(report["connected"], json!(true), "{report}");
+    assert!(
+        report["peer"]
+            .as_str()
+            .is_some_and(|peer| peer.contains(&port.to_string())),
+        "the report names the peer it reached: {report}"
+    );
+    listener
+        .accept()
+        .expect("the unsandboxed process really connected");
+}
+
+/// Un documento que pide una imagen `http://` dentro del sandbox: el rechazo
+/// se informa (la política de la aplicación bloquea el remoto) y el listener
+/// no recibe ninguna conexión. Son dos capas, y la de abajo (seccomp) no se
+/// llega a ejercitar porque la de arriba ya lo deniega sinsyscall: la prueba
+/// fija que la respuesta al documento es el informe de la política y que nada
+/// sale del proceso.
+#[test]
+fn the_sandboxed_renderer_makes_no_connection_for_a_http_image() {
+    let scratch = Scratch::new("http-image");
+    let sandbox = scratch.sandbox();
+    std::fs::create_dir_all(&sandbox).expect("the sandbox root is created");
+    let (listener, port) = local_listener();
+    let document = document(
+        &sandbox,
+        "http-image.html",
+        &format!(
+            r#"<img src="http://127.0.0.1:{port}/image.png"><p>x</p>"#
+        ),
+    );
+
+    let mut client = sandboxed_client(&scratch);
+    let id = client
+        .load_document(&document, viewport(), 0.0)
+        .expect("the document loads: only the resource must be refused");
+    let value = layout(&mut client, id);
+
+    let images = value["outline"]["images"]
+        .as_array()
+        .expect("the outline carries the image boxes");
+    let refused = images
+        .iter()
+        .find(|image| {
+            image["src"]
+                .as_str()
+                .is_some_and(|src| src.contains("/image.png"))
+        })
+        .unwrap_or_else(|| panic!("the http image is reported: {value}"));
+    assert_eq!(refused["available"], json!(false), "{refused}");
+    assert_eq!(refused["blocked_reason"], json!("remote-blocked"), "{refused}");
+    assert_eq!(
+        value["outline"]["network"]["bytes_delivered"],
+        json!(0),
+        "nothing left the process"
+    );
+    listener_received_nothing(&listener);
 }

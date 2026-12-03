@@ -86,12 +86,13 @@ type Client struct {
 	// de memoria y conserva el kill-on-close. Solo lo aplica un sistema con Job
 	// Objects; en el resto Isolation lo declara en Unavailable.
 	MemoryLimitBytes int64
-	// SandboxRoot pide al renderizador el confinamiento de Landlock: el hijo
-	// aplica el ruleset antes de leer el documento y el kernel deniega todo lo
-	// demás. Opt-in: vacío deja el comportamiento de siempre. El cliente pasa la
-	// bandera solo cuando el renderizador la declara en initialize
-	// (features.sandbox.supported) y exige que confirme active en la sesión
-	// arrancada con ella; si el renderizador no puede confinar, el cliente no
+	// SandboxRoot pide al renderizador el confinamiento de Landlock y seccomp:
+	// el hijo aplica el ruleset de archivos y el filtro de red antes de leer el
+	// documento y el kernel deniega todo lo demás. Opt-in: vacío deja el
+	// comportamiento de siempre. El cliente pasa la bandera solo cuando el
+	// renderizador la declara en initialize (features.sandbox.supported) y
+	// exige que confirme active y network_active en la sesión arrancada con
+	// ella; si el renderizador no puede confinar archivos o red, el cliente no
 	// sirve renders sin confinamiento: devuelve un ErrUnavailable con el motivo
 	// y el llamador cae a su fallback documentado. Sandbox() informa lo que el
 	// sistema confirmó.
@@ -349,9 +350,10 @@ func (c *Client) ensure(ctx context.Context) error {
 		return fmt.Errorf("%w: the renderer cannot apply the requested sandbox: it does not advertise the landlock mechanism", ErrUnavailable)
 	}
 	// Fase 2: la bandera viaja, y la sesión arrancada con ella tiene que
-	// confirmar que el kernel aplicó el confinamiento. Un hijo que acepte la
-	// bandera y no confirme el confinamiento no es una sesión servible: el
-	// llamador cae a su fallback, nunca a un render sin confinamiento.
+	// confirmar que el kernel aplicó el confinamiento, archivos y red. Un hijo
+	// que acepte la bandera y no confirme una de las dos mitades no es una
+	// sesión servible: el llamador cae a su fallback, nunca a un render sin
+	// confinamiento.
 	if err := c.start(ctx, true); err != nil {
 		return err
 	}
@@ -366,6 +368,10 @@ func (c *Client) ensure(ctx context.Context) error {
 	if confirmed == nil || !confirmed.Active || confirmed.Root != requested {
 		_ = c.drop()
 		return fmt.Errorf("%w: the renderer did not confirm the sandbox for %q", ErrUnavailable, c.SandboxRoot)
+	}
+	if !confirmed.NetworkActive {
+		_ = c.drop()
+		return fmt.Errorf("%w: the renderer did not confirm the network part of the sandbox (seccomp) for %q", ErrUnavailable, c.SandboxRoot)
 	}
 	return nil
 }

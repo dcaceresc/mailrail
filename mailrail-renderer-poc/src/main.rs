@@ -15,6 +15,7 @@
 //!                     [--resources <dir>|--map <file>] [--idle-timeout-ms <n>]
 //!                     [--max-frame-bytes <n>]
 //! render-poc probe    [--chromium <path>]
+//! render-poc socket-probe [--sandbox-root <dir>] <host> <port>
 //! ```
 //!
 //! `blitz` is the default engine, so the commands keep their original
@@ -69,6 +70,7 @@ usage:
   render-poc ipc      --stdio [--root <dir>] [--resources <dir>|--map <file>]
                       [--idle-timeout-ms <n>] [--max-frame-bytes <n>]
   render-poc probe    [--chromium <path>]
+  render-poc socket-probe [--sandbox-root <dir>] <host> <port>
 
 engine: blitz (default, CPU raster plus geometry) or servo (prebuilt servoshell,
         raster only, no layout geometry)
@@ -93,10 +95,17 @@ ipc: the persistent renderer over stdin/stdout. `--stdio` is required. Protocol
         document or any resource map, the renderer applies a Landlock ruleset
         that allows reading and executing only under <dir> (plus the font and
         library paths the engine needs to run) and denies everything else,
-        writes included. If Landlock is unavailable the process exits with
-        code 3 instead of running unsandboxed. `outline` and `bench` accept it
-        too; `render` does not, because it writes the output PNG.
+        writes included, and installs a seccomp filter that denies creating
+        sockets with EAFNOSUPPORT and connecting with EACCES. If either cannot
+        be applied the process exits with code 3 instead of running
+        unsandboxed. `outline`, `bench` and `socket-probe` accept it; `render`
+        does not, because it writes the output PNG.
         See docs/renderer/security-validation.md §5.3.
+socket-probe <host> <port>: attempts one TCP connection and prints one JSON
+        object with the outcome; the attempt is the experiment. With
+        --sandbox-root the kernel denies the socket creation (EAFNOSUPPORT,
+        os error 97) and the connection never leaves the process; without the
+        flag the connection goes out, which is what the filter prevents.
 
 Blitz fetches nothing: remote images stay blocked and are reported in the JSON.
 Servo is a browser engine: it runs scripts and fetches remote resources, and the
@@ -179,6 +188,7 @@ fn main() -> ExitCode {
         "serve" => serve_command(&rest),
         "ipc" => ipc_command(&rest),
         "probe" => probe_command(&rest),
+        "socket-probe" => socket_probe_command(&rest),
         other => Err(Failure::usage(format!(
             "unknown command {other:?}\n\n{USAGE}"
         ))),
@@ -745,6 +755,56 @@ fn apply_sandbox(flags: &Flags) -> Result<Option<SandboxStatus>, Failure> {
     sandbox::apply(Path::new(root))
         .map(Some)
         .map_err(Failure::sandbox)
+}
+
+/// `socket-probe [--sandbox-root <dir>] <host> <port>`: intenta una conexión
+/// TCP y reporta el resultado en una línea JSON, siempre con código 0 cuando
+/// el intento se puede informar. El intento es el experimento: con el sandbox
+/// el kernel deniega la creación del socket (EAFNOSUPPORT) y la conexión no
+/// sale del proceso; sin la bandera la conexión sale. Un nombre de host que
+/// necesite resolución falla igual dentro del sandbox: Landlock deniega
+/// `/etc/hosts` y el filtro deniega el socket de DNS.
+fn socket_probe_command(args: &[String]) -> Result<(), Failure> {
+    let (flags, args) = parse_flags(args, &["sandbox-root"])?;
+    apply_sandbox(&flags)?;
+    if args.len() != 2 {
+        return Err(Failure::usage(format!(
+            "socket-probe needs a host and a port\n\n{USAGE}"
+        )));
+    }
+    let host = args[0].clone();
+    let port: u16 = args[1].parse().map_err(|_| {
+        Failure::usage(format!(
+            "socket-probe needs a port number, got {:?}\n\n{USAGE}",
+            args[1]
+        ))
+    })?;
+
+    // Una IP literal no consulta el resolver: el intento es exactamente un
+    // `socket()` y un `connect()`, que es lo que el filtro deniega.
+    let attempt = match host.parse::<std::net::IpAddr>() {
+        Ok(ip) => std::net::TcpStream::connect(std::net::SocketAddr::new(ip, port)),
+        Err(_) => std::net::TcpStream::connect((host.as_str(), port)),
+    };
+    let (connected, peer, error) = match attempt {
+        Ok(stream) => (
+            true,
+            stream.peer_addr().ok().map(|peer| peer.to_string()),
+            None,
+        ),
+        Err(error) => (false, None, Some(error.to_string())),
+    };
+    println!(
+        "{}",
+        serde_json::json!({
+            "host": host,
+            "port": port,
+            "connected": connected,
+            "peer": peer,
+            "error": error,
+        })
+    );
+    Ok(())
 }
 
 /// `probe [--chromium <path>]`: measured evidence that both engines ignore
