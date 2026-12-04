@@ -37,12 +37,12 @@ Leyenda: **[x]** hecho y verificado · **[~]** parcial, con la parte que falta d
 | C.2 | Texto nativo con color, negrita y cursiva | [x] | commits `723b3c0`, `8e939b2` |
 | C.3 | Scroll y redimensionado con espera | [x] | `cmd/render-viewer/model.go` |
 | C.4 | Enlaces: foco por teclado y confirmación antes de abrir | [x] | pruebas del modelo |
-| C.5 | Imágenes SIXEL en modo híbrido, con limpieza | [x] Linux · [ ] Windows Terminal | commit `a1d3f79`, captura en `foot` |
+| C.5 | Imágenes SIXEL en modo híbrido, con limpieza | [x] | commits `a1d3f79` y verificación en Windows Terminal 1.25.3131.0 (ver C.10); captura en `foot` |
 | C.6 | Bytes por imagen y escalado a la caja | [x] bytes · [~] escalado: en Windows no hay tamaño de celda | commit `b81f2e6` |
 | C.7 | Modo visual con capa de interacción y `hit_test` | [x] | commit `243175b`, revisión aprobada |
 | C.8 | Comparación medida de los dos modos | [x] | tabla en docs/renderer/interactive-viewer.md |
-| C.9 | Tamaño de celda del terminal en Windows | [~] | implementado con área de cliente entre rejilla, leyendo la consola con `CONOUT$`; **sin validar en una consola real**, porque este entorno no tiene ventana (commit `bb13dbe`) |
-| **C.10** | **Verificar SIXEL y OSC 8 en Windows Terminal** | [ ] | hoy solo validado en `foot` |
+| C.9 | Tamaño de celda del terminal en Windows | [~] | implementado con área de cliente entre rejilla, leyendo la consola con `CONOUT$` (commit `bb13dbe`). Ejecutado en esta máquina Windows, en una consola propia (`CREATE_NEW_CONSOLE`) y en Windows Terminal 1.25.3131.0: **la medida sigue sin obtenerse**. Toda consola aquí es una pseudoconsola —`GetConsoleWindow` devuelve un HWND de clase `PseudoConsoleWindow`, `GetClientRect` informa 0×0 y `GetConsoleScreenBufferInfo` una rejilla de 120×30—, así que el visor escribe `no cell metrics: 1:1 css px` y no hay ninguna ventana de clase `ConsoleWindowClass` que medir |
+| **C.10** | **Verificar SIXEL y OSC 8 en Windows Terminal** | [~] | **SIXEL verificado en Windows Terminal 1.25.3131.0**: la barra de estado dice `1 sixel · per-image bytes` y la captura de la ventana muestra el ráster en la paleta del DCS —`#30` verde 2173 px, `#35` cian 2214 px, `#185` magenta 2214 px, caja de 163×41 px en (43,115)—; la misma vista con `-graphics=none` no deja ningún píxel de esa paleta en la zona de la imagen (0 en toda la ventana con `PrintWindow`). OSC 8 sigue sin probar |
 | C.11 | Selección de texto y portapapeles | [x] | commit `4244730`: selección anclada al documento, copia por OSC 52 con tope y saneamiento |
 | C.12 | Ratón en modo híbrido | [x] | commit `4244730`: clic con confirmación y rueda, compartido con el modo visual |
 | C.13 | Kitty Graphics Protocol | [−] fuera de alcance por decisión del usuario | código en `4dc193b`; no se requiere ni se mantiene como objetivo. SIXEL es el protocolo soportado |
@@ -104,8 +104,8 @@ Todo lo que sigue requiere ejecutarse en Windows: no se puede verificar desde Li
 
 | # | Tarea | Por qué necesita Windows |
 | --- | --- | --- |
-| C.9b | Verificar la medida de celda en una consola real | `GetConsoleWindow` devuelve 0 sin ventana; el entorno de pruebas no tiene consola |
-| C.10 | SIXEL y OSC 8 en Windows Terminal | Solo validado en `foot`; el soporte gráfico de Windows Terminal no está comprobado |
+| C.9b | Verificar la medida de celda en una consola real | Ya ejecutado en Windows: la consola propia existe (`GetConsoleWindow` distinto de 0, visible) pero es una pseudoconsola —clase `PseudoConsoleWindow`, `GetClientRect` 0×0 frente a una rejilla de 120×30—, de modo que la medida no se obtiene y C.9 sigue en `[~]` |
+| C.10 | SIXEL y OSC 8 en Windows Terminal | SIXEL comprobado visualmente en Windows Terminal 1.25.3131.0; OSC 8 sigue sin probar |
 | D.10c bis | AppContainer para confinar archivos | Necesita `CreateAppContainerProfile` y lanzar con `PROC_THREAD_ATTRIBUTE_SECURITY_CAPABILITIES`; `os/exec` no lo permite, y una comprobación de compilación no prueba que confine |
 | D.10e | Confirmar el Job Object en Windows real | Las pruebas de aislamiento de Windows solo se han compilado aquí; ejecutarlas es lo que falta |
 
