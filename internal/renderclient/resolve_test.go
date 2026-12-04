@@ -88,18 +88,18 @@ func newResolveDirs(t *testing.T) resolveDirs {
 func TestResolveRendererFollowsTheDocumentedOrder(t *testing.T) {
 	tests := []struct {
 		name     string
-		setup    func(t *testing.T, dirs resolveDirs) (env, executable, workDir string)
+		setup    func(t *testing.T, dirs resolveDirs) (env, executable string)
 		wantPath func(dirs resolveDirs) string
 		wantRule string
 		wantOK   bool
 	}{
 		{
 			name: "la variable de entorno gana al hermano y al arbol de trabajo",
-			setup: func(t *testing.T, dirs resolveDirs) (string, string, string) {
+			setup: func(t *testing.T, dirs resolveDirs) (string, string) {
 				writeRendererFile(t, dirs.env, executableName("from-env"), true)
 				writeRendererFile(t, dirs.bin, executableName("mailrail-renderer"), true)
 				writeRendererFile(t, filepath.Dir(dirs.checkout("x")), executableName("render-poc"), true)
-				return dirs.envPath(executableName("from-env")), dirs.self, dirs.work
+				return dirs.envPath(executableName("from-env")), dirs.self
 			},
 			wantPath: func(dirs resolveDirs) string { return dirs.envPath(executableName("from-env")) },
 			wantRule: RendererRuleEnv,
@@ -107,10 +107,10 @@ func TestResolveRendererFollowsTheDocumentedOrder(t *testing.T) {
 		},
 		{
 			name: "un archivo que no es ejecutable se rechaza y sigue la busqueda",
-			setup: func(t *testing.T, dirs resolveDirs) (string, string, string) {
+			setup: func(t *testing.T, dirs resolveDirs) (string, string) {
 				rejected := writeNonExecutable(t, dirs.env, "renderer")
 				writeRendererFile(t, dirs.bin, executableName("mailrail-renderer"), true)
-				return rejected, dirs.self, dirs.work
+				return rejected, dirs.self
 			},
 			wantPath: func(dirs resolveDirs) string { return dirs.sibling(executableName("mailrail-renderer")) },
 			wantRule: RendererRuleSibling,
@@ -118,9 +118,9 @@ func TestResolveRendererFollowsTheDocumentedOrder(t *testing.T) {
 		},
 		{
 			name: "una ruta de la variable que no existe cae al hermano",
-			setup: func(t *testing.T, dirs resolveDirs) (string, string, string) {
+			setup: func(t *testing.T, dirs resolveDirs) (string, string) {
 				writeRendererFile(t, dirs.bin, executableName("mailrail-renderer"), true)
-				return dirs.envPath(executableName("missing-renderer")), dirs.self, dirs.work
+				return dirs.envPath(executableName("missing-renderer")), dirs.self
 			},
 			wantPath: func(dirs resolveDirs) string { return dirs.sibling(executableName("mailrail-renderer")) },
 			wantRule: RendererRuleSibling,
@@ -128,28 +128,18 @@ func TestResolveRendererFollowsTheDocumentedOrder(t *testing.T) {
 		},
 		{
 			name: "el hermano del ejecutable de Mailrail se encuentra solo",
-			setup: func(t *testing.T, dirs resolveDirs) (string, string, string) {
+			setup: func(t *testing.T, dirs resolveDirs) (string, string) {
 				writeRendererFile(t, dirs.bin, executableName("mailrail-renderer"), true)
-				return "", dirs.self, dirs.work
+				return "", dirs.self
 			},
 			wantPath: func(dirs resolveDirs) string { return dirs.sibling(executableName("mailrail-renderer")) },
 			wantRule: RendererRuleSibling,
 			wantOK:   true,
 		},
 		{
-			name: "el binario release del arbol de trabajo es el ultimo recurso",
-			setup: func(t *testing.T, dirs resolveDirs) (string, string, string) {
-				writeRendererFile(t, filepath.Dir(dirs.checkout("x")), executableName("render-poc"), true)
-				return "", dirs.self, dirs.work
-			},
-			wantPath: func(dirs resolveDirs) string { return dirs.checkout(executableName("render-poc")) },
-			wantRule: RendererRuleCheckout,
-			wantOK:   true,
-		},
-		{
 			name: "sin ninguna ruta ejecutable no hay binario",
-			setup: func(t *testing.T, dirs resolveDirs) (string, string, string) {
-				return dirs.envPath(executableName("missing-renderer")), dirs.self, dirs.work
+			setup: func(t *testing.T, dirs resolveDirs) (string, string) {
+				return dirs.envPath(executableName("missing-renderer")), dirs.self
 			},
 			wantOK: false,
 		},
@@ -157,8 +147,8 @@ func TestResolveRendererFollowsTheDocumentedOrder(t *testing.T) {
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
 			dirs := newResolveDirs(t)
-			env, executable, workDir := test.setup(t, dirs)
-			got, ok := ResolveRenderer(env, executable, workDir)
+			env, executable := test.setup(t, dirs)
+			got, ok := ResolveRenderer(env, executable)
 			if ok != test.wantOK {
 				t.Fatalf("ResolveRenderer found %v, want %v (%+v)", ok, test.wantOK, got)
 			}
@@ -182,11 +172,11 @@ func TestResolveRendererFollowsTheDocumentedOrder(t *testing.T) {
 // rellena rutas por suposición: sin ejecutable propio o sin directorio de
 // trabajo esas dos reglas no aparecen.
 func TestRendererCandidatesSkipTheRulesWithoutABase(t *testing.T) {
-	candidates := RendererCandidates("", "", "")
+	candidates := RendererCandidates("", "")
 	if len(candidates) != 0 {
 		t.Fatalf("candidates appear without any base: %+v", candidates)
 	}
-	onlyEnv := RendererCandidates("/renderer", "", "")
+	onlyEnv := RendererCandidates("/renderer", "")
 	if len(onlyEnv) != 1 || onlyEnv[0].Rule != RendererRuleEnv {
 		t.Fatalf("the environment rule is not the only one: %+v", onlyEnv)
 	}

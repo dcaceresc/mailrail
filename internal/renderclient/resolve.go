@@ -17,20 +17,12 @@ const (
 	// RendererRuleSibling indica que el binario vive junto al ejecutable de
 	// Mailrail instalado.
 	RendererRuleSibling = "sibling of the mailrail executable"
-	// RendererRuleCheckout indica que el binario es el release compilado dentro
-	// de este árbol de trabajo.
-	RendererRuleCheckout = "release build in this checkout"
 )
 
 const (
 	// rendererSiblingName es el nombre del ejecutable del renderizador que se
 	// busca junto al de Mailrail, sin el sufijo de la plataforma.
 	rendererSiblingName = "mailrail-renderer"
-	// RendererCheckoutBinary es la ruta relativa del binario release del
-	// renderizador dentro de un árbol de trabajo, tal como la produce la orden
-	// documentada `cargo build --release --manifest-path
-	// mailrail-renderer-poc/Cargo.toml`.
-	RendererCheckoutBinary = "mailrail-renderer-poc/target/release/render-poc"
 )
 
 // RendererBinary es el binario del renderizador que se va a ejecutar y la regla
@@ -49,24 +41,23 @@ type RendererCandidate struct {
 }
 
 // RendererCandidates enumera el orden documentado del binario del renderizador:
-// $MAILRAIL_RENDERER, el hermano del ejecutable de Mailrail y, en un árbol de
-// trabajo, el binario release compilado. executable y workDir vacíos solo
-// eliminan su regla: nunca se rellena una ruta por suposición.
-func RendererCandidates(env, executable, workDir string) []RendererCandidate {
+// $MAILRAIL_RENDERER y el hermano del ejecutable de Mailrail. No se busca en el
+// directorio de trabajo: ejecutar un binario que aparezca donde el usuario
+// abrió Mailrail sería ejecución de código ajena a su elección. executable
+// vacío solo elimina su regla: nunca se rellena una ruta por suposición.
+func RendererCandidates(env, executable string) []RendererCandidate {
 	var candidates []RendererCandidate
 	if env != "" {
 		candidates = append(candidates, RendererCandidate{Path: env, Rule: RendererRuleEnv})
 	}
 	if executable != "" {
+		directory := filepath.Dir(executable)
+		if absolute, err := filepath.Abs(directory); err == nil {
+			directory = absolute
+		}
 		candidates = append(candidates, RendererCandidate{
-			Path: filepath.Join(filepath.Dir(executable), rendererExecutableName(rendererSiblingName)),
+			Path: filepath.Join(directory, rendererExecutableName(rendererSiblingName)),
 			Rule: RendererRuleSibling,
-		})
-	}
-	if workDir != "" {
-		candidates = append(candidates, RendererCandidate{
-			Path: filepath.Join(workDir, filepath.FromSlash(rendererExecutableName(RendererCheckoutBinary))),
-			Rule: RendererRuleCheckout,
 		})
 	}
 	return candidates
@@ -76,8 +67,8 @@ func RendererCandidates(env, executable, workDir string) []RendererCandidate {
 // exista y sea ejecutable, junto con la regla que la eligió. Sin ninguna, el
 // segundo valor es false: el llamador decide qué decir en vez de arrancar un
 // proceso que no está.
-func ResolveRenderer(env, executable, workDir string) (RendererBinary, bool) {
-	for _, candidate := range RendererCandidates(env, executable, workDir) {
+func ResolveRenderer(env, executable string) (RendererBinary, bool) {
+	for _, candidate := range RendererCandidates(env, executable) {
 		if resolved, ok := executablePath(candidate.Path); ok {
 			return RendererBinary{Path: resolved, Rule: candidate.Rule}, true
 		}

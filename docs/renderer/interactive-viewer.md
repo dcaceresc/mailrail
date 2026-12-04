@@ -104,7 +104,6 @@ ejecutable; la regla que respondió queda escrita en la línea de pistas del vis
 | --- | --- | --- |
 | 1 | `$MAILRAIL_RENDERER`, si apunta a un ejecutable; un nombre sin separadores se busca en `PATH` | `$MAILRAIL_RENDERER` |
 | 2 | `mailrail-renderer.exe` (`mailrail-renderer` fuera de Windows) en el directorio del ejecutable de Mailrail en marcha | `sibling of the mailrail executable` |
-| 3 | El release compilado en el árbol de trabajo, `mailrail-renderer-poc/target/release/render-poc.exe` (`render-poc` fuera de Windows), relativo al directorio de trabajo | `release build in this checkout` |
 
 Una ruta de la variable que no existe o que no es ejecutable no se usa: la
 búsqueda continúa con la regla siguiente. En Windows cuenta como ejecutable un
@@ -118,7 +117,7 @@ hacer —la orden que compila el binario y la variable que apunta a uno ya
 compilado— en lugar de lamentar la ausencia:
 
 ```text
-No renderer: cargo build --release --manifest-path mailrail-renderer-poc/Cargo.toml, or set MAILRAIL_RENDERER.
+No renderer: set MAILRAIL_RENDERER or cargo build --release in mailrail-renderer-poc.
 ```
 
 La fila se recorta al ancho del terminal y cabe entera a partir de 120 columnas.

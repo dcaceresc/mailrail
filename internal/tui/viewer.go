@@ -40,7 +40,7 @@ type viewerClosedMsg struct{ err error }
 // variable para que las pruebas del visor integrado fijen el binario sin
 // depender del ejecutable ni del directorio de trabajo reales.
 var viewerRenderer = func() (renderclient.RendererBinary, bool) {
-	return renderclient.ResolveRenderer(os.Getenv(renderclient.RendererEnv), renderclient.SelfExecutable(), renderclient.WorkingDirectory())
+	return renderclient.ResolveRenderer(os.Getenv(renderclient.RendererEnv), renderclient.SelfExecutable())
 }
 
 // viewerStatus explica por qué la tecla no abriría el visor: falta el mensaje o
