@@ -3,8 +3,8 @@
 Estado de la etapa C del plan de la fase 2, tal como está en esta rebanada: el
 cliente Go del protocolo IPC persistente y un visor mínimo en Bubble Tea con dos
 modos de representación. El **modo híbrido** (por defecto) dibuja la geometría de
-Blitz con texto nativo, color ANSI, imágenes dibujadas con el protocolo de
-gráficos detectado (SIXEL o Kitty), selección de texto con
+Blitz con texto nativo, color ANSI, enlaces con OSC 8, imágenes dibujadas con el
+protocolo de gráficos detectado (SIXEL o Kitty), selección de texto con
 copia por OSC 52 y la capa de ratón (clic y rueda). El **modo visual** dibuja el
 viewport entero como un único raster con ese mismo protocolo y deja encima una
 capa de interacción.
@@ -56,6 +56,12 @@ mismas claves. `visual` se describe en [Modo visual](#modo-visual).
   `ESC[1m` para negrita, `ESC[3m` para cursiva y `ESC[4m` para subrayado. El
   color y los atributos se acumulan hasta el `ESC[0m` de fin de tirada, así que
   una cabecera conserva su color y gana negrita.
+- Cada enlace se emite dentro de una OSC 8: `ESC ] 8 ; ; <url> ST` antes de su
+  texto y `ESC ] 8 ; ; ST` al terminarlo, con el color y el subrayado de siempre
+  y el vídeo inverso del foco dentro de la misma secuencia. El destino se valida
+  antes de escribirlo: solo `http`, `https` y `mailto`, sin caracteres de control,
+  sin espacios y sin barra invertida. El detalle está en
+  [Enlaces: qué se emite](#enlaces-qué-se-emite-hoy).
 - Cuando el motor no informa del peso o de la cursiva (`available: false`), la
   tirada se dibuja sin el atributo: el visor no supone `400` ni las convierte en
   negrita por heurística.
@@ -286,6 +292,8 @@ son:
 | `ESC[2J` | borra la pantalla | al principio de **cada** frame y al salir |
 | `ESC[H` | cursor al origen | tras el borrado |
 | `ESC[<fila>;<col>H` | cursor a una celda (base 1) | antes de cada fila de texto y de cada imagen |
+| `ESC ] 8 ; ; <url> ST` | abre un hipervínculo OSC 8 sobre el texto que sigue | antes del color y de los atributos de la primera celda de un enlace, solo si el destino pasa la validación |
+| `ESC ] 8 ; ; ST` | cierra el hipervínculo | al terminar la tirada del enlace, antes del `ESC[0m` y sin cruzar nunca el fin de la fila |
 | `ESC _ G a=d,d=A,q=1 ESC \` | borra del terminal los gráficos colocados (borrado propio de Kitty) | en cada frame con Kitty, antes de los gráficos, y al salir |
 
 Con SIXEL, por imagen:
@@ -325,14 +333,45 @@ línea de estado lo dice.
 
 ### Enlaces: qué se emite hoy
 
-El visor no emite OSC 8. Un enlace se distingue por atributos de la tirada: el
-color que informa el motor y `ESC[4m` de subrayado, más `ESC[7m` de vídeo inverso
-cuando el enlace está enfocado. Medido con `-snapshot` sobre
-`mailrail-renderer-poc/fixtures/multi-line-links.html` (cuatro enlaces), el frame
-no contiene ningún byte `ESC ]` (`0x1b 0x5d`): ni OSC 8 ni OSC 52. La secuencia
-de un enlace es, por ejemplo, `ESC[38;2;20;80;143m` + `ESC[4m` + texto +
-`ESC[0m`. Generar `ESC ] 8 ; ; <href> ST` alrededor de cada enlace sigue
-pendiente, igual que su comprobación con un clic humano.
+Cada enlace va dentro de una OSC 8. La apertura es `ESC ] 8 ; ; <url> ST`
+(`0x1b 0x5d 0x38 0x3b 0x3b` + URL + `0x1b 0x5c`) y el cierre `ESC ] 8 ; ; ST`; el
+color del motor y `ESC[4m` de subrayado siguen ahí, y el `ESC[7m` del foco cae
+dentro de la misma secuencia, porque el `ESC[0m` de un cambio de atributos no
+cierra una OSC 8. El cierre va antes del `ESC[0m` de fin de tirada y cada fila
+cierra la suya, así que un enlace nunca cruza un salto de línea ni envuelve a la
+siguiente secuencia del frame.
+
+Medido con `-snapshot` sobre `mailrail-renderer-poc/fixtures/multi-line-links.html`
+(cuatro enlaces, uno de ellos partido en cuatro tiradas y otro con `mailto:`):
+13 aperturas con URL y 13 cierres, 26 apariciones de `ESC ]`, y el frame pasa de
+1.624 a 2.342 bytes. Un enlace se ve así:
+
+```text
+ESC ] 8 ; ; https://example.invalid/uno ST ESC[38;2;20;80;143m ESC[4m primero ESC ] 8 ; ; ST ESC[0m
+```
+
+El destino no se copia a la secuencia sin validarlo, con la misma regla que
+decide si se puede abrir —`http`, `https` y `mailto`, con host en los dos
+primeros— más el rechazo de los bytes que cerrarían la OSC 8 antes de tiempo:
+C0 (con `ESC` y `BEL`), DEL, C1, espacios, espacios anchos y la barra invertida.
+El href se revisa antes y después de normalizarlo, porque `url.Parse` convierte
+un espacio o una barra invertida en `%20` y `%5C`. Un destino rechazado deja el
+texto con su color y su subrayado y no emite ni un byte de OSC 8; el foco y el
+rechazo al abrirlo no cambian. Las pruebas están en
+`internal/tui/renderviewer/hyperlink_test.go`.
+
+Las dos secuencias son de ancho cero para el terminal y el visor sigue contando
+celdas, no bytes: el recorte con `…`, la selección, el vídeo inverso y la
+colocación del cursor no cambian. La prueba compara la misma tirada dibujada
+como enlace y como texto normal, y mide lo mismo con `ansi.StringWidth`.
+
+La copia por OSC 52 no se anida con esto: el payload se escribe después del
+frame, y el frame no deja ninguna OSC 8 abierta. Lo que falta es la comprobación
+con un clic humano: que Windows Terminal pinte el enlace subrayado y sin texto
+de más se ve en una captura, pero que además sea clicable solo lo demuestra una
+persona con el ratón. En esta máquina Windows 11 Pro con Windows Terminal
+1.25.3131.0 el cuerpo del frame es idéntico píxel a píxel antes y después del
+cambio, y el destino de un enlace no aparece como texto en la ventana.
 
 ### Limpieza: un escritor y un borrado por frame
 
@@ -474,7 +513,9 @@ El modo visual no dibuja un cuerpo vacío cuando no puede dibujar el raster:
 
 - Selección en el modo visual: la del modo híbrido ya está en
   [Selección y portapapeles](#selección-y-portapapeles-osc-52).
-- Hipervínculos OSC 8: el visor todavía no emite `ESC ] 8`, solo color, subrayado y vídeo inverso al enfocar el enlace.
+- Clic humano sobre un enlace con OSC 8: el frame emite la secuencia y Windows
+  Terminal la consume sin cambiar el texto, pero que el enlace sea clicable solo
+  lo puede comprobar una persona con el ratón.
 - Tamaño de celda en Windows: el raster se dibuja 1:1 y lo dice.
 
 ## Comparación de modos (5.3)
@@ -599,9 +640,9 @@ el aviso y el texto híbrido, nunca un panel vacío.
 
 - Tamaño de celda en Windows: queda documentado lo que haría falta y la ruta usa
   el respaldo 1:1, también para el raster del modo visual.
-- Hipervínculos OSC 8, la selección por ratón (arrastrar) y la selección en el
-  modo visual. La selección de teclado, la copia OSC 52 y el ratón (clic y
-  rueda) ya están en los dos modos.
+- La selección por ratón (arrastrar) y la selección en el
+  modo visual. La selección de teclado, la copia OSC 52, los enlaces con OSC 8 y
+  el ratón (clic y rueda) ya están en los dos modos.
 - `load_resources`, `get_metrics` y el gestor de recursos.
 - La decisión arquitectónica de `5.3`: la tabla está empezada con las filas
   medidas, pero faltan fidelidad de forma, fluidez y compatibilidad en terminales

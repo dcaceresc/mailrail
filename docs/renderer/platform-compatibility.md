@@ -15,7 +15,7 @@ Estado verificado del crate `mailrail-renderer-poc` y de la vía Go/cgo. Toda fi
 | Target MSVC | **Pendiente** | Sin probar |
 | Tamaño de celda en Windows | **No se obtiene, y no por falta de consola** | `TIOCGWINSZ` es de Unix. Medido aquí con el visor dentro de una consola propia (`CREATE_NEW_CONSOLE`) y en Windows Terminal 1.25.3131.0: `GetConsoleWindow` devuelve un HWND de clase `PseudoConsoleWindow`, `GetClientRect` informa 0×0 mientras `GetConsoleScreenBufferInfo` informa una rejilla de 120×30, y el visor imprime `no cell metrics: 1:1 css px`. Sin consola asociada `GetConsoleWindow` devuelve 0 y el resultado es el mismo. No hay ninguna ventana de clase `ConsoleWindowClass` en la sesión |
 
-Blitz compila, se enlaza y **renderiza en Windows**, no solo compila sus tipos. El tamaño de celda del terminal sigue sin obtenerse —de ahí que las imágenes se dibujen a 1:1— porque esta máquina hostea toda consola por ConPTY y el área de cliente que la medida necesita es 0×0. SIXEL sí está verificado en Windows Terminal, y desde la detección por `WT_SESSION` también se elige solo con `-graphics=auto`; Kitty queda fuera de alcance y OSC 8 todavía no se emite (ver abajo).
+Blitz compila, se enlaza y **renderiza en Windows**, no solo compila sus tipos. El tamaño de celda del terminal sigue sin obtenerse —de ahí que las imágenes se dibujen a 1:1— porque esta máquina hostea toda consola por ConPTY y el área de cliente que la medida necesita es 0×0. SIXEL sí está verificado en Windows Terminal, y desde la detección por `WT_SESSION` también se elige solo con `-graphics=auto`; Kitty queda fuera de alcance. Los enlaces se emiten con OSC 8 y el terminal los consume: falta el clic humano (ver abajo).
 
 ## Go + cgo con litehtml
 
@@ -33,7 +33,7 @@ Esta es la razón por la que el componente de renderizado sigue en Rust y no en 
 | SIXEL en Linux | Verificado en `foot` 1.28.0 (rama `spike/sixel`) |
 | SIXEL en Windows Terminal | **Funciona**: verificado visualmente en Windows Terminal 1.25.3131.0, con `-graphics=auto` y la detección por `WT_SESSION` |
 | Kitty Graphics Protocol | No probado; fuera de alcance por decisión del usuario |
-| OSC 8 | **El visor no emite OSC 8**: un enlace se dibuja con color, subrayado `ESC[4m` y vídeo inverso `ESC[7m` al enfocarlo, y un frame con cuatro enlaces no contiene ningún byte `ESC ]`. Sin secuencia que enviar, no hay nada que verificar en el terminal todavía |
+| OSC 8 | **Emitido**: `ESC ] 8 ; ; <url> ST` antes del texto de cada enlace y `ESC ] 8 ; ; ST` al terminarlo, con color, subrayado y el vídeo inverso del foco dentro. Un frame con cuatro enlaces lleva 13 aperturas y 13 cierres. Windows Terminal 1.25.3131.0 lo consume sin cambiar el texto visible (cuerpo idéntico píxel a píxel antes y después); que sea clicable necesita un clic humano |
 | Ratón | No probado |
 | Texto plano | Funciona siempre; es el respaldo obligatorio |
 
@@ -95,11 +95,35 @@ El DCS que emite el visor para esa imagen, por `-snapshot`, empieza en `\x1bP0;1
 
 ### OSC 8: qué emite hoy el visor
 
-Ningún byte. Con `-snapshot` sobre `mailrail-renderer-poc/fixtures/multi-line-links.html` (cuatro enlaces), el frame de 1.624 bytes no contiene ni una aparición de `ESC ]` (`0x1b 0x5d`), ni de OSC 8 ni de OSC 52; el enlace se distingue por atributos: `ESC[38;2;20;80;143m` + `ESC[4m` antes del texto y `ESC[0m` al final de la tirada, y `ESC[7m` cuando el enlace está enfocado. Por eso la mitad OSC 8 de C.10 sigue pendiente: falta que el visor genere `ESC ] 8 ; ; <href> ST` alrededor de cada enlace, y después una comprobación con un clic humano, porque la clicabilidad real no se puede medir desde aquí.
+`ESC ] 8 ; ; <url> ST` alrededor del texto de cada enlace, con el cierre
+`ESC ] 8 ; ; ST` antes del `ESC[0m` de fin de tirada. Con `-snapshot` sobre
+`mailrail-renderer-poc/fixtures/multi-line-links.html` (cuatro enlaces) el frame
+mide ahora 2.342 bytes, antes 1.624, y lleva 26 apariciones de `ESC ]`: 13
+aperturas con URL y 13 cierres, porque un enlace partido en cuatro tiradas emite
+la suya en cada una. El color `ESC[38;2;20;80;143m` y el subrayado `ESC[4m`
+siguen ahí, y el `ESC[7m` del foco cae dentro de la misma secuencia. El destino
+se valida antes de escribirlo —solo `http`, `https` y `mailto`, sin C0, DEL, C1,
+espacios ni barra invertida, revisado antes y después de normalizarlo—, y las dos
+secuencias son de ancho cero, así que el texto visible, el recorte y el cursor no
+cambian.
+
+Comprobación en Windows Terminal 1.25.3131.0, en una ventana creada con `wt.exe
+-w -1 --pos 40,40 --size 120,42 --title mailrail-osc8-check cmd.exe /c
+run-osc8.cmd`, donde `run-osc8.cmd` ejecuta el visor interactivo sobre el mismo
+fixture. La captura `PrintWindow` de la ventana (1129×853 px) muestra el texto
+del fixture sin ningún byte de la secuencia: ni `]8;;` ni la URL en pantalla, y
+la barra de estado dice `4 links`. La misma ventana y el mismo fixture con el
+binario anterior al cambio dan **0 píxeles distintos** en el cuerpo (las filas
+45–729 de la captura); las únicas diferencias están en la barra de estado y en
+la línea de pista, que llevan tiempos (`41ms` frente a `44ms`) y un aviso de
+ratón de la ventana nueva, no el hipervínculo.
+
+Lo que no se puede medir desde aquí es el clic: que el terminal abra la URL al
+pulsarla necesita una persona con el ratón delante de la ventana.
 
 ## Qué falta para cerrar la etapa
 
 1. Instalar el enlazador mingw y ejecutar `cargo build --target x86_64-pc-windows-gnu`.
 2. Ejecutar el `render-poc` compilado en Windows real o virtualizado y comparar el PNG con el de Linux.
 3. Sustituir la medición de memoria basada en `/proc` por una equivalente en Windows.
-4. Implementar OSC 8 en los enlaces del visor y comprobarlo con un clic humano en Windows Terminal; SIXEL ya está verificado en esta máquina y Kitty queda fuera de alcance.
+4. Comprobar con un clic humano que un enlace con OSC 8 abre la URL en Windows Terminal; la secuencia ya se emite y el terminal la consume (SIXEL está verificado en esta máquina y Kitty queda fuera de alcance).

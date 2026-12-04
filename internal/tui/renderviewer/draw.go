@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"math"
 	"strings"
+	"unicode"
 
 	"github.com/charmbracelet/x/ansi"
 	"github.com/rivo/uniseg"
@@ -30,6 +31,11 @@ type canvas struct {
 	text       [][]string
 	style      [][]cellStyle
 	taken      [][]bool
+	// link guarda el destino de hipervínculo ya validado de cada celda. Una
+	// celda sin enlace lleva la cadena vacía. No es un atributo de dibujo: la
+	// OSC 8 se abre y se cierra alrededor de la tirada, así que un cambio de
+	// color o de vídeo inverso dentro del enlace no lo interrumpe.
+	link [][]string
 	// label marca las celdas que escribieron etiquetas de imagen generadas por
 	// el visor. No son texto del mensaje: la selección no las copia.
 	label [][]bool
@@ -42,12 +48,14 @@ func newCanvas(cols, rows int) *canvas {
 		text:  make([][]string, rows),
 		style: make([][]cellStyle, rows),
 		taken: make([][]bool, rows),
+		link:  make([][]string, rows),
 		label: make([][]bool, rows),
 	}
 	for row := 0; row < rows; row++ {
 		c.text[row] = make([]string, cols)
 		c.style[row] = make([]cellStyle, cols)
 		c.taken[row] = make([]bool, cols)
+		c.link[row] = make([]string, cols)
 		c.label[row] = make([]bool, cols)
 	}
 	return c
@@ -55,8 +63,8 @@ func newCanvas(cols, rows int) *canvas {
 
 // put escribe un clúster en una columna y devuelve cuántas celdas ocupó. Un clúster
 // ancho marca su segunda celda como continuación, para que el dibujante de línea
-// la salte.
-func (c *canvas) put(row, col int, cluster string, style cellStyle, label bool) int {
+// la salte. `href` es el destino del enlace ya validado, o vacío.
+func (c *canvas) put(row, col int, cluster string, style cellStyle, href string, label bool) int {
 	width := uniseg.StringWidth(cluster)
 	if width <= 0 {
 		return 0
@@ -71,6 +79,7 @@ func (c *canvas) put(row, col int, cluster string, style cellStyle, label bool) 
 		}
 		c.taken[row][index] = true
 		c.style[row][index] = style
+		c.link[row][index] = href
 		c.label[row][index] = label
 		if cell == 0 {
 			c.text[row][index] = cluster
@@ -82,7 +91,7 @@ func (c *canvas) put(row, col int, cluster string, style cellStyle, label bool) 
 // textRun dibuja una tirada dentro de su propia caja: el presupuesto impide que
 // invada a la vecina, que es lo que mantiene legible el texto proporcional aunque
 // un rango de píxeles CSS nunca se corresponda exactamente con una celda.
-func (c *canvas) textRun(row, col, budget int, text string, style cellStyle, label bool) {
+func (c *canvas) textRun(row, col, budget int, text string, style cellStyle, href string, label bool) {
 	if row < 0 || row >= c.rows || budget <= 0 {
 		return
 	}
@@ -99,16 +108,17 @@ func (c *canvas) textRun(row, col, budget int, text string, style cellStyle, lab
 		if written+width > budget {
 			// La caja de la tirada es más estrecha que su texto, algo que ocurre
 			// con fuente proporcional. Marcar el corte evita que lo dibujado
-			// aparente ser la tirada completa.
+			// aparente ser la tirada completa. La marca se queda dentro del
+			// enlace: misma celda, misma anchura.
 			if lastWritten >= 0 {
-				c.overwrite(row, lastWritten, "…", style, label)
+				c.overwrite(row, lastWritten, "…", style, href, label)
 			}
 			return
 		}
 		if position >= 0 && position < c.cols {
 			lastWritten = position
 		}
-		position += c.put(row, position, cluster, style, label)
+		position += c.put(row, position, cluster, style, href, label)
 		written += width
 		if position >= c.cols {
 			return
@@ -118,12 +128,13 @@ func (c *canvas) textRun(row, col, budget int, text string, style cellStyle, lab
 
 // overwrite sustituye una celda que esta tirada ya escribió; sirve para la marca
 // de corte.
-func (c *canvas) overwrite(row, col int, cluster string, style cellStyle, label bool) {
+func (c *canvas) overwrite(row, col int, cluster string, style cellStyle, href string, label bool) {
 	if row < 0 || row >= c.rows || col < 0 || col >= c.cols {
 		return
 	}
 	c.text[row][col] = cluster
 	c.style[row][col] = style
+	c.link[row][col] = href
 	c.taken[row][col] = true
 	c.label[row][col] = label
 }
@@ -174,6 +185,12 @@ func (c *canvas) selectedText(box renderclient.Box) string {
 
 // line dibuja una fila. Los huecos finales no aportan nada y los cambios de estilo
 // se emiten solo donde ocurren.
+//
+// El hipervínculo envuelve la tirada: se abre antes del color y de los atributos
+// de la primera celda del enlace y se cierra al terminarla, siempre antes del
+// reinicio de atributos (`ESC[0m`) que sigue, así que ningún reinicio del medio
+// lo cancela. Las dos secuencias de OSC 8 son de ancho cero, de modo que el
+// recorte, la selección y el cursor siguen contando las mismas celdas.
 func (c *canvas) line(row int) string {
 	last := c.cols
 	for last > 0 && !(c.taken[row][last-1] && c.text[row][last-1] != "") && !c.style[row][last-1].reverse {
@@ -182,12 +199,15 @@ func (c *canvas) line(row int) string {
 	var out strings.Builder
 	var current cellStyle
 	open := false
+	href := ""
 	for col := 0; col < last; col++ {
 		style := cellStyle{}
 		text := " "
+		cellHref := ""
 		if c.taken[row][col] {
 			style = c.style[row][col]
 			text = c.text[row][col]
+			cellHref = c.link[row][col]
 			if text == "" {
 				// Continuación de un clúster ancho dibujado en la celda previa.
 				continue
@@ -196,6 +216,16 @@ func (c *canvas) line(row int) string {
 			// Celda vacía dentro de la selección: se dibuja invertida para que
 			// el alcance del rectángulo sea visible.
 			style = c.style[row][col]
+		}
+		if cellHref != href {
+			if href != "" {
+				out.WriteString(hyperlinkClose)
+				href = ""
+			}
+			if sequence, ok := hyperlinkOpen(cellHref); ok {
+				out.WriteString(sequence)
+				href = cellHref
+			}
 		}
 		if style != current || (!open && style != (cellStyle{})) {
 			if open {
@@ -210,10 +240,58 @@ func (c *canvas) line(row int) string {
 		}
 		out.WriteString(text)
 	}
+	if href != "" {
+		out.WriteString(hyperlinkClose)
+	}
 	if open {
 		out.WriteString("\x1b[0m")
 	}
 	return out.String()
+}
+
+// hyperlinkClose cierra una OSC 8: el parámetro de URI vacío termina el enlace.
+const hyperlinkClose = "\x1b]8;;\x1b\\"
+
+// hyperlinkOpen construye la apertura de una OSC 8, `ESC ] 8 ; ; <url> ST`, para
+// un enlace del mensaje. El href no se copia a la secuencia sin validarlo: la
+// misma regla que decide si se puede abrir, más el rechazo de los bytes que
+// cerrarían la secuencia antes de tiempo. Sin destino válido no se abre nada y el
+// texto conserva su color y su subrayado.
+func hyperlinkOpen(href string) (string, bool) {
+	target, ok := hyperlinkTarget(href)
+	if !ok {
+		return "", false
+	}
+	return "\x1b]8;;" + target + "\x1b\\", true
+}
+
+// hyperlinkTarget valida el destino de un enlace antes de escribirlo en una
+// secuencia. OpenableURL ya limita los esquemas a http, https y mailto y rechaza
+// los caracteres de control; aquí se añaden los espacios —incluidos los anchos—
+// y la barra invertida, que junto con ESC y BEL cerrarían o romperían la OSC 8.
+// El href se revisa antes de normalizarlo: url.Parse convierte un espacio o una
+// barra invertida en %20 y %5C, y el destino que se emite es el normalizado, así
+// que las dos formas tienen que pasar el filtro.
+func hyperlinkTarget(href string) (string, bool) {
+	if !hypertextSafe(href) {
+		return "", false
+	}
+	target, err := renderclient.OpenableURL(href)
+	if err != nil || !hypertextSafe(target) {
+		return "", false
+	}
+	return target, true
+}
+
+// hypertextSafe rechaza lo que cerraría la OSC 8 antes de tiempo o la rompería:
+// C0 (ESC y BEL incluidos), DEL, C1, la barra invertida y cualquier espacio.
+func hypertextSafe(value string) bool {
+	for _, r := range value {
+		if r <= 0x20 || r == 0x7f || r == '\\' || (r >= 0x80 && r <= 0x9f) || unicode.IsSpace(r) {
+			return false
+		}
+	}
+	return true
 }
 
 // sequence es el prefijo ANSI TrueColor y de atributos de un estilo. El color se
@@ -281,7 +359,11 @@ func layoutCanvas(layout renderclient.Layout, cols, rows int, focusHref string, 
 		if run.Href != "" && focusHref != "" && run.Href == focusHref {
 			style.reverse = true
 		}
-		canvas.textRun(row, int(math.Round(run.X/cellWidthPX)), int(math.Round(run.Width/cellWidthPX)), run.Text, style, false)
+		// Un href que no pasa la validación se dibuja como texto subrayado, sin
+		// OSC 8: el mensaje no puede inyectar una secuencia por el destino del
+		// enlace. El foco y el rechazo al abrirlo no cambian.
+		href, _ := hyperlinkTarget(run.Href)
+		canvas.textRun(row, int(math.Round(run.X/cellWidthPX)), int(math.Round(run.Width/cellWidthPX)), run.Text, style, href, false)
 	}
 	for index, image := range layout.ReportableImages() {
 		if drawnImage != nil && drawnImage(index) {
@@ -295,7 +377,7 @@ func layoutCanvas(layout renderclient.Layout, cols, rows int, focusHref string, 
 		// past its own box would collide with the paragraph beside the image.
 		budget := labelBudget(image.Width)
 		if label := imageLabel(image, budget); label != "" {
-			canvas.textRun(row, int(math.Round(image.X/cellWidthPX)), budget, label, cellStyle{dim: true}, true)
+			canvas.textRun(row, int(math.Round(image.X/cellWidthPX)), budget, label, cellStyle{dim: true}, "", true)
 		}
 	}
 	if selection != nil {

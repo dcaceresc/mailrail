@@ -47,7 +47,7 @@ Solo se puntúa lo medido. Donde una funcionalidad está pendiente, la puntuaci�
 
 **Puntuación ponderada: 8,5 / 10.**
 
-La nota de compatibilidad no es un 9 porque las tres comprobaciones de Windows —tamaño de celda, SIXEL y OSC 8— siguen sin observarse en esa máquina, y la de integración no es más alta porque un visor que no está en la aplicación todavía no está integrado.
+La nota de compatibilidad no es un 9 porque de las tres comprobaciones de Windows siguen sin observarse dos —el tamaño de celda, que ConPTY deja en 0×0, y el clic real de un enlace OSC 8, que necesita una persona—, mientras SIXEL y la emisión de OSC 8 ya están verificados en Windows Terminal, y la de integración no es más alta porque un visor que no está en la aplicación todavía no está integrado.
 
 ## Los cuatro modos, y cuál se usa
 
