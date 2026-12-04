@@ -2,7 +2,9 @@ package tui_test
 
 import (
 	"context"
+	"os"
 	"path/filepath"
+	"runtime"
 	"testing"
 	"time"
 
@@ -35,10 +37,27 @@ func viewerInbox(t *testing.T, read func(id string) (google.FormattedMessage, er
 	return deliver(t, m, cmd)
 }
 
+// rendererStub crea en dir un archivo que la plataforma acepta como ejecutable y
+// devuelve su ruta. No es un renderizador de verdad: sirve para que el orden de
+// búsqueda lo elija y el visor falle después al arrancarlo, que es el respaldo de
+// texto plano, sin depender de un renderizador instalado.
+func rendererStub(t *testing.T, dir string) string {
+	t.Helper()
+	name := "mailrail-renderer"
+	if runtime.GOOS == "windows" {
+		name += ".exe"
+	}
+	path := filepath.Join(dir, name)
+	if err := os.WriteFile(path, []byte("not a real renderer binary\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	return path
+}
+
 func TestOpenKeyShowsTheHTMLViewerFullScreenAndEscReturnsToTheSameMessage(t *testing.T) {
 	temp := t.TempDir()
 	t.Setenv("TMPDIR", temp)
-	t.Setenv("MAILRAIL_RENDERER", filepath.Join(temp, "missing-renderer"))
+	t.Setenv("MAILRAIL_RENDERER", rendererStub(t, temp))
 	m := viewerInbox(t, func(id string) (google.FormattedMessage, error) {
 		return google.FormattedMessage{HTML: "<p>Body for " + id + "</p>"}, nil
 	})
@@ -73,7 +92,7 @@ func TestOpenKeyShowsTheHTMLViewerFullScreenAndEscReturnsToTheSameMessage(t *tes
 func TestOpenKeyDoesNothingForAPlainTextMessage(t *testing.T) {
 	temp := t.TempDir()
 	t.Setenv("TMPDIR", temp)
-	t.Setenv("MAILRAIL_RENDERER", filepath.Join(temp, "missing-renderer"))
+	t.Setenv("MAILRAIL_RENDERER", rendererStub(t, temp))
 	s := bodySession{fakeSession: fakeSession{inbox: func(context.Context) ([]google.InboxMessage, error) {
 		return []google.InboxMessage{{ID: "plain"}}, nil
 	}}, read: func(string) (string, error) { return "Plain text body\nSecond line", nil }}
@@ -100,17 +119,26 @@ func TestOpenKeyDoesNothingForAPlainTextMessage(t *testing.T) {
 	}
 }
 
-func TestOpenKeyWithoutRendererExplainsItInTheStatusLine(t *testing.T) {
+func TestOpenKeyWithoutRendererSaysHowToBuildIt(t *testing.T) {
 	t.Setenv("MAILRAIL_RENDERER", "")
 	m := viewerInbox(t, func(id string) (google.FormattedMessage, error) {
 		return google.FormattedMessage{HTML: "<p>Body for " + id + "</p>"}, nil
 	})
+	// La fila de estado se recorta al ancho del terminal: el mensaje se mide en
+	// un ancho estrecho a propósito, para que quepa la parte accionable.
+	m, _ = m.Update(tea.WindowSizeMsg{Width: 100, Height: 24})
 	before := m.View()
 	m, cmd := typeText(m, "o")
 	if cmd != nil {
 		t.Fatal("o opened the viewer without a renderer binary")
 	}
-	checkView(t, m, []string{"MAILRAIL_RENDERER"}, []string{"Loading message.html", "plain text (Go)"})
+	// Sin binario en ninguna de las rutas del orden documentado la línea de
+	// estado dice cómo conseguirlo, no solo que falta: la orden de compilación
+	// exacta y la variable que apunta al binario ya compilado.
+	checkView(t, m, []string{
+		"cargo build --release in mailrail-renderer-poc",
+		"MAILRAIL_RENDERER",
+	}, []string{"Loading message.html", "plain text (Go)", "needs the renderer binary in"})
 	if m.View() == before {
 		t.Fatal("the status line did not say why the viewer stayed closed")
 	}

@@ -22,9 +22,11 @@ const (
 	// statusViewerNoBody explica por qué la tecla no abre el visor: no hay
 	// mensaje seleccionado con cuerpo HTML cargado.
 	statusViewerNoBody = "The full-screen viewer needs a message with an HTML body."
-	// statusViewerNoRenderer explica la ausencia del binario del renderizador,
-	// la única pieza externa que el visor necesita.
-	statusViewerNoRenderer = "The full-screen viewer needs the renderer binary in $MAILRAIL_RENDERER."
+	// statusViewerNoRenderer explica la ausencia del binario del renderizador
+	// cuando se agotó el orden de búsqueda documentado, y dice cómo conseguirlo:
+	// la orden que lo compila y la variable que apunta a uno ya compilado. Una
+	// fila de estado que solo lamenta la ausencia no deja salida.
+	statusViewerNoRenderer = "No renderer: set MAILRAIL_RENDERER or cargo build --release in mailrail-renderer-poc."
 )
 
 // viewerClosedMsg avisa el resultado de apagar la sesión del renderizador al
@@ -32,15 +34,22 @@ const (
 // mensaje solo alimenta la línea de estado.
 type viewerClosedMsg struct{ err error }
 
-// viewerStatus explica por qué la tecla no abriría el visor. Una cadena vacía
-// significa que hay mensaje, su cuerpo HTML ya está cargado y hay binario.
+// viewerRenderer resuelve el binario del renderizador en el orden documentado
+// en docs/renderer/interactive-viewer.md: $MAILRAIL_RENDERER, el hermano del
+// ejecutable de Mailrail y el release compilado en este árbol de trabajo. Es una
+// variable para que las pruebas del visor integrado fijen el binario sin
+// depender del ejecutable ni del directorio de trabajo reales.
+var viewerRenderer = func() (renderclient.RendererBinary, bool) {
+	return renderclient.ResolveRenderer(os.Getenv(renderclient.RendererEnv), renderclient.SelfExecutable(), renderclient.WorkingDirectory())
+}
+
+// viewerStatus explica por qué la tecla no abriría el visor: falta el mensaje o
+// su cuerpo HTML. El binario del renderizador se resuelve aparte, en openViewer,
+// para usar la misma ruta que se comprobó.
 func (m *model) viewerStatus() string {
 	if len(m.items) == 0 || m.cursor >= len(m.items) || m.items[m.cursor].unavailable ||
 		m.bodyID != m.items[m.cursor].id || m.bodyHTML == "" {
 		return statusViewerNoBody
-	}
-	if os.Getenv("MAILRAIL_RENDERER") == "" {
-		return statusViewerNoRenderer
 	}
 	return ""
 }
@@ -54,12 +63,17 @@ var newViewerEngine = func(client *renderclient.Client) renderviewer.Engine {
 
 // openViewer prepara el documento del mensaje en un directorio temporal que el
 // renderizador puede leer (RootFor del archivo), construye la sesión del
-// renderizador con el binario de $MAILRAIL_RENDERER y cambia la vista al visor
-// a pantalla completa. Sin las condiciones reunidas la tecla no hace nada y la
-// línea de estado dice por qué: la TUI no se rompe.
+// renderizador con el binario que resuelve el orden documentado y cambia la vista
+// al visor a pantalla completa. Sin las condiciones reunidas la tecla no hace
+// nada y la línea de estado dice por qué y qué hacer: la TUI no se rompe.
 func (m *model) openViewer() tea.Cmd {
 	if status := m.viewerStatus(); status != "" {
 		m.viewerNotice = status
+		return nil
+	}
+	renderer, ok := viewerRenderer()
+	if !ok {
+		m.viewerNotice = statusViewerNoRenderer
 		return nil
 	}
 	m.viewerNotice = ""
@@ -81,7 +95,7 @@ func (m *model) openViewer() tea.Cmd {
 		return nil
 	}
 	client := &renderclient.Client{
-		Binary:         os.Getenv("MAILRAIL_RENDERER"),
+		Binary:         renderer.Path,
 		Root:           root,
 		ClientName:     "mailrail-render-viewer",
 		IdleTimeout:    viewerIdleTimeout,
@@ -98,7 +112,9 @@ func (m *model) openViewer() tea.Cmd {
 	// usó, con o sin soporte.
 	mode, note := renderviewer.DetectGraphics(renderviewer.GraphicsAuto, os.Getenv)
 	viewer.SetGraphics(mode, note)
-	viewer.SetImageNote("images: " + note)
+	// La pista de imágenes dice también qué regla del orden de búsqueda encontró
+	// el binario: nadie tiene que adivinar de dónde salió el renderizador.
+	viewer.SetImageNote("images: " + note + " · renderer: " + renderer.Rule)
 	if m.width > 0 && m.height > 0 {
 		viewer.Update(tea.WindowSizeMsg{Width: m.width, Height: m.height})
 	}

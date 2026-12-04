@@ -9,6 +9,9 @@ import (
 	"image/color"
 	"image/png"
 	"io"
+	"os"
+	"path/filepath"
+	"runtime"
 	"strings"
 	"sync"
 	"testing"
@@ -199,16 +202,33 @@ func stubViewerEngine(engine renderviewer.Engine) func() {
 	return func() { newViewerEngine = previous }
 }
 
-// openWiredViewer prepara la bandeja con un mensaje HTML cargado, abre el
-// visor a pantalla completa con la tecla o y entrega su primer frame. Devuelve
-// el modelo, el escritor con lo que el visor haya escrito y el programa falso.
-func openWiredViewer(t *testing.T, out io.Writer) (*model, *recordingWriter, *recordingProgram) {
+// rendererStub crea en dir un archivo que la plataforma acepta como ejecutable.
+// El motor de estas pruebas es el falso, así que la ruta solo tiene que pasar el
+// orden de búsqueda del visor.
+func rendererStub(t *testing.T, dir string) string {
 	t.Helper()
-	t.Setenv("TMPDIR", t.TempDir())
+	name := "mailrail-renderer"
+	if runtime.GOOS == "windows" {
+		name += ".exe"
+	}
+	path := filepath.Join(dir, name)
+	if err := os.WriteFile(path, []byte("not a real renderer binary\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	return path
+}
+
+// wiredViewerModel prepara la bandeja con un mensaje HTML cargado y el motor
+// falso, sin abrir el visor: el binario del renderizador sale del orden de
+// búsqueda con un archivo temporal en $MAILRAIL_RENDERER.
+func wiredViewerModel(t *testing.T, out io.Writer) (*model, *recordingWriter, *recordingProgram) {
+	t.Helper()
+	temp := t.TempDir()
+	t.Setenv("TMPDIR", temp)
 	engine := &wiredEngine{}
 	engine.layout, engine.page = wiredLayout()
 	t.Cleanup(stubViewerEngine(engine))
-	t.Setenv("MAILRAIL_RENDERER", "stub-renderer")
+	t.Setenv(renderclient.RendererEnv, rendererStub(t, temp))
 	var m *model
 	if tm, ok := NewWithOutput(context.Background(), nil, out).(*model); ok {
 		m = tm
@@ -223,14 +243,23 @@ func openWiredViewer(t *testing.T, out io.Writer) (*model, *recordingWriter, *re
 	m.cursor = 0
 	m.bodyID = "beta"
 	m.bodyHTML = "<html><body><p>Hola</p><p>mundo</p></body></html>"
+	writer, ok := out.(*recordingWriter)
+	if out != nil && !ok {
+		t.Fatal("the wired viewer needs a recordingWriter")
+	}
+	return m, writer, program
+}
+
+// openWiredViewer abre el visor a pantalla completa con la tecla o y entrega su
+// primer frame. Devuelve el modelo, el escritor con lo que el visor haya escrito
+// y el programa falso.
+func openWiredViewer(t *testing.T, out io.Writer) (*model, *recordingWriter, *recordingProgram) {
+	t.Helper()
+	m, writer, program := wiredViewerModel(t, out)
 	if _, cmd := m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("o")}); cmd == nil {
 		t.Fatal("o did not open the viewer")
 	} else {
 		m.Update(cmd())
-	}
-	writer, ok := out.(*recordingWriter)
-	if out != nil && !ok {
-		t.Fatal("the wired viewer needs a recordingWriter")
 	}
 	return m, writer, program
 }
@@ -387,5 +416,41 @@ func TestViewerCloseClearsTheScreenAndDropsTheMouse(t *testing.T) {
 	}
 	if msg := program.wait(t); msg != tea.DisableMouse() {
 		t.Fatalf("closing the viewer asked the program for %v, want the mouse off", msg)
+	}
+}
+
+// TestViewerSaysWhichRuleFoundTheRenderer: la pista de imágenes nombra la regla
+// del orden documentado que eligió el binario, para que nadie tenga que adivinar
+// de dónde salió el renderizador.
+func TestViewerSaysWhichRuleFoundTheRenderer(t *testing.T) {
+	out := &recordingWriter{}
+	_, frames, _ := openWiredViewer(t, out)
+	if painted := frames.String(); !strings.Contains(painted, "renderer: "+renderclient.RendererRuleEnv) {
+		t.Fatalf("the hints do not name the matched rule: %q", painted)
+	}
+}
+
+// TestViewerOpensWithASiblingRenderer: con $MAILRAIL_RENDERER vacía el visor usa
+// el binario que resuelve el orden documentado, y la pista dice que lo encontró
+// la regla del hermano del ejecutable.
+func TestViewerOpensWithASiblingRenderer(t *testing.T) {
+	out := &recordingWriter{}
+	m, frames, _ := wiredViewerModel(t, out)
+	t.Setenv(renderclient.RendererEnv, "")
+	previous := viewerRenderer
+	viewerRenderer = func() (renderclient.RendererBinary, bool) {
+		return renderclient.RendererBinary{Path: "sibling-renderer", Rule: renderclient.RendererRuleSibling}, true
+	}
+	t.Cleanup(func() { viewerRenderer = previous })
+	if _, cmd := m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("o")}); cmd == nil {
+		t.Fatal("o did not open the viewer with the sibling renderer")
+	} else {
+		m.Update(cmd())
+	}
+	if view := m.View(); view != "" {
+		t.Fatalf("the TUI repainted while the viewer owned the screen: %q", view)
+	}
+	if painted := frames.String(); !strings.Contains(painted, "renderer: "+renderclient.RendererRuleSibling) {
+		t.Fatalf("the hints do not name the sibling rule: %q", painted)
 	}
 }
