@@ -35,6 +35,15 @@ const (
 	// resizeDebounce agrupa una ráfaga de redimensiones en una sola remaquetación.
 	// El renderizador no encola el trabajo intermedio por el cliente.
 	resizeDebounce = 150 * time.Millisecond
+
+	// dragThresholdCells es la distancia, en celdas y por eje, que el puntero
+	// debe recorrer para que una pulsación con movimiento cuente como arrastre.
+	// Dos celdas: un temblor de una celda entre pulsar y soltar sigue siendo un
+	// clic, que es lo que hacía la capa antes de seleccionar arrastrando, y a
+	// partir de ahí el gesto es deliberado. La unidad es la celda porque es lo
+	// único que informa el evento de ratón; el tamaño en píxeles de una celda no
+	// se conoce en todas las plataformas, así que el umbral no depende de él.
+	dragThresholdCells = 2
 )
 
 // Engine es la parte del cliente de render que necesita el visor. Es una
@@ -164,8 +173,11 @@ type Model struct {
 	selCursor cellPos
 	// mousePress es la celda donde empezó la pulsación izquierda y mousePressed
 	// dice que sigue pulsada: son lo que un arrastre convierte en selección.
+	// dragging dice que el arrastre ya empezó: manda sobre el clic, así que la
+	// respuesta de hit_test que llegue tarde no puede proponer el enlace.
 	mousePress   cellPos
 	mousePressed bool
+	dragging     bool
 
 	plain       []string
 	plainOffset int
@@ -478,8 +490,10 @@ func (m *Model) handleMouse(msg tea.MouseMsg) (tea.Model, tea.Cmd) {
 			return m, m.scrollBy(scrollRows)
 		case tea.MouseButtonLeft:
 			// La pulsación fija el ancla del arrastre; el objetivo del clic se
-			// resuelve más abajo, igual que siempre.
+			// resuelve más abajo, igual que siempre. Un clic nuevo vuelve a
+			// escuchar el resultado del motor: el arrastre anterior ya no manda.
 			m.mousePressed = true
+			m.dragging = false
 			m.mousePress = m.clampCell(cellPos{col: msg.X, row: msg.Y})
 		default:
 			return m, nil
@@ -509,19 +523,49 @@ func (m *Model) handleMouse(msg tea.MouseMsg) (tea.Model, tea.Cmd) {
 }
 
 // dragSelectionTo extiende la selección hasta la celda del arrastre, anclada
-// en la pulsación. Arrastrar es seleccionar texto, así que retira la
+// en la pulsación. Un movimiento menor que dragThresholdCells sigue siendo el
+// clic que empezó en la pulsación: no toca la confirmación pendiente ni abre
+// selección. Al llegar al umbral el arrastre manda, así que retira la
 // confirmación pendiente de un enlace y limpia el aviso anterior.
 func (m *Model) dragSelectionTo(col, row int) tea.Cmd {
+	head := m.clampCell(cellPos{col: col, row: row})
+	if !m.dragging && cellDistance(m.mousePress, head) < dragThresholdCells {
+		return nil
+	}
+	m.dragging = true
 	m.confirm = nil
-	m.applySelectionCells(m.mousePress, m.clampCell(cellPos{col: col, row: row}))
+	m.applySelectionCells(m.mousePress, head)
 	m.notice = ""
 	return nil
 }
 
+// cellDistance es la distancia de Chebyshev entre dos celdas: cuántas celdas
+// hay que recorrer en el eje que más se movió. Se mide por eje porque el
+// evento de ratón llega en celdas y el tamaño de una celda no se conoce en
+// todas las plataformas, así que una media entre ejes inventaría una.
+func cellDistance(a, b cellPos) int {
+	cols, rows := a.col-b.col, a.row-b.row
+	if cols < 0 {
+		cols = -cols
+	}
+	if rows < 0 {
+		rows = -rows
+	}
+	if rows > cols {
+		return rows
+	}
+	return cols
+}
+
 // handleHitTest adopta el resultado del clic. Abrir un enlace sigue siendo el
 // único paso que sale del terminal, así que un clic solo propone el enlace: la
-// confirmación explícita sigue haciendo falta.
+// confirmación explícita sigue haciendo falta. Mientras un arrastre está en
+// curso el resultado se descarta entero: la pulsación que lo pidió ya no es un
+// clic, y adoptarlo volvería a crear la confirmación que el arrastre retiró.
 func (m *Model) handleHitTest(msg hitTestMsg) (tea.Model, tea.Cmd) {
+	if m.dragging {
+		return m, nil
+	}
 	if msg.err != nil {
 		m.notice = "hit test: " + statusForError(msg.err)
 		return m, nil

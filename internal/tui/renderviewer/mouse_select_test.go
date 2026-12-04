@@ -85,6 +85,99 @@ func TestMouseDragCancelsAPendingLinkConfirmation(t *testing.T) {
 	}
 }
 
+// TestMouseJitterKeepsTheLinkClick fija el umbral del arrastre por abajo: un
+// temblor menor que el umbral entre pulsar y soltar sigue siendo el clic que
+// empezó en la pulsación. La confirmación del enlace se conserva y no nace
+// ninguna selección.
+func TestMouseJitterKeepsTheLinkClick(t *testing.T) {
+	engine := &fakeEngine{}
+	viewer, _ := mouseFrame(t, engine)
+	// La celda (20,0) cae dentro del enlace del fixture.
+	driveMouse(t, viewer, tea.MouseMsg{X: 20, Y: 0, Action: tea.MouseActionPress, Button: tea.MouseButtonLeft})
+	if viewer.confirm == nil {
+		t.Fatal("the press did not propose the link confirmation")
+	}
+	// Umbral - 1: una celda en cada eje no es un arrastre.
+	viewer.Update(tea.MouseMsg{X: 21, Y: 1, Action: tea.MouseActionMotion, Button: tea.MouseButtonLeft})
+	if viewer.sel.active {
+		t.Fatalf("a one-cell jitter started a selection: %+v", viewer.sel)
+	}
+	if viewer.confirm == nil {
+		t.Fatal("a one-cell jitter cancelled the link confirmation")
+	}
+	driveMouse(t, viewer, tea.MouseMsg{X: 21, Y: 1, Action: tea.MouseActionRelease, Button: tea.MouseButtonLeft})
+	if viewer.confirm == nil {
+		t.Fatal("the release after a jitter lost the link confirmation")
+	}
+	if viewer.sel.active {
+		t.Fatalf("the release after a jitter left a selection: %+v", viewer.sel)
+	}
+}
+
+// TestMouseMotionAtTheThresholdStartsTheDrag fija el umbral por arriba: en el
+// umbral exacto ya no es un clic. La misma distancia en columnas que en filas
+// abre la selección y retira la confirmación pendiente, porque la distancia se
+// mide por eje.
+func TestMouseMotionAtTheThresholdStartsTheDrag(t *testing.T) {
+	for _, moved := range []cellPos{{col: 18, row: 0}, {col: 20, row: 2}} {
+		engine := &fakeEngine{}
+		viewer, _ := mouseFrame(t, engine)
+		driveMouse(t, viewer, tea.MouseMsg{X: 20, Y: 0, Action: tea.MouseActionPress, Button: tea.MouseButtonLeft})
+		if viewer.confirm == nil {
+			t.Fatal("the press did not propose the link confirmation")
+		}
+		driveMouse(t, viewer, tea.MouseMsg{X: moved.col, Y: moved.row, Action: tea.MouseActionMotion, Button: tea.MouseButtonLeft})
+		if viewer.confirm != nil {
+			t.Fatalf("motion to %+v kept the link confirmation pending", moved)
+		}
+		if !viewer.sel.active {
+			t.Fatalf("motion to %+v did not start a selection", moved)
+		}
+	}
+}
+
+// TestHitTestArrivingDuringADragDoesNotConfirm: el arrastre manda. La respuesta
+// de la pulsación que empezó el arrastre puede llegar cuando el arrastre ya
+// retiró la confirmación; no puede volver a crearla, ni siquiera después del
+// soltado. Un clic nuevo vuelve a proponer el enlace.
+func TestHitTestArrivingDuringADragDoesNotConfirm(t *testing.T) {
+	engine := &fakeEngine{}
+	viewer, _ := mouseFrame(t, engine)
+	// La pulsación pide el objetivo al motor; su respuesta se queda en vuelo.
+	_, cmd := viewer.Update(tea.MouseMsg{X: 20, Y: 0, Action: tea.MouseActionPress, Button: tea.MouseButtonLeft})
+	if cmd == nil {
+		t.Fatal("the press did not ask the engine for the click target")
+	}
+	// El arrastre empieza antes de que la respuesta llegue.
+	viewer.Update(tea.MouseMsg{X: 5, Y: 3, Action: tea.MouseActionMotion, Button: tea.MouseButtonLeft})
+	if !viewer.sel.active {
+		t.Fatal("the drag did not start a selection")
+	}
+	for _, answer := range runCmd(t, cmd) {
+		viewer.Update(answer)
+	}
+	if viewer.confirm != nil {
+		t.Fatal("a hit-test result arriving during the drag resurrected the link confirmation")
+	}
+	if !viewer.sel.active {
+		t.Fatal("the late hit-test result ended the drag selection")
+	}
+	// Tampoco después del soltado: la respuesta en vuelo describe el clic que
+	// el arrastre ya había sustituido.
+	viewer.Update(tea.MouseMsg{X: 5, Y: 3, Action: tea.MouseActionRelease, Button: tea.MouseButtonLeft})
+	for _, answer := range runCmd(t, cmd) {
+		viewer.Update(answer)
+	}
+	if viewer.confirm != nil {
+		t.Fatal("a hit-test result arriving after the release resurrected the link confirmation")
+	}
+	// Un clic nuevo sí propone el enlace: el arrastre no deja el visor sordo.
+	driveMouse(t, viewer, tea.MouseMsg{X: 20, Y: 0, Action: tea.MouseActionPress, Button: tea.MouseButtonLeft})
+	if viewer.confirm == nil {
+		t.Fatal("a new click after the drag no longer proposes the link")
+	}
+}
+
 // TestMousePressAndReleaseWithoutMotionDoesNotSelect: un clic sin arrastre no
 // deja selección y sigue preguntando al motor por el objetivo del clic.
 func TestMousePressAndReleaseWithoutMotionDoesNotSelect(t *testing.T) {

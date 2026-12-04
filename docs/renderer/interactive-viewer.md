@@ -5,9 +5,9 @@ cliente Go del protocolo IPC persistente y un visor mínimo en Bubble Tea con do
 modos de representación. El **modo híbrido** (por defecto) dibuja la geometría de
 Blitz con texto nativo, color ANSI, enlaces con OSC 8, imágenes dibujadas con el
 protocolo de gráficos detectado (SIXEL o Kitty), selección de texto con
-copia por OSC 52 y la capa de ratón (clic y rueda). El **modo visual** dibuja el
-viewport entero como un único raster con ese mismo protocolo y deja encima una
-capa de interacción.
+copia por OSC 52 y la capa de ratón (clic, arrastre y rueda). El **modo visual**
+dibuja el viewport entero como un único raster con ese mismo protocolo y deja
+encima una capa de interacción.
 El protocolo que se consume es el de `ipc-protocol.md`; el modo híbrido completo
 de la sección 5.1 del plan solo está implementado en parte, y este documento dice
 en qué parte. La comparación de `5.3` está empezada con lo que se pudo medir en la
@@ -86,9 +86,11 @@ mismas claves. `visual` se describe en [Modo visual](#modo-visual).
 - Selecciona texto con el teclado y lo copia al portapapeles del terminal con
   OSC 52; el detalle está en
   [Selección y portapapeles](#selección-y-portapapeles-osc-52).
-- El ratón funciona en los dos modos con la misma capa: la rueda desplaza y un
-  clic resuelve el objetivo con `hit_test`, siempre con la confirmación
-  explícita antes de abrir.
+- El ratón funciona en los dos modos con la misma capa: la rueda desplaza, un
+  clic resuelve el objetivo con `hit_test` y un arrastre selecciona texto, con
+  un umbral de movimiento que separa un gesto del otro. Siempre con la
+  confirmación explícita antes de abrir. El detalle está en
+  [Ratón: clic, arrastre y rueda](#ratón-clic-arrastre-y-rueda).
 
 ## Selección y portapapeles (OSC 52)
 
@@ -175,9 +177,59 @@ frame.
 - Comprobación en una terminal real de que el emulador acepta la secuencia y
   pega el texto: aquí solo se capturó el frame y la secuencia, no la respuesta
   del emulador.
-- Selección por ratón (arrastrar) y copiado con el ratón.
+- Comprobación manual del arrastre y del temblor: que un arrastre de dos celdas
+  seleccione y que un clic que tiembla una celda siga proponiendo el enlace. Las
+  pruebas del modelo cubren las dos cosas; la sesión con ratón real, no.
 - Selección en el modo visual.
 - Windows Terminal: verificar teclado, ratón y OSC 52 en esa plataforma.
+
+## Ratón: clic, arrastre y rueda
+
+La capa es una sola para los dos modos, híbrido y visual; solo cambia qué se
+dibuja en el cuerpo. El número de la celda sale del evento del terminal, así que
+el umbral del arrastre se mide en celdas y no en píxeles: el tamaño real de una
+celda no se conoce en todas las plataformas (ver C.9 en
+`phase2-stages.md`), y un umbral en píxeles tendría que inventarlo.
+
+| Gesto | Qué hace |
+|---|---|
+| rueda | un paso de scroll pedido a `scroll`; el dibujo se rehace con el desplazamiento que el renderizador confirma |
+| pulsación izquierda | pregunta el objetivo con `hit_test` y, sobre un enlace, propone la confirmación `Open <href> in the system browser? y/n`; en las filas de estado y fuera del panel no se pregunta al motor |
+| movimiento con el botón izquierdo pulsado a **menos de 2 celdas** del punto de la pulsación | sigue siendo un clic: no abre selección y la confirmación pendiente se conserva |
+| movimiento con el botón izquierdo pulsado a **2 celdas o más** en cualquier eje | empieza la selección de texto, anclada en la celda pulsada y recortada al panel; retira la confirmación pendiente y limpia el aviso |
+
+### El umbral: 2 celdas por eje
+
+La distancia es la de Chebyshev entre la celda pulsada y la del movimiento:
+cuenta el eje que más se movió, `|Δcolumna|` o `|Δfila|`, y vale
+**`dragThresholdCells = 2`**. Por eje y no euclídea porque una celda de terminal
+no es cuadrada —la correspondencia del visor es 5,5 × 22 px CSS— y una media
+entre los dos ejes inventaría una distancia que el terminal no informa.
+
+- **Umbral − 1 (1 celda).** El gesto es un clic. La confirmación propuesta por
+  la pulsación sigue en pie aunque el puntero se haya movido una celda en cada
+  eje, y no nace ninguna selección: es el comportamiento de la capa anterior al
+  arrastre, que ignoraba el movimiento.
+- **Umbral (2 celdas).** El gesto es un arrastre. La confirmación pendiente se
+  retira, la selección se abre en el acto con el ancla en la celda pulsada y la
+  cabeza en la celda alcanzada, y el movimiento siguiente la extiende.
+
+Toda la distancia se mide desde la celda de la pulsación, no desde el
+movimiento anterior, así que volver al punto de partida no convierte el arrastre
+en clic otra vez.
+
+### El arrastre manda sobre el clic
+
+La respuesta de `hit_test` viaja en una orden asíncrona, así que puede llegar
+cuando el arrastre ya empezó. Mientras el arrastre está en curso el visor
+descarta el resultado entero: no crea la confirmación, no escribe aviso y no
+mueve el foco, porque describe el clic que el arrastre ya sustituyó. Si se
+adoptara, la confirmación retirada por el arrastre volvería a aparecer sola.
+
+La marca del arrastre dura hasta la siguiente pulsación izquierda. Una respuesta
+que llegue después del soltado tampoco resucita la confirmación, porque también
+pertenece a la pulsación que el arrastre sustituyó; un clic nuevo vuelve a
+proponer el enlace con normalidad.
 
 ## Imágenes: SIXEL y Kitty
 
@@ -459,7 +511,10 @@ cajas en el visor. Fuera del área de contenido no se pregunta al motor.
 - **Confirmación.** Un clic sobre un enlace solo lo propone: la línea de ayuda
 pasa a `Open <href> in the system browser? y/n` y el enlace no sale del terminal
 hasta `y`. `Enter` sobre el enlace enfocado sigue el mismo camino. Los esquemas
-se validan antes de la confirmación y otra vez antes de entregar la URL.
+se validan antes de la confirmación y otra vez antes de entregar la URL. Un
+temblor de una celda sigue siendo el mismo clic y un arrastre de dos celdas ya
+es selección: el umbral y el descarte del `hit_test` tardío están en
+[Ratón: clic, arrastre y rueda](#ratón-clic-arrastre-y-rueda).
 - **Scroll.** `↑`/`↓`, `j`/`k`, `PgUp`/`PgDn`, `espacio`, `g`/`G` y la rueda del
 ratón piden el desplazamiento a `scroll`, y el raster nuevo se pide con el offset
 que el renderizador confirma; no se dibuja nada con el offset viejo.
@@ -640,9 +695,11 @@ el aviso y el texto híbrido, nunca un panel vacío.
 
 - Tamaño de celda en Windows: queda documentado lo que haría falta y la ruta usa
   el respaldo 1:1, también para el raster del modo visual.
-- La selección por ratón (arrastrar) y la selección en el
-  modo visual. La selección de teclado, la copia OSC 52, los enlaces con OSC 8 y
-  el ratón (clic y rueda) ya están en los dos modos.
+- La selección en el modo visual y la comprobación manual del arrastre en una
+  terminal con ratón. La selección de teclado, la copia OSC 52, los enlaces con
+  OSC 8, el arrastre que selecciona y el ratón (clic y rueda) ya están en los dos
+  modos; el umbral que separa clic y arrastre está en
+  [Ratón: clic, arrastre y rueda](#ratón-clic-arrastre-y-rueda).
 - `load_resources`, `get_metrics` y el gestor de recursos.
 - La decisión arquitectónica de `5.3`: la tabla está empezada con las filas
   medidas, pero faltan fidelidad de forma, fluidez y compatibilidad en terminales
@@ -1006,9 +1063,13 @@ una selección vacía (sin secuencia y con el aviso visible), el guardia del top
 de 64 KiB, la ausencia de bytes de control en el payload y que ningún camino
 sin la tecla `y` escribe en el portapapeles. Del ratón compartido: clic con
 `hit_test` y confirmación en los dos modos, rueda, clic en las filas de estado
-y clic fuera de enlace. De `-snapshot`: `-select` renderiza la selección
-invertida y `-copy` emite la secuencia; sin selección, `-copy` se niega con un
-error y ningún byte.
+y clic fuera de enlace; el arrastre selecciona y copia; el umbral separa los dos
+gestos (una celda de temblor conserva la confirmación del clic y dos celdas
+abren la selección, en columnas y en filas); y la respuesta de `hit_test` que
+llega con el arrastre en curso —o después del soltado— no propone el enlace,
+mientras un clic nuevo sí lo vuelve a proponer. De `-snapshot`: `-select`
+renderiza la selección invertida y `-copy` emite la secuencia; sin selección,
+`-copy` se niega con un error y ningún byte.
 
 De imágenes: detección por entorno (una terminal que no anuncia SIXEL nunca
 recibe una secuencia) y bandera explícita, recorte de la caja al frame y a las
