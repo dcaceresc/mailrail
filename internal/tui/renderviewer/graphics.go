@@ -222,6 +222,12 @@ func sixelEnvironment(getenv func(string) string) string {
 	case "wezterm":
 		return "TERM_PROGRAM=" + getenv("TERM_PROGRAM")
 	}
+	// Windows Terminal declara SIXEL con WT_SESSION, que solo pone una ventana
+	// suya. WT_PROFILE_ID o TERM_PROGRAM son contexto y no bastan: una variable
+	// desconocida nunca enciende los gráficos.
+	if session := strings.TrimSpace(getenv("WT_SESSION")); session != "" {
+		return "WT_SESSION=" + session
+	}
 	return ""
 }
 

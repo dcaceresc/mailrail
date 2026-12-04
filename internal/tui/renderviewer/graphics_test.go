@@ -28,6 +28,14 @@ func TestDetectGraphicsOnlyWhenTheTerminalAdvertisesSixel(t *testing.T) {
 		{"mlterm", map[string]string{"TERM": "mlterm"}, GraphicsSixel},
 		{"yaft", map[string]string{"TERM": "yaft-256color"}, GraphicsSixel},
 		{"wezterm", map[string]string{"TERM": "xterm-256color", "TERM_PROGRAM": "WezTerm"}, GraphicsSixel},
+		// Windows Terminal anuncia SIXEL con WT_SESSION, que solo existe dentro de
+		// una ventana suya. Es una capacidad declarada, como TERM o TERM_PROGRAM.
+		{"windows terminal", map[string]string{"TERM": "xterm-256color", "WT_SESSION": "f8a4c5ce-2a1b-4fc1-9b0e-3e7d2f6b9c11"}, GraphicsSixel},
+		{"windows terminal sin TERM", map[string]string{"WT_SESSION": "f8a4c5ce-2a1b-4fc1-9b0e-3e7d2f6b9c11"}, GraphicsSixel},
+		// Sin WT_SESSION, Windows Terminal es una terminal muda: WT_PROFILE_ID y
+		// TERM_PROGRAM son contexto, no una declaración de gráficos.
+		{"windows terminal sin WT_SESSION", map[string]string{"TERM": "xterm-256color", "WT_PROFILE_ID": "{574e775e-4f2a-5b96-ac1e-a2962a402336}", "TERM_PROGRAM": "herdr"}, GraphicsPlaceholders},
+		{"WT_SESSION vacío", map[string]string{"TERM": "xterm-256color", "WT_SESSION": "   "}, GraphicsPlaceholders},
 		{"plain xterm", map[string]string{"TERM": "xterm-256color"}, GraphicsPlaceholders},
 		{"kitty", map[string]string{"TERM": "xterm-kitty"}, GraphicsKitty},
 		{"no environment", map[string]string{}, GraphicsPlaceholders},

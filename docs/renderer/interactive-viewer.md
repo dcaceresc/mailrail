@@ -259,10 +259,12 @@ hace el dibujo 1:1.
 - `auto` elige por entorno, Kitty antes que SIXEL: `TERM` con `kitty` (por
   ejemplo `xterm-kitty`), `TERM_PROGRAM=kitty` o la presencia de
   `KITTY_WINDOW_ID` activan Kitty; `TERM` con `sixel` (`xterm-sixel`), `TERM`
-  igual a `foot`, `mlterm`, `yaft` o `mintty` (con o sin sufijo), o
-  `TERM_PROGRAM=WezTerm` activan SIXEL. Cualquier otra terminal se queda con
-  marcadores. La detección es por capacidad declarada, no una prueba activa de
-  la terminal.
+  igual a `foot`, `mlterm`, `yaft` o `mintty` (con o sin sufijo),
+  `TERM_PROGRAM=WezTerm` o la presencia de `WT_SESSION` —que solo pone una
+  ventana de Windows Terminal— activan SIXEL. Cualquier otra terminal se queda
+  con marcadores, y ninguna otra variable los enciende: `WT_PROFILE_ID` por sí
+  solo no basta. La detección es por capacidad declarada, no una prueba activa
+  de la terminal.
 
 El tamaño de celda es independiente de esa detección: se consulta igual con
 `-graphics=kitty` y con `-graphics=sixel`, y una terminal que anuncia gráficos
@@ -320,6 +322,17 @@ aproxima al más cercano de los dieciséis para que una foto no abra un paso por
 color. Una zona de más de 240 000 píxeles se reduce por muestreo entero; una
 secuencia de más de 1 MiB no se codifica: esa imagen conserva su marcador y la
 línea de estado lo dice.
+
+### Enlaces: qué se emite hoy
+
+El visor no emite OSC 8. Un enlace se distingue por atributos de la tirada: el
+color que informa el motor y `ESC[4m` de subrayado, más `ESC[7m` de vídeo inverso
+cuando el enlace está enfocado. Medido con `-snapshot` sobre
+`mailrail-renderer-poc/fixtures/multi-line-links.html` (cuatro enlaces), el frame
+no contiene ningún byte `ESC ]` (`0x1b 0x5d`): ni OSC 8 ni OSC 52. La secuencia
+de un enlace es, por ejemplo, `ESC[38;2;20;80;143m` + `ESC[4m` + texto +
+`ESC[0m`. Generar `ESC ] 8 ; ; <href> ST` alrededor de cada enlace sigue
+pendiente, igual que su comprobación con un clic humano.
 
 ### Limpieza: un escritor y un borrado por frame
 
@@ -461,7 +474,7 @@ El modo visual no dibuja un cuerpo vacío cuando no puede dibujar el raster:
 
 - Selección en el modo visual: la del modo híbrido ya está en
   [Selección y portapapeles](#selección-y-portapapeles-osc-52).
-- Hipervínculos OSC 8.
+- Hipervínculos OSC 8: el visor todavía no emite `ESC ] 8`, solo color, subrayado y vídeo inverso al enfocar el enlace.
 - Tamaño de celda en Windows: el raster se dibuja 1:1 y lo dice.
 
 ## Comparación de modos (5.3)
