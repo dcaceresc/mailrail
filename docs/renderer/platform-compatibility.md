@@ -13,9 +13,9 @@ Estado verificado del crate `mailrail-renderer-poc` y de la vía Go/cgo. Toda fi
 | Visor de Go contra el renderizador de Windows | **Funciona** | primera vista en 141 ms; 14 tiradas de texto, enlaces y cajas de imagen en marcador |
 | Enlazador MSVC | **No disponible en esta máquina** | Visual Studio 2022 está instalado sin el componente C++; se usa GNU |
 | Target MSVC | **Pendiente** | Sin probar |
-| Tamaño de celda en Windows | **No se obtiene, y no por falta de consola** | `TIOCGWINSZ` es de Unix. Medido aquí con el visor dentro de una consola propia (`CREATE_NEW_CONSOLE`) y en Windows Terminal 1.25.3131.0: `GetConsoleWindow` devuelve un HWND de clase `PseudoConsoleWindow`, `GetClientRect` informa 0×0 mientras `GetConsoleScreenBufferInfo` informa una rejilla de 120×30, y el visor imprime `no cell metrics: 1:1 css px`. Sin consola asociada `GetConsoleWindow` devuelve 0 y el resultado es el mismo. No hay ninguna ventana de clase `ConsoleWindowClass` en la sesión |
+| Tamaño de celda en Windows | **No se obtiene, y no por falta de consola ni de consultas** | `TIOCGWINSZ` es de Unix. El visor prueba dos consultas en orden explícito y nombra en su línea de estado la que responde: el área de cliente de la ventana entre la rejilla (`GetClientRect` + `GetConsoleScreenBufferInfo`) y, si esa no da nada, el tamaño de fuente de la consola (`GetCurrentConsoleFontEx`, `dwFontSize`). Medido aquí en una ventana real de Windows Terminal 1.25.3131.0 y en una consola propia (`CREATE_NEW_CONSOLE`): las dos son pseudoconsolas —clase `PseudoConsoleWindow`, `GetClientRect` 0×0 con rejillas de 120×40 y 120×30— y `GetCurrentConsoleFontEx` responde `ok=1`, `err=0`, `dwFontSize=0×22`, cara `Consolas`. El alto llega y el ancho es cero, así que la cifra se rechaza por implausible y el visor imprime `no cell metrics: 1:1 css px`. Sin consola asociada `GetConsoleWindow` devuelve 0 y el resultado es el mismo |
 
-Blitz compila, se enlaza y **renderiza en Windows**, no solo compila sus tipos. El tamaño de celda del terminal sigue sin obtenerse —de ahí que las imágenes se dibujen a 1:1— porque esta máquina hostea toda consola por ConPTY y el área de cliente que la medida necesita es 0×0. SIXEL sí está verificado en Windows Terminal, y desde la detección por `WT_SESSION` también se elige solo con `-graphics=auto`; Kitty queda fuera de alcance. Los enlaces se emiten con OSC 8 y el terminal los consume: falta el clic humano (ver abajo).
+Blitz compila, se enlaza y **renderiza en Windows**, no solo compila sus tipos. El tamaño de celda del terminal sigue sin obtenerse —de ahí que las imágenes se dibujen a 1:1— porque esta máquina hostea toda consola por ConPTY: el área de cliente es 0×0 y el tamaño de fuente llega con el ancho a cero. SIXEL sí está verificado en Windows Terminal, y desde la detección por `WT_SESSION` también se elige solo con `-graphics=auto`; Kitty queda fuera de alcance. Los enlaces se emiten con OSC 8 y el terminal los consume: falta el clic humano (ver abajo).
 
 ## Go + cgo con litehtml
 
@@ -54,6 +54,40 @@ viewport: 550x836 css px for 100x38 cells (layout 5.5 px/cell x 22.0 px/cell, no
 ```
 
 La causa medida, con una sonda que llama a las mismas funciones: `GetConsoleWindow` devuelve un HWND distinto de 0 y visible, pero su clase es `PseudoConsoleWindow`, `GetWindowRect` y `GetClientRect` informan 0×0 —también tras 1,5 s de espera y tras escribir en la consola— y `GetConsoleScreenBufferInfo` informa una rejilla de 120×30. En la sesión no hay ninguna ventana de clase `ConsoleWindowClass`: todas las consolas son `PseudoConsoleWindow`. Sin consola, `GetConsoleWindow` devuelve 0.
+
+### Segunda ruta: el tamaño de fuente de la consola (C.9)
+
+El visor prueba ahora dos consultas en orden explícito y la línea de estado nombra la que respondió: primero el área de cliente entre la rejilla, después `GetCurrentConsoleFontEx` (`dwFontSize`) y, si ninguna informa de una cifra plausible, `no cell metrics: 1:1 css px`. Una cifra solo cuenta como medida si el ancho cae entre 4 y 40 px y el alto entre 8 y 80 —límites inclusivos, en `measuredCell`— y viene con el nombre de su consulta; así una división absurda o un tamaño que no describe una celda nunca se convierten en una medida por el hecho de ser positivos.
+
+Medición en esta máquina, con una sonda que llama a las mismas funciones que el visor dentro de las dos consolas:
+
+| Dato | Ventana real de Windows Terminal | Consola propia (`CREATE_NEW_CONSOLE`) |
+| --- | --- | --- |
+| Clase de la ventana de consola | `PseudoConsoleWindow` | `PseudoConsoleWindow` |
+| `GetClientRect` | 0×0 | 0×0 |
+| `GetConsoleScreenBufferInfo` | 120×40 celdas | 120×30 celdas |
+| `GetCurrentConsoleFont` | `ok=1`, `dwFontSize=0×22` | `ok=1`, `dwFontSize=0×22` |
+| `GetCurrentConsoleFontEx` | `ok=1`, `err=0`, `struct_size=84`, `nFont=0`, `dwFontSize=0×22`, cara `Consolas`, familia `0x4` | `ok=1`, `err=0`, `struct_size=84`, `nFont=0`, `dwFontSize=0×22`, cara `Consolas`, familia `0x4` |
+
+La consulta no falla: responde, y lo que informa es un ancho de cero con un alto de 22 px. Un ancho de cero no es una celda, así que la cifra se rechaza y el visor sigue dibujando 1:1. Las dos consolas se midieron con la misma orden de frame sin interfaz, con el visor construido desde este árbol:
+
+```text
+render-viewer.exe -renderer mailrail-renderer-poc\target\release\render-poc.exe -snapshot -cols 100 -rows 40 mailrail-renderer-poc\fixtures\cid-image.eml
+```
+
+En la ventana de Windows Terminal 1.25.3131.0 —creada con `Start-Process wt.exe -ArgumentList '-w','-1','--pos','40,40','--size','120,40','--title','mailrail-c9','cmd.exe','/c','run-c9.cmd'`, donde `run-c9.cmd` ejecuta la sonda y después el visor con su salida a archivo— la barra de estado del frame dice:
+
+```text
+blitz · 550x689 css · scroll 0/0 · 0 links · 1 images · 1 sixel · per-image bytes · no cell metrics: 1:1 css px · frame 43ms · first frame 43ms · document 1 · eml
+```
+
+y `stderr` añade `viewport: 550x836 css px for 100x38 cells (layout 5.5 px/cell x 22.0 px/cell, no cell metrics: 1:1 css px)`. En la consola propia, creada por un ayudante con `CREATE_NEW_CONSOLE` y la salida a archivo, la barra de estado dice:
+
+```text
+blitz · 550x689 css · scroll 0/0 · 0 links · 1 images · frame 1.014s · first frame 1.014s · document 1 · eml
+```
+
+con la misma línea `viewport` y el mismo `no cell metrics: 1:1 css px`. Ninguna de las dos ejecuciones imprime una línea `cell WxH px (...)`: no hubo medida que informar. Los archivos de esas ejecuciones (sonda, visor, `run-c9.cmd` y el ayudante) quedaron en el directorio temporal de la prueba y se borraron al terminar.
 
 SIXEL, con el visor interactivo en Windows Terminal:
 
@@ -127,3 +161,4 @@ pulsarla necesita una persona con el ratón delante de la ventana.
 2. Ejecutar el `render-poc` compilado en Windows real o virtualizado y comparar el PNG con el de Linux.
 3. Sustituir la medición de memoria basada en `/proc` por una equivalente en Windows.
 4. Comprobar con un clic humano que un enlace con OSC 8 abre la URL en Windows Terminal; la secuencia ya se emite y el terminal la consume (SIXEL está verificado en esta máquina y Kitty queda fuera de alcance).
+5. Medir el tamaño de celda en una consola clásica (ventana de clase `ConsoleWindowClass`, sin ConPTY): las dos consultas del visor ya están ordenadas y probadas, pero aquí solo hay pseudoconsolas, donde el área de cliente es 0×0 y el tamaño de fuente llega con el ancho a cero. En una consola clásica la primera consulta tiene que responder; hasta entonces C.9 sigue en `[~]`.
